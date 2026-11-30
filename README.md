@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="assets/nxLaunch.svg" alt="nxLaunch Icon" width="128" height="128" />
+
 ## nxLaunch
 
 A lightweight fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** macOS game bundles.
@@ -5,6 +9,8 @@ A lightweight fullscreen TV-mode launcher for **[nxnative](https://github.com/se
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
 [![GitHub Issues](https://img.shields.io/github/issues/LowRezBandit/nxlaunch)](https://github.com/LowRezBandit/nxlaunch/issues)
+
+</div>
 
 ---
 
