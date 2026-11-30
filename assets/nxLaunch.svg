@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="cyan-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#5CCAEB"/>
-      <stop offset="100%" stop-color="#36AED4"/>
+    <linearGradient id="blue-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2D9CDB"/>
+      <stop offset="100%" stop-color="#1976B8"/>
     </linearGradient>
     <filter id="fg-shadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0E4457" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#092E4A" flood-opacity="0.26"/>
     </filter>
   </defs>
 
   <g id="background">
-    <rect x="48" y="48" width="928" height="928" rx="208" fill="url(#cyan-grad)"/>
-    <rect x="49" y="49" width="926" height="926" rx="207" fill="none" stroke="#FFFFFF" stroke-opacity="0.26" stroke-width="2"/>
+    <rect x="48" y="48" width="928" height="928" rx="208" fill="url(#blue-grad)"/>
+    <rect x="49" y="49" width="926" height="926" rx="207" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
   </g>
 
   <g id="foreground" filter="url(#fg-shadow)">
@@ -28,7 +28,7 @@
     </g>
 
     <g id="core-nx-monogram">
-      <path d="M318 646 V378 L473 646 V378" fill="none" stroke="#F8F9FA" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M318 378 V646 M318 457 A79 79 0 0 1 476 457 V646" fill="none" stroke="#F8F9FA" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M554 378 L706 646 M706 378 L554 646" fill="none" stroke="#F8F9FA" stroke-width="60" stroke-linecap="round"/>
     </g>
   </g>

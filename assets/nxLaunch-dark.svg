@@ -11,7 +11,7 @@
     <rect x="49" y="49" width="926" height="926" rx="207" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
   </g>
 
-  <g id="launcher-squares" fill="#48BFE3">
+  <g id="launcher-squares" fill="#2B8AC6">
     <rect x="296" y="212" width="72" height="72" rx="18"/>
     <rect x="416" y="212" width="72" height="72" rx="18"/>
     <rect x="536" y="212" width="72" height="72" rx="18"/>
@@ -24,7 +24,7 @@
   </g>
 
   <g id="core-nx-monogram">
-    <path d="M318 646 V378 L473 646 V378" fill="none" stroke="#48BFE3" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M554 378 L706 646 M706 378 L554 646" fill="none" stroke="#48BFE3" stroke-width="60" stroke-linecap="round"/>
+    <path d="M318 378 V646 M318 457 A79 79 0 0 1 476 457 V646" fill="none" stroke="#2B8AC6" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M554 378 L706 646 M706 378 L554 646" fill="none" stroke="#2B8AC6" stroke-width="60" stroke-linecap="round"/>
   </g>
 </svg>
