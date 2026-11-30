@@ -1,0 +1,11 @@
+# Build artifacts
+build/
+
+# Generated icon binaries (built from assets/nxLaunch*.svg by Makefile)
+assets/nxLaunch.icns
+assets/Assets.xcassets/AppIcon.appiconset/*.png
+
+# macOS & Xcode
+.DS_Store
+*.xcuserstate
+xcuserdata/
