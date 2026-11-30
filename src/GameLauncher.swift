@@ -1,10 +1,10 @@
 import AppKit
-import Foundation
 
+@MainActor
 final class GameLauncher {
     private var activeApp: NSRunningApplication?
     private var activeAppURL: URL?
-    private var procSource: DispatchSourceProcess?
+    nonisolated(unsafe) private var procSource: DispatchSourceProcess?
     private var isLaunching = false
 
     var onGameStarted: (() -> Void)?
@@ -44,20 +44,20 @@ final class GameLauncher {
             config.environment = ["DM_FULLSCREEN": "1"]
         }
 
-        NSWorkspace.shared.openApplication(at: game.appURL, configuration: config) { [weak self] app, error in
-            DispatchQueue.main.async {
-                guard let self else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let app = try await NSWorkspace.shared.openApplication(at: game.appURL, configuration: config)
                 self.isLaunching = false
-                if let app {
-                    self.activeApp = app
-                    self.watchProcessExit(pid: app.processIdentifier)
-                    app.activate()
-                    self.onGameStarted?()
-                } else {
-                    self.activeApp = nil
-                    self.activeAppURL = nil
-                    self.onLaunchFailed?(error?.localizedDescription ?? "Failed to launch \(game.title)")
-                }
+                self.activeApp = app
+                self.watchProcessExit(pid: app.processIdentifier)
+                app.activate()
+                self.onGameStarted?()
+            } catch {
+                self.isLaunching = false
+                self.activeApp = nil
+                self.activeAppURL = nil
+                self.onLaunchFailed?(error.localizedDescription)
             }
         }
     }

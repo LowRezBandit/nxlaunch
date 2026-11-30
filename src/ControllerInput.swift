@@ -26,11 +26,11 @@ struct ControllerStatus {
     var glyphs: ControllerGlyphs
 }
 
+@MainActor
 final class ControllerInput {
-    var onNavigate: ((NavDirection) -> Void)?
+    var onNavigate: ((NavDirection, Bool) -> Void)?
     var onPlay: (() -> Void)?
     var onBack: (() -> Void)?
-    var onSettings: (() -> Void)?
     var onRescan: (() -> Void)?
     var onToggleSort: (() -> Void)?
     var onToggleGrid: (() -> Void)?
@@ -42,13 +42,14 @@ final class ControllerInput {
 
     private var isPaused = false
     private var activeDirection: NavDirection?
-    private var repeatTimer: DispatchSourceTimer?
+    private var repeatTask: Task<Void, Never>?
 
     private var wasAPressed = false
     private var wasBPressed = false
     private var wasYPressed = false
     private var wasXPressed = false
-    private var wasShoulderPressed = false
+    private var wasLeftShoulderPressed = false
+    private var wasRightShoulderPressed = false
     private var wasLeftTriggerPressed = false
     private var wasRightTriggerPressed = false
     private var wasGridPressed = false
@@ -85,7 +86,8 @@ final class ControllerInput {
         wasBPressed = false
         wasYPressed = false
         wasXPressed = false
-        wasShoulderPressed = false
+        wasLeftShoulderPressed = false
+        wasRightShoulderPressed = false
         wasLeftTriggerPressed = false
         wasRightTriggerPressed = false
         wasGridPressed = false
@@ -101,7 +103,8 @@ final class ControllerInput {
                 wasBPressed = wasBPressed || gp.buttonB.isPressed
                 wasYPressed = wasYPressed || gp.buttonY.isPressed
                 wasXPressed = wasXPressed || gp.buttonX.isPressed
-                wasShoulderPressed = wasShoulderPressed || gp.leftShoulder.isPressed || gp.rightShoulder.isPressed
+                wasLeftShoulderPressed = wasLeftShoulderPressed || gp.leftShoulder.isPressed
+                wasRightShoulderPressed = wasRightShoulderPressed || gp.rightShoulder.isPressed
                 wasLeftTriggerPressed = wasLeftTriggerPressed || gp.leftTrigger.isPressed
                 wasRightTriggerPressed = wasRightTriggerPressed || gp.rightTrigger.isPressed
                 wasGridPressed = wasGridPressed || (gp.buttonOptions?.isPressed ?? false) || (gp.rightThumbstickButton?.isPressed ?? false)
@@ -142,6 +145,7 @@ final class ControllerInput {
         }
         if !isPaused {
             SoundFX.play(.connect)
+            Haptics.play(.tick)
             onConnectionEvent?(true)
         }
         notifyConnection()
@@ -164,7 +168,7 @@ final class ControllerInput {
     private func attach(_ controller: GCController) {
         guard let gp = controller.extendedGamepad else { return }
         gp.valueChangedHandler = { [weak self] gamepad, _ in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 self?.handleGamepad(gamepad)
             }
         }
@@ -173,7 +177,6 @@ final class ControllerInput {
     private func handleGamepad(_ gp: GCExtendedGamepad) {
         guard !isPaused else { return }
 
-        // Direction (D-Pad or Left Stick)
         let left = gp.dpad.left.isPressed || gp.leftThumbstick.xAxis.value < -stickDeadzone
         let right = gp.dpad.right.isPressed || gp.leftThumbstick.xAxis.value > stickDeadzone
         let up = gp.dpad.up.isPressed || gp.leftThumbstick.yAxis.value > stickDeadzone
@@ -189,12 +192,11 @@ final class ControllerInput {
             activeDirection = newDir
             stopRepeat()
             if let dir = newDir {
-                onNavigate?(dir)
+                onNavigate?(dir, false)
                 startRepeat(dir)
             }
         }
 
-        // Edge-triggered action buttons
         let a = gp.buttonA.isPressed
         if a && !wasAPressed { onPlay?() }
         wasAPressed = a
@@ -204,16 +206,20 @@ final class ControllerInput {
         wasBPressed = b
 
         let y = gp.buttonY.isPressed
-        if y && !wasYPressed { onSettings?() }
+        if y && !wasYPressed { onToggleSort?() }
         wasYPressed = y
 
         let x = gp.buttonX.isPressed
         if x && !wasXPressed { onRescan?() }
         wasXPressed = x
 
-        let shoulder = gp.leftShoulder.isPressed || gp.rightShoulder.isPressed
-        if shoulder && !wasShoulderPressed { onToggleSort?() }
-        wasShoulderPressed = shoulder
+        let lb = gp.leftShoulder.isPressed
+        if lb && !wasLeftShoulderPressed { onPageUp?() }
+        wasLeftShoulderPressed = lb
+
+        let rb = gp.rightShoulder.isPressed
+        if rb && !wasRightShoulderPressed { onPageDown?() }
+        wasRightShoulderPressed = rb
 
         let lt = gp.leftTrigger.isPressed
         if lt && !wasLeftTriggerPressed { onPageUp?() }
@@ -233,18 +239,21 @@ final class ControllerInput {
     }
 
     private func startRepeat(_ dir: NavDirection) {
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + 0.32, repeating: 0.11)
-        timer.setEventHandler { [weak self] in
-            guard let self, !self.isPaused, self.activeDirection == dir else { return }
-            self.onNavigate?(dir)
+        repeatTask?.cancel()
+        repeatTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            var ticks = 0
+            while let self, !Task.isCancelled, !self.isPaused, self.activeDirection == dir {
+                ticks += 1
+                self.onNavigate?(dir, true)
+                let intervalNs: UInt64 = ticks >= 4 ? 65_000_000 : 100_000_000
+                try? await Task.sleep(nanoseconds: intervalNs)
+            }
         }
-        repeatTimer = timer
-        timer.resume()
     }
 
     private func stopRepeat() {
-        repeatTimer?.cancel()
-        repeatTimer = nil
+        repeatTask?.cancel()
+        repeatTask = nil
     }
 }

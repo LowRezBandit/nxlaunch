@@ -12,6 +12,7 @@ final class LauncherWindow: NSWindow {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: LauncherWindow!
     private var launcherView: LauncherView!
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isLaunchPending = false
     private var lastGameExitAt: Date = .distantPast
     private var knownGameCount: Int?
+    private var saveStateTask: Task<Void, Never>?
     private let launcherWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -136,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func bindInputs() {
-        controller.onNavigate = { [weak self] dir in
+        controller.onNavigate = { [weak self] dir, isRepeat in
             guard let self else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
             if self.isSettingsOpen {
@@ -149,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             guard !self.isQuitPromptOpen else { return }
-            self.launcherView.moveSelection(dir)
+            self.launcherView.moveSelection(dir, isRepeat: isRepeat)
         }
         controller.onPlay = { [weak self] in
             guard let self else { return }
@@ -221,7 +223,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcherView.onSelectionChanged = { [weak self] game in
             guard let self else { return }
             self.state.lastSelectedKey = LauncherState.key(for: game)
-            self.state.save()
+            self.saveStateTask?.cancel()
+            self.saveStateTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard let self, !Task.isCancelled else { return }
+                self.state.save()
+            }
+        }
+        launcherView.onCardActivated = { [weak self] in
+            self?.launchSelected(fullscreenDirect: true)
         }
 
         window.onKeyAction = { [weak self] keyCode, chars in
@@ -269,6 +279,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             default:
                 if chars == "r" { self.rescanGames(playFeedback: true) }
                 else if chars == "g" { self.toggleGridLayout() }
+                else if chars == "[" { self.launcherView.pageSelection(-1) }
+                else if chars == "]" { self.launcherView.pageSelection(1) }
                 else if chars == "," { self.setSettingsOpen(true) }
             }
         }
@@ -420,17 +432,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSRunningApplication.current.activate(options: .activateAllWindows)
         let openCfg = NSWorkspace.OpenConfiguration()
         openCfg.activates = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: openCfg) { [weak self] _, _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                NSRunningApplication.current.activate(options: .activateAllWindows)
-                NSApp.activate()
-                self.applyLauncherPresentation()
-                self.launcherView.setLaunchingGame(nil)
-                self.launcherView.reloadIconCaches()
-                self.launcherView.updateControllerStatus(self.controller.currentStatus(), sortMode: self.state.sortMode, gridLayout: self.state.gridLayout)
-                self.controller.resume()
-            }
+        Task { @MainActor [weak self] in
+            _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: openCfg)
+            guard let self else { return }
+            NSRunningApplication.current.activate(options: .activateAllWindows)
+            NSApp.activate()
+            self.applyLauncherPresentation()
+            self.launcherView.setLaunchingGame(nil)
+            self.launcherView.reloadIconCaches()
+            self.launcherView.updateControllerStatus(self.controller.currentStatus(), sortMode: self.state.sortMode, gridLayout: self.state.gridLayout)
+            self.controller.resume()
         }
     }
 
@@ -520,14 +531,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isLaunchPending = true
         SoundFX.play(.processing)
         Haptics.play(.launch)
+        launcherView.playLaunchPressIn()
         let key = LauncherState.key(for: game)
         state.lastSelectedKey = key
         state.lastPlayed[key] = Date().timeIntervalSince1970
         state.save()
-        launcherView.setLaunchingGame(game)
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 280_000_000)
+            try? await Task.sleep(nanoseconds: 60_000_000)
             guard let self else { return }
+            self.launcherView.setLaunchingGame(game)
+            try? await Task.sleep(nanoseconds: 320_000_000)
             self.isLaunchPending = false
             self.window.level = .normal
             self.gameLauncher.launch(game, fullscreenDirect: fullscreenDirect)

@@ -1,5 +1,4 @@
 import AppKit
-import Foundation
 
 struct GameEntry: Equatable {
     let title: String
@@ -80,7 +79,6 @@ enum GameScanner {
         let fm = FileManager.default
         var target = url
 
-        // Resolve Finder aliases and symlinks
         if let resolved = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]) {
             target = resolved
         } else {

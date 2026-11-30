@@ -1,5 +1,4 @@
 import AppKit
-import Foundation
 
 struct LauncherConfig: Codable {
     static let builderSentinel = "@nxnative_builder"

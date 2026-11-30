@@ -12,15 +12,15 @@
   </g>
 
   <g id="launcher-squares" fill="#48BFE3">
-    <rect x="296" y="170" width="72" height="72" rx="18"/>
-    <rect x="416" y="170" width="72" height="72" rx="18"/>
-    <rect x="536" y="170" width="72" height="72" rx="18"/>
-    <rect x="656" y="170" width="72" height="72" rx="18"/>
+    <rect x="296" y="212" width="72" height="72" rx="18"/>
+    <rect x="416" y="212" width="72" height="72" rx="18"/>
+    <rect x="536" y="212" width="72" height="72" rx="18"/>
+    <rect x="656" y="212" width="72" height="72" rx="18"/>
 
-    <rect x="296" y="782" width="72" height="72" rx="18"/>
-    <rect x="416" y="782" width="72" height="72" rx="18"/>
-    <rect x="536" y="782" width="72" height="72" rx="18"/>
-    <rect x="656" y="782" width="72" height="72" rx="18"/>
+    <rect x="296" y="740" width="72" height="72" rx="18"/>
+    <rect x="416" y="740" width="72" height="72" rx="18"/>
+    <rect x="536" y="740" width="72" height="72" rx="18"/>
+    <rect x="656" y="740" width="72" height="72" rx="18"/>
   </g>
 
   <g id="core-nx-monogram">

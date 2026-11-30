@@ -14,12 +14,18 @@ enum Haptics {
     private static let logger = Logger(subsystem: "com.nxnative.launch", category: "Haptics")
     private static var engine: CHHapticEngine?
     private static var engineControllerID: ObjectIdentifier?
+    private static var lastTickAt: TimeInterval = 0
 
     static func play(_ cue: HapticCue) {
         guard isEnabled,
               let controller = GCController.controllers().first(where: { $0.haptics != nil }),
               let haptics = controller.haptics else {
             return
+        }
+        if cue == .tick {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastTickAt >= 0.095 else { return }
+            lastTickAt = now
         }
 
         let controllerID = ObjectIdentifier(controller)

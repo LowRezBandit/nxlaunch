@@ -1,6 +1,7 @@
 import AppKit
 
 @main
+@MainActor
 struct NXLauncherMain {
     static func main() {
         let app = NSApplication.shared

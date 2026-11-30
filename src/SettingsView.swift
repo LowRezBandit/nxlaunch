@@ -292,7 +292,7 @@ private final class ToggleSwitchView: NSView {
 
     private func applyState(animated: Bool) {
         let trackColor = isOn
-            ? NSColor(srgbRed: 0.44, green: 0.88, blue: 0.60, alpha: 1.0).cgColor
+            ? NSColor(srgbRed: 0x48 / 255.0, green: 0xBF / 255.0, blue: 0xE3 / 255.0, alpha: 1.0).cgColor
             : NSColor(white: 1.0, alpha: 0.16).cgColor
         let thumbFrame = NSRect(x: isOn ? 23 : 3, y: 3, width: 20, height: 20)
 
@@ -374,9 +374,9 @@ private final class SettingsRowView: NSView {
     private func applySelectionStyle(_ selected: Bool) {
         if selected {
             layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
-            layer?.borderColor = NSColor(srgbRed: 1.0, green: 0.94, blue: 0.84, alpha: 0.85).cgColor
+            layer?.borderColor = NSColor(srgbRed: 0x48 / 255.0, green: 0xBF / 255.0, blue: 0xE3 / 255.0, alpha: 0.85).cgColor
             titleLabel.textColor = .white
-            valueLabel.textColor = NSColor(srgbRed: 1.0, green: 0.94, blue: 0.84, alpha: 1.0)
+            valueLabel.textColor = NSColor(srgbRed: 0x48 / 255.0, green: 0xBF / 255.0, blue: 0xE3 / 255.0, alpha: 1.0)
         } else {
             layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.03).cgColor
             layer?.borderColor = NSColor(white: 1.0, alpha: 0.07).cgColor
