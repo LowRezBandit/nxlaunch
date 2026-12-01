@@ -48,7 +48,7 @@ Let the UI adapt automatically to each game you highlight.
 
 #### Static Color Themes
 
-Prefer a consistent look? Lock in any of preset color themes.
+Prefer a consistent look? Lock in any of the 9 preset color themes.
 
 <p align="center">
   <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" width="100%" />
@@ -56,7 +56,7 @@ Prefer a consistent look? Lock in any of preset color themes.
 
 ### Pure Console Feel.
 
-Everything is tactile with audio and controller haptics. Launch straight into fullscreen gameplay and return to nxLaunch seamlessly when you quit.
+Everything is tactile with audio feedback and controller haptics. Launch straight into fullscreen gameplay and return to nxLaunch seamlessly when you quit.
 
 <p align="center">
   <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" width="85%" />
