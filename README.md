@@ -4,7 +4,7 @@
 
 # nxLaunch
 
-A controller-first, TV-mode launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
+A ultra lightweight, controller-first TV-mode launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
 
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
