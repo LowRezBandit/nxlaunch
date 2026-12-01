@@ -1,38 +1,19 @@
-## Code Modification & Approval Gate
+# Agent Guidelines
 
-**Default Mode: Read-Only.** You must not create, edit, delete, or rename any application files without explicit user approval through the workflow below.
+This file defines repository-wide coding standards and verification rules for AI coding assistants working in **nxLaunch**. For human contributor guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Whenever a user requests code changes, features, or refactoring, you must follow these steps in strict order:
+## Build & Verify
 
-1. **Review User Request:** Inspect the relevant codebase files in read-only mode to understand the context, dependencies, and scope of the request. Ensure Forbidden Anti-Patterns are strictly adhered to.
-2. **Grill User for Details:** Ask concise, targeted clarifying questions to resolve any ambiguities, edge cases, architectural choices, or missing requirements before drafting a plan. Do not proceed until the user answers. _(Skip this step only if the request is already 100% unambiguous.)_
-3. **Build Execution Plan:** Draft a structured execution plan outlining:
-   - Summary of the goal and confirmed requirements.
-   - Main changes to be made (grouped by file path, including key logic/functions affected).
-   - Potential risks, edge cases, or verification steps.
-4. **Display Plan & Request Decision:** Present the execution plan to the user and halt execution. Prompt the user to choose one of the following options:
-   - **1) Proceed to Build:** Approve the plan and begin modifying files.
-   - **2) Save Execution Plan for Handoff:** Save the plan as a Markdown file inside `/docs` (e.g., `/docs/plan-<feature-or-task-name>.md`) without modifying any source code, then stop.
-   - **3) Write in Additional Changes:** Incorporate user feedback/adjustments and repeat Steps 3–4.
-   - **4) Cancel Planning and Execution:** Discard the plan and make no changes.
-5. **Execute Build & Display Results:** Only after the user explicitly selects **Option 1**, apply the code changes according to the approved plan. Upon completion, display a clear summary of all modified/created files and any test or verification results.
-
-### Permitted Read-Only Actions (No Approval Required)
-
-- Reading files, searching the codebase, and checking git status or history.
-- Running non-destructive read-only checks (linters, type-checks, or tests that do not alter files).
-
-### High-Risk Actions (Always Require Separate Confirmation)
-
-Even during Step 5 (Build), pause and ask for explicit confirmation before:
-
-- Deleting existing files or directories.
-- Modifying environment variables, secrets, CI/CD pipelines, or dependency lockfiles.
-- Running database migrations or destructive git commands (`reset`, `clean`, `push --force`).
+- **Platform:** macOS 14.0+ (Apple Silicon `arm64`, `swiftc -swift-version 5` via `Makefile`).
+- **Commands:**
+  - `make` — Build `build/nxLaunch.app` (icons, `Assets.car`, Swift binary, ad-hoc codesign).
+  - `make run` — Build and launch `build/nxLaunch.app`.
+  - `make install` — Install to `/Applications/nxLaunch.app`.
+  - `make clean` — Remove `build/`.
 
 ## Anti-Patterns (Forbidden)
 
-Do not generate code matching the "Wrong" examples below. Always use the "Right" idiomatic Swift 6+ / modern iOS equivalents.
+Do not generate code matching the "Wrong" examples below. Always use idiomatic Swift Concurrency and native AppKit / CoreAnimation patterns.
 
 ### 1. Swift Concurrency & Data Races
 
@@ -40,75 +21,63 @@ Do not generate code matching the "Wrong" examples below. Always use the "Right"
 - **Never** use `@unchecked Sendable` to silence compiler warnings without a verified lock/synchronization mechanism.
 - **Never** mark an entire class `@MainActor` if only UI-bound properties need main-thread isolation.
 
+```swift
 // ❌ Wrong
 DispatchQueue.global().async {
-let data = fetchItems()
-DispatchQueue.main.async {
-self.items = data
-}
+  let games = GameScanner.scan(config: config)
+  DispatchQueue.main.async {
+    self.updateGames(games)
+  }
 }
 
 // ✅ Right
 Task {
-let data = await fetchItems()
-await MainActor.run {
-self.items = data
+  let games = await Task.detached(priority: .userInitiated) {
+    GameScanner.scan(config: config)
+  }.value
+  await MainActor.run {
+    self.updateGames(games)
+  }
 }
-}
+```
 
-### 2. Legacy Observation & State Management
-
-- **Never** use `ObservableObject`, `@Published`, `@StateObject`, or `@ObservedObject` in new SwiftUI views.
-- **Never** initialize an `@Observable` model inside a view body without `@State`.
-
-// ❌ Wrong
-class ViewModel: ObservableObject {
-@Published var count = 0
-}
-struct CounterView: View {
-@StateObject private var vm = ViewModel()
-var body: some View { Text("\(vm.count)") }
-}
-
-// ✅ Right
-@Observable
-final class ViewModel {
-var count = 0
-}
-struct CounterView: View {
-@State private var vm = ViewModel()
-var body: some View { Text("\(vm.count)") }
-}
-
-### 3. Deprecated SwiftUI Modifiers & Navigation
-
-- **Never** use `NavigationView`; always use `NavigationStack` or `NavigationSplitView`.
-- **Never** use `.foregroundColor(...)` or `.cornerRadius(...)`; use `.foregroundStyle(...)` and `.clipShape(.rect(cornerRadius:))`.
-- **Never** use `GeometryReader` just to read screen bounds or proportional sizing when `containerRelativeFrame()` or `VisualEffect` suffices.
-
-### 4. Error Swallowing & Force Unwrapping
+### 2. Error Swallowing & Force Unwrapping
 
 - **Never** force-unwrap (`!`) optionals or use `try!` in production targets.
 - **Never** write empty `catch {}` blocks that silently discard errors.
 
+```swift
 // ❌ Wrong
 let url = URL(string: endpoint)!
 do {
-try save(data)
+  try save(data)
 } catch {}
 
 // ✅ Right
 guard let url = URL(string: endpoint) else {
-throw NetworkError.invalidURL(endpoint)
+  return
 }
 do {
-try save(data)
+  try save(data)
 } catch {
-logger.error("Failed to save data: \(error.localizedDescription)")
-throw error
+  // Log or surface an actionable status message
 }
+```
+
+### 3. AppKit, CoreAnimation & Performance Discipline
+
+- **Never** perform synchronous image decoding, pixel scanning, or directory traversal on `@MainActor` when loading or scrolling the game library.
+- **Never** leak `CADisplayLink`, `Task`, `DispatchSourceTimer`, or `NWPathMonitor` instances—always cancel/invalidate them in `deinit` or `releaseIcon()`.
+- **Always** pause background timers/polling and release icon caches while a launched game is running to keep idle overhead near zero.
+- **Always** match `CATransaction.setDisableActions(true)` when updating mask/layer frames inside `layout()` so resizing never animates unintended frame jumps.
+
+### 4. Input Parity & UI Consistency
+
+- **Never** add a UI control that only works with one input method—every interactive view must work seamlessly with **controller**, **keyboard**, and **mouse/trackpad** (`NSTrackingArea` hover + `mouseDown`).
+- **Never** leave views without explicit **loading**, **empty**, and **error** states, or let loading indicators cause layout shifts in adjacent controls.
+- **Always** use `Theme` color tokens and keep controller button glyphs (`ControllerGlyphs`) in sync with keyboard hints.
 
 ### 5. Legacy Testing Frameworks
 
 - **Never** write new unit tests using `import XCTest` or `XCTAssert*` assertions unless testing UI (`XCUIApplication`).
-- **Always** use the `Testing` framework (`@Test`, `#expect`, `#require`).
+- **Always** use Apple's `Testing` framework (`@Test`, `#expect`, `#require`).
