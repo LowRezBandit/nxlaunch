@@ -10,8 +10,8 @@ final class SettingsView: NSView {
     case hapticsEnabled
     case keepScreenAwake
     case showBatteryPercentage
-    case fullscreen
     case backgroundStyle
+    case fullscreen
   }
 
   var onConfigChanged: ((LauncherConfig, Bool) -> Void)?
@@ -109,8 +109,8 @@ final class SettingsView: NSView {
       (
         "APPEARANCE",
         [
-          "Fullscreen Toggle",
           "Background Theme",
+          "Fullscreen Toggle",
         ]
       ),
     ]
@@ -438,10 +438,9 @@ final class SettingsView: NSView {
       isOn: config.keepScreenAwake, selected: selectedRow == 4, animated: animated)
     rowViews[5].configure(
       isOn: config.showBatteryPercentage, selected: selectedRow == 5, animated: animated)
-    rowViews[6].configure(isOn: config.fullscreen, selected: selectedRow == 6, animated: animated)
-    rowViews[7].configure(
+    rowViews[6].configure(
       backgroundStyle: config.backgroundStyle,
-      selected: selectedRow == 7,
+      selected: selectedRow == 6,
       onSelect: { [weak self] style in
         guard let self else { return }
         self.selectedRow = Row.backgroundStyle.rawValue
@@ -452,6 +451,7 @@ final class SettingsView: NSView {
         self.onConfigChanged?(self.config, false)
       }
     )
+    rowViews[7].configure(isOn: config.fullscreen, selected: selectedRow == 7, animated: animated)
   }
 }
 
@@ -710,11 +710,12 @@ private final class SettingsRowView: NSView {
       valueStack.centerYAnchor.constraint(equalTo: centerYAnchor),
       valueLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
 
+      backgroundPicker.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+      backgroundPicker.centerYAnchor.constraint(equalTo: centerYAnchor),
+
       toggleSwitch.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
       toggleSwitch.centerYAnchor.constraint(equalTo: centerYAnchor),
 
-      backgroundPicker.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-      backgroundPicker.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
   }
 
