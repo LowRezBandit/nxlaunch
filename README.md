@@ -30,11 +30,34 @@ Lean back with your favorite controller—Xbox, PlayStation, or Switch—and but
 
 ### Your Library, Your Way.
 
-Switch on the fly between five clean layouts. Let the backdrop shift dynamically with every game, or lock in your favorite static color.
+Switch on the fly between five clean layouts—**Grid S**, **Grid M**, **Grid L**, **Shelf M**, and **Shelf L**.
+
+<p align="center">
+  <img src="assets/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" />
+</p>
+
+Let the backdrop shift dynamically with every game, or lock in your favorite static color.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" /><br />
+      <sub><strong>Dynamic Backdrop</strong> — Ambient glow and border ring adapt to every game</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" /><br />
+      <sub><strong>Custom Themes</strong> — Lock in your favorite background color</sub>
+    </td>
+  </tr>
+</table>
 
 ### Pure Console Feel.
 
 Every move is tactile with subtle audio and controller haptics. Launch straight into fullscreen gameplay and return seamlessly when you quit.
+
+<p align="center">
+  <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" width="85%" />
+</p>
 
 ### Fast & Lightweight.
 
@@ -43,6 +66,10 @@ Written in pure native Swift. Launches in an instant and stays ultra light on me
 ### Standalone or with nxCompile.
 
 Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
+
+<p align="center">
+  <img src="assets/screenshots/settings.png" alt="Controller-First Settings" width="85%" />
+</p>
 
 <br />
 
@@ -61,38 +88,6 @@ Turn your Switch library into native macOS apps.
 </div>
 
 <br />
-
----
-
-## See It in Action
-
-<p align="center">
-  <img src="assets/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" /><br />
-  <sub><strong>Five Layout Modes</strong> — Cycle seamlessly between 5 different layouts</sub>
-</p>
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="assets/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" /><br />
-      <sub><strong>Dynamic Backdrop</strong> — The ambience adapts each every game</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" /><br />
-      <sub><strong>Custom Themes</strong> — Lock in your favorite background color</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <img src="assets/screenshots/settings.png" alt="Controller-First Settings" /><br />
-      <sub><strong>Settings</strong> — Full controller &amp; mouse support with nxCompile library auto-detection</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" /><br />
-      <sub><strong>Spotlight Launch</strong> — Console-like transition straight into fullscreen gameplay</sub>
-    </td>
-  </tr>
-</table>
 
 ---
 
