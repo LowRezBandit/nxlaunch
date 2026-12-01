@@ -49,12 +49,12 @@ Point it at any folder—including removable drives with automatic plug-and-play
 <div align="center">
 
 <a href="https://github.com/LowRezBandit/nxcompile">
-  <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile" width="64" height="64" />
+  <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile" width="96" height="96" />
 </a>
 
 #### Works best with [nxCompile](https://github.com/LowRezBandit/nxcompile)
 
-Compile your Switch library into native macOS apps.
+Turn your Switch library into native macOS apps.
 
 [![View nxCompile](https://img.shields.io/badge/View_nxCompile-1663B8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/LowRezBandit/nxcompile)
 
