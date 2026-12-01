@@ -121,7 +121,18 @@ Turn your Switch library into native macOS games.
 
 ---
 
-## Quick Start
+## Installation (Pre-built Release)
+
+1. Download the latest `.zip` from the **[Releases](https://github.com/LowRezBandit/nxlaunch/releases)** page, unzip it, and move **nxLaunch.app** to `/Applications`.
+2. **Allow the unsigned app in macOS Gatekeeper:** Because the app is not notarized with an Apple Developer ID, macOS will block it on first launch:
+   ```bash
+   xattr -cr "/Applications/nxLaunch.app"
+   ```
+   _(Or open **System Settings → Privacy & Security** after attempting to launch and click **Open Anyway**.)_
+
+---
+
+## Quick Start (Build from Source)
 
 Requires **macOS 14.0+** (Apple Silicon) and **Xcode**.
 
