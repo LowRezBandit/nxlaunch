@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Contributing Guide
+    url: https://github.com/LowRezBandit/nxlaunch/blob/main/CONTRIBUTING.md
+    about: Guidelines for setting up the project and opening pull requests

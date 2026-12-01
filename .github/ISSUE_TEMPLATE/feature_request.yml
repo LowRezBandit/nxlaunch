@@ -1,0 +1,29 @@
+name: Feature Request
+description: Suggest an enhancement or new capability for nxLaunch
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: What would you like nxLaunch to do?
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why is this useful?
+      description: Describe the problem or workflow this improves.
+    validations:
+      required: true
+  - type: dropdown
+    id: input_mode
+    attributes:
+      label: Primary Input Mode
+      options:
+        - Controller (Couch / TV)
+        - Mouse / Trackpad / Keyboard
+        - Both
+    validations:
+      required: false
