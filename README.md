@@ -10,6 +10,7 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
 
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![GitHub Issues](https://img.shields.io/github/issues/LowRezBandit/nxlaunch)](https://github.com/LowRezBandit/nxlaunch/issues)
 
 <br />
@@ -37,6 +38,20 @@ Written in pure native Swift. Launches in an instant and stays ultra light on me
 
 ### Standalone or with nxCompile.
 Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
+
+<table>
+  <tr>
+    <td width="64" align="center" valign="middle">
+      <a href="https://github.com/LowRezBandit/nxcompile">
+        <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile Icon" width="48" height="48" />
+      </a>
+    </td>
+    <td valign="middle">
+      <strong>Works best with <a href="https://github.com/LowRezBandit/nxcompile">nxCompile</a></strong><br />
+      Compile your Switch library into native macOS apps with matching squircle icons, then launch straight into nxLaunch automatically.
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -101,6 +116,12 @@ make install
 ```
 
 Launch **nxLaunch** from `/Applications`, press **Menu (+)** or **`,`** to open **Settings**, and choose your games folder.
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for details.
 
 ---
 
