@@ -1,5 +1,45 @@
 import AppKit
 
+enum LauncherBackgroundStyle: String, Codable, CaseIterable {
+    case dynamic
+    case black
+    case slate
+    case red
+    case blue
+    case green
+    case orange
+    case yellow
+    case purple
+    case pink
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = LauncherBackgroundStyle(rawValue: raw) ?? .dynamic
+    }
+
+    var usesNeutralBorder: Bool {
+        switch self {
+        case .dynamic, .black, .slate: return false
+        case .red, .blue, .green, .orange, .yellow, .purple, .pink: return true
+        }
+    }
+
+    var swatchColor: NSColor? {
+        switch self {
+        case .dynamic: return nil
+        case .black: return NSColor.black
+        case .slate: return NSColor(srgbRed: 0.32, green: 0.35, blue: 0.41, alpha: 1.0)
+        case .red: return NSColor(srgbRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0)
+        case .blue: return NSColor(srgbRed: 0.15, green: 0.42, blue: 0.94, alpha: 1.0)
+        case .green: return NSColor(srgbRed: 0.10, green: 0.66, blue: 0.32, alpha: 1.0)
+        case .orange: return NSColor(srgbRed: 0.94, green: 0.48, blue: 0.12, alpha: 1.0)
+        case .yellow: return NSColor(srgbRed: 0.93, green: 0.76, blue: 0.14, alpha: 1.0)
+        case .purple: return NSColor(srgbRed: 0.54, green: 0.25, blue: 0.92, alpha: 1.0)
+        case .pink: return NSColor(srgbRed: 0.92, green: 0.28, blue: 0.60, alpha: 1.0)
+        }
+    }
+}
+
 struct LauncherConfig: Codable {
     static let builderSentinel = "@nxnative_builder"
     static let compileBundleIDs = ["com.nxnative.compile", "com.nxnative.builder"]
@@ -10,6 +50,8 @@ struct LauncherConfig: Codable {
     var soundsEnabled: Bool
     var hapticsEnabled: Bool
     var keepScreenAwake: Bool
+    var showBatteryPercentage: Bool
+    var backgroundStyle: LauncherBackgroundStyle
 
     enum CodingKeys: String, CodingKey {
         case gamesDir = "games_dir"
@@ -17,6 +59,8 @@ struct LauncherConfig: Codable {
         case soundsEnabled = "sounds_enabled"
         case hapticsEnabled = "haptics_enabled"
         case keepScreenAwake = "keep_screen_awake"
+        case showBatteryPercentage = "show_battery_percentage"
+        case backgroundStyle = "background_style"
     }
 
     static let defaultConfig = LauncherConfig(
@@ -24,7 +68,9 @@ struct LauncherConfig: Codable {
         onlyNxnative: true,
         soundsEnabled: true,
         hapticsEnabled: true,
-        keepScreenAwake: true
+        keepScreenAwake: true,
+        showBatteryPercentage: true,
+        backgroundStyle: .dynamic
     )
 
     init(
@@ -32,13 +78,17 @@ struct LauncherConfig: Codable {
         onlyNxnative: Bool,
         soundsEnabled: Bool = true,
         hapticsEnabled: Bool = true,
-        keepScreenAwake: Bool = true
+        keepScreenAwake: Bool = true,
+        showBatteryPercentage: Bool = true,
+        backgroundStyle: LauncherBackgroundStyle = .dynamic
     ) {
         self.gamesDir = gamesDir
         self.onlyNxnative = onlyNxnative
         self.soundsEnabled = soundsEnabled
         self.hapticsEnabled = hapticsEnabled
         self.keepScreenAwake = keepScreenAwake
+        self.showBatteryPercentage = showBatteryPercentage
+        self.backgroundStyle = backgroundStyle
     }
 
     init(from decoder: Decoder) throws {
@@ -48,6 +98,8 @@ struct LauncherConfig: Codable {
         soundsEnabled = try container.decodeIfPresent(Bool.self, forKey: .soundsEnabled) ?? true
         hapticsEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
         keepScreenAwake = try container.decodeIfPresent(Bool.self, forKey: .keepScreenAwake) ?? true
+        showBatteryPercentage = try container.decodeIfPresent(Bool.self, forKey: .showBatteryPercentage) ?? true
+        backgroundStyle = try container.decodeIfPresent(LauncherBackgroundStyle.self, forKey: .backgroundStyle) ?? .dynamic
     }
 
     static var configURL: URL {

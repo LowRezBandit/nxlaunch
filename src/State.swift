@@ -26,10 +26,11 @@ enum GridLayout: String, Codable {
     case compact = "5x4"
     case cozy = "4x3"
     case showcase = "3x2"
+    case shelfMedium = "shelf_m"
     case shelf = "shelf"
 
     var isShelf: Bool {
-        self == .shelf
+        self == .shelf || self == .shelfMedium
     }
 
     var columns: Int {
@@ -37,6 +38,7 @@ enum GridLayout: String, Codable {
         case .compact: return 5
         case .cozy: return 4
         case .showcase: return 3
+        case .shelfMedium: return 6
         case .shelf: return 4
         }
     }
@@ -46,14 +48,17 @@ enum GridLayout: String, Codable {
         case .compact: return 4
         case .cozy: return 3
         case .showcase: return 2
-        case .shelf: return 1
+        case .shelfMedium, .shelf: return 1
         }
     }
 
     var label: String {
         switch self {
-        case .shelf: return "Shelf"
-        default: return "\(columns)×\(visibleRows)"
+        case .compact: return "Grid S"
+        case .cozy: return "Grid M"
+        case .showcase: return "Grid L"
+        case .shelfMedium: return "Shelf M"
+        case .shelf: return "Shelf L"
         }
     }
 
@@ -61,7 +66,8 @@ enum GridLayout: String, Codable {
         switch self {
         case .compact: return .cozy
         case .cozy: return .showcase
-        case .showcase: return .shelf
+        case .showcase: return .shelfMedium
+        case .shelfMedium: return .shelf
         case .shelf: return .compact
         }
     }

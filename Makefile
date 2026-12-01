@@ -33,7 +33,8 @@ SWIFT_FLAGS = \
 	-framework QuartzCore \
 	-framework GameController \
 	-framework CoreHaptics \
-	-framework IOKit
+	-framework IOKit \
+	-framework Network
 
 SOUNDS = $(wildcard assets/sounds/zen/*.mp3)
 

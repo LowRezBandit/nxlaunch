@@ -1,4 +1,6 @@
 import AppKit
+import IOKit.ps
+import Network
 import QuartzCore
 
 private enum Theme {
@@ -9,6 +11,18 @@ private enum Theme {
   static let nxWhite = NSColor(srgbRed: 0xF8 / 255.0, green: 0xF9 / 255.0, blue: 0xFA / 255.0, alpha: 1.0)
   static let mutedText = NSColor(white: 1.0, alpha: 0.55)
   static let subtleBorder = NSColor(white: 1.0, alpha: 0.10)
+}
+
+extension NSColor {
+  fileprivate func withBrightnessFactor(_ factor: CGFloat) -> NSColor {
+    let srgb = usingColorSpace(.sRGB) ?? self
+    return NSColor(
+      hue: srgb.hueComponent,
+      saturation: srgb.saturationComponent,
+      brightness: max(0, min(1, srgb.brightnessComponent * factor)),
+      alpha: 1.0
+    )
+  }
 }
 
 extension NSImage {
@@ -115,20 +129,122 @@ extension NSImage {
     let liftedBri = min(0.95, max(0.68, bri))
     return NSColor(hue: hue, saturation: boostedSat, brightness: liftedBri, alpha: 1.0)
   }
+
+  /// Crops transparent outer margins so icon artwork fills its bounds edge-to-edge.
+  fileprivate func trimmedToOpaqueBounds() -> NSImage {
+    var rect = NSRect(origin: .zero, size: size)
+    guard let cg = cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
+      return self
+    }
+    let sampleSize = 256
+    var pixels = [UInt8](repeating: 0, count: sampleSize * sampleSize * 4)
+    guard
+      let ctx = CGContext(
+        data: &pixels,
+        width: sampleSize,
+        height: sampleSize,
+        bitsPerComponent: 8,
+        bytesPerRow: sampleSize * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+      )
+    else { return self }
+    ctx.interpolationQuality = .low
+    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
+
+    func scanBounds(threshold: UInt8) -> (minX: Int, maxX: Int, minY: Int, maxY: Int)? {
+      var minX = sampleSize
+      var maxX = -1
+      var minY = sampleSize
+      var maxY = -1
+      for y in 0..<sampleSize {
+        let rowOffset = y * sampleSize * 4
+        for x in 0..<sampleSize {
+          if pixels[rowOffset + x * 4 + 3] > threshold {
+            if x < minX { minX = x }
+            if x > maxX { maxX = x }
+            if y < minY { minY = y }
+            if y > maxY { maxY = y }
+          }
+        }
+      }
+      guard maxX >= minX, maxY >= minY else { return nil }
+      return (minX, maxX, minY, maxY)
+    }
+
+    // Prefer opaque body (>180) to ignore soft drop shadows; fall back for translucent icons
+    guard let bounds = scanBounds(threshold: 180) ?? scanBounds(threshold: 32) else {
+      return self
+    }
+    if bounds.minX == 0 && bounds.minY == 0
+      && bounds.maxX == sampleSize - 1 && bounds.maxY == sampleSize - 1
+    {
+      return self
+    }
+
+    let scaleX = CGFloat(cg.width) / CGFloat(sampleSize)
+    let scaleY = CGFloat(cg.height) / CGFloat(sampleSize)
+    let cropRect = CGRect(
+      x: floor(CGFloat(bounds.minX) * scaleX),
+      y: floor(CGFloat(bounds.minY) * scaleY),
+      width: ceil(CGFloat(bounds.maxX - bounds.minX + 1) * scaleX),
+      height: ceil(CGFloat(bounds.maxY - bounds.minY + 1) * scaleY)
+    ).intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+
+    guard !cropRect.isEmpty, let cropped = cg.cropping(to: cropRect) else {
+      return self
+    }
+    return NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
+  }
+
+  /// Center-crops near-square images to 1:1 for edge-to-edge fill; leaves wider/taller logos uncropped.
+  fileprivate func aspectFilledSquareIfNearSquare(
+    maxRatio: CGFloat = 1.2
+  ) -> (image: NSImage, isNearSquare: Bool) {
+    var rect = NSRect(origin: .zero, size: size)
+    guard let cg = cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
+      return (self, true)
+    }
+    let w = CGFloat(cg.width)
+    let h = CGFloat(cg.height)
+    guard w > 0, h > 0 else { return (self, true) }
+    guard max(w / h, h / w) <= maxRatio else { return (self, false) }
+
+    let side = min(cg.width, cg.height)
+    guard side > 0, cg.width != cg.height else { return (self, true) }
+    let cropRect = CGRect(
+      x: floor(CGFloat(cg.width - side) / 2.0),
+      y: floor(CGFloat(cg.height - side) / 2.0),
+      width: CGFloat(side),
+      height: CGFloat(side)
+    )
+    guard let cropped = cg.cropping(to: cropRect) else { return (self, true) }
+    return (NSImage(cgImage: cropped, size: NSSize(width: side, height: side)), true)
+  }
 }
 
 final class GameCardView: NSView {
+  private static let highlightBorderWidth: CGFloat = 4.0
+
   let entry: GameEntry
   private let cardBox = NSView()
+  private let borderContainerLayer = CALayer()
+  private let borderMaskLayer = CALayer()
+  private let borderGradientLayer = CAGradientLayer()
   private let imageView = NSImageView()
   private let titleClipView = NSView()
   private let titleLabel = NSTextField(labelWithString: "")
   private var isSelected = false
+  private var isHovered = false
   private var shelfLift = false
+  private var useNeutralBorder = false
+  private var trackingAreaRef: NSTrackingArea?
   private var cachedBorderColor: NSColor?
   private var cachedAverageColor: NSColor?
+  private var iconLoadTask: Task<Void, Never>?
   var onSelect: (() -> Void)?
   var onActivate: (() -> Void)?
+  var onIconLoaded: (() -> Void)?
 
   init(entry: GameEntry) {
     self.entry = entry
@@ -138,31 +254,49 @@ final class GameCardView: NSView {
 
   required init?(coder: NSCoder) { fatalError() }
 
+  deinit {
+    iconLoadTask?.cancel()
+  }
+
   private func setup() {
     wantsLayer = true
 
     cardBox.wantsLayer = true
-    cardBox.layer?.backgroundColor = Theme.surface.cgColor
+    cardBox.layer?.backgroundColor = NSColor.clear.cgColor
     cardBox.layer?.cornerCurve = .continuous
-    cardBox.layer?.borderWidth = 1.5
-    cardBox.layer?.borderColor = Theme.subtleBorder.cgColor
     cardBox.layer?.masksToBounds = true
+
+    borderMaskLayer.backgroundColor = nil
+    borderMaskLayer.borderWidth = Self.highlightBorderWidth
+    borderMaskLayer.borderColor = NSColor.white.cgColor
+    borderMaskLayer.cornerCurve = .continuous
+
+    borderGradientLayer.type = .conic
+    borderGradientLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
+    borderGradientLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+    borderGradientLayer.locations = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+
+    borderContainerLayer.opacity = 0
+    borderContainerLayer.mask = borderMaskLayer
+    borderContainerLayer.addSublayer(borderGradientLayer)
 
     imageView.wantsLayer = true
     imageView.imageScaling = .scaleProportionallyUpOrDown
     imageView.layer?.cornerCurve = .continuous
     imageView.layer?.masksToBounds = true
     cardBox.addSubview(imageView)
+    cardBox.layer?.addSublayer(borderContainerLayer)
     addSubview(cardBox)
 
     titleClipView.wantsLayer = true
     titleClipView.layer?.masksToBounds = true
+    titleClipView.layer?.opacity = 0
     addSubview(titleClipView)
 
     titleLabel.wantsLayer = true
     titleLabel.stringValue = entry.title
     titleLabel.font = .systemFont(ofSize: 21, weight: .semibold)
-    titleLabel.textColor = Theme.mutedText
+    titleLabel.textColor = Theme.nxWhite
     titleLabel.alignment = .center
     titleLabel.lineBreakMode = .byTruncatingTail
     titleLabel.maximumNumberOfLines = 1
@@ -171,23 +305,52 @@ final class GameCardView: NSView {
     loadIcon()
   }
 
+  private var selectedScale: CGFloat {
+    shelfLift ? 1.12 : 1.07
+  }
+
   override func layout() {
     super.layout()
-    let titleH: CGFloat = 26
-    let minGap: CGFloat = 8
-    let maxScale: CGFloat = 1.07
+    let maxScale = selectedScale
+    let baseSize = max(48, min(bounds.width / maxScale, bounds.height / maxScale))
+    let fontSize = min(24, max(15, round(baseSize * 0.115)))
+    let titleH = ceil(fontSize * 1.35)
+    let minGap = max(12, round(baseSize * 0.065))
     let iconSize = max(
       48, floor(min(bounds.width / maxScale, (bounds.height - titleH - minGap) / maxScale)))
     let scaleExpand = ceil(iconSize * (maxScale - 1) / 2)
     let boxX = floor((bounds.width - iconSize) / 2)
     let boxY = titleH + minGap + scaleExpand
 
-    cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
-    cardBox.layer?.cornerRadius = iconSize * 0.22
+    titleLabel.font = .systemFont(ofSize: fontSize, weight: .semibold)
 
-    let inset = max(2, floor(iconSize * 0.015))
+    cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
+
+    // CALayer borders draw inward, so inset by border width + equal padding
+    let borderWidth = min(5.0, max(2.5, round(iconSize * 0.022 * 2) / 2))
+    let inset = borderWidth * 2
+    let imageSize = max(0, iconSize - inset * 2)
+    // Match nxCompile's 185.4 / 824 = 0.225 squircle ratio with concentric outer ring corners
+    let imageRadius = imageSize * 0.225
+    let outerRadius = imageRadius + inset
+    cardBox.layer?.cornerRadius = outerRadius
     imageView.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
-    imageView.layer?.cornerRadius = (iconSize - inset * 2) * 0.20
+    imageView.layer?.cornerRadius = imageRadius
+
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    borderContainerLayer.frame = cardBox.bounds
+    borderMaskLayer.frame = cardBox.bounds
+    borderMaskLayer.borderWidth = borderWidth
+    borderMaskLayer.cornerRadius = outerRadius
+    // Oversize by sqrt(2) so 360-degree rotation never exposes corners
+    let diag = ceil(iconSize * 1.45)
+    borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
+    borderGradientLayer.position = CGPoint(
+      x: cardBox.bounds.midX,
+      y: cardBox.bounds.midY
+    )
+    CATransaction.commit()
 
     titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
     updateTitleMarquee()
@@ -196,10 +359,51 @@ final class GameCardView: NSView {
 
   func setSelected(_ selected: Bool, shelfLift: Bool = false, animated: Bool) {
     guard selected != isSelected || shelfLift != self.shelfLift else { return }
+    let shelfChanged = shelfLift != self.shelfLift
     isSelected = selected
     self.shelfLift = shelfLift
+    if shelfChanged {
+      needsLayout = true
+    }
     applySelectionTransform(animated: animated)
     updateTitleMarquee()
+  }
+
+  func setUseNeutralBorder(_ neutral: Bool, animated: Bool) {
+    guard neutral != useNeutralBorder else { return }
+    useNeutralBorder = neutral
+    if isSelected {
+      applySelectionTransform(animated: animated)
+    }
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let existing = trackingAreaRef {
+      removeTrackingArea(existing)
+    }
+    let area = NSTrackingArea(
+      rect: bounds,
+      options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+      owner: self,
+      userInfo: nil
+    )
+    addTrackingArea(area)
+    trackingAreaRef = area
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    isHovered = true
+    if !isSelected {
+      applySelectionTransform(animated: true)
+    }
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    isHovered = false
+    if !isSelected {
+      applySelectionTransform(animated: true)
+    }
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -207,6 +411,28 @@ final class GameCardView: NSView {
     if event.clickCount >= 2 {
       onActivate?()
     }
+  }
+
+  override func menu(for event: NSEvent) -> NSMenu? {
+    onSelect?()
+    let menu = NSMenu()
+    let launchItem = NSMenuItem(
+      title: "Launch \(entry.title)", action: #selector(handleContextLaunch), keyEquivalent: "")
+    launchItem.target = self
+    let revealItem = NSMenuItem(
+      title: "Show in Finder", action: #selector(handleContextReveal), keyEquivalent: "")
+    revealItem.target = self
+    menu.addItem(launchItem)
+    menu.addItem(revealItem)
+    return menu
+  }
+
+  @objc private func handleContextLaunch() {
+    onActivate?()
+  }
+
+  @objc private func handleContextReveal() {
+    NSWorkspace.shared.activateFileViewerSelecting([entry.appURL])
   }
 
   func pressIn() {
@@ -243,17 +469,18 @@ final class GameCardView: NSView {
       return
     }
 
-    let scrollDistance = overflow + 10
+    let edgePad = min(14, floor(clipBounds.width * 0.10))
+    let scrollDistance = overflow + edgePad * 2
     titleLabel.alignment = .left
     titleLabel.lineBreakMode = .byClipping
-    titleLabel.frame = NSRect(x: 0, y: 0, width: textWidth + 10, height: clipBounds.height)
+    titleLabel.frame = NSRect(x: edgePad, y: 0, width: textWidth, height: clipBounds.height)
 
     // Soft horizontal edge fade so clipped characters don't hard-chop while scrolling
     let fadeMask = CAGradientLayer()
     fadeMask.frame = clipBounds
     fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
     fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
-    let edge = min(0.12, 16.0 / clipBounds.width)
+    let edge = edgePad / clipBounds.width
     fadeMask.colors = [
       NSColor.clear.cgColor,
       NSColor.white.cgColor,
@@ -287,17 +514,33 @@ final class GameCardView: NSView {
   }
 
   private func applySelectionTransform(animated: Bool) {
-    let scale: CGFloat = isSelected ? 1.07 : 1.0
+    let scale: CGFloat = isSelected ? selectedScale : (isHovered ? 1.02 : 1.0)
     let liftY: CGFloat = (isSelected && shelfLift) ? 4 : 0
-    let selectedBorder = (cachedBorderColor ?? Theme.cream).cgColor
-    let borderColor = isSelected ? selectedBorder : Theme.subtleBorder.cgColor
-    let borderWidth: CGFloat = isSelected ? 4.0 : 1.5
-    titleLabel.textColor = isSelected ? Theme.cream : Theme.mutedText
+    let highlight = useNeutralBorder ? Theme.nxWhite : (cachedBorderColor ?? Theme.cream)
+    let midStep = highlight.withBrightnessFactor(0.74)
+    let deepStep = highlight.withBrightnessFactor(0.48)
+    let selectedBorder = highlight.cgColor
+    titleLabel.textColor = Theme.nxWhite
     let size = cardBox.bounds.size
 
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    borderGradientLayer.colors = [
+      highlight.cgColor,
+      midStep.cgColor,
+      deepStep.cgColor,
+      midStep.cgColor,
+      highlight.cgColor,
+      midStep.cgColor,
+      deepStep.cgColor,
+      midStep.cgColor,
+      highlight.cgColor,
+    ]
+    CATransaction.commit()
+
     let apply = {
-      self.cardBox.layer?.borderColor = borderColor
-      self.cardBox.layer?.borderWidth = borderWidth
+      self.borderContainerLayer.opacity = self.isSelected ? 1.0 : 0.0
+      self.titleClipView.layer?.opacity = self.isSelected ? 1.0 : 0.0
       self.cardBox.layer?.setAffineTransform(
         CGAffineTransform(
           translationX: size.width * (1 - scale) / 2,
@@ -305,10 +548,10 @@ final class GameCardView: NSView {
         )
         .scaledBy(x: scale, y: scale)
       )
-      self.layer?.shadowColor = selectedBorder
-      self.layer?.shadowRadius = self.isSelected ? 22 : 0
+      self.layer?.shadowColor = self.isSelected ? selectedBorder : NSColor.black.cgColor
+      self.layer?.shadowRadius = self.isSelected ? 22 : (self.isHovered ? 13 : 10)
       self.layer?.shadowOffset = CGSize(width: 0, height: -4)
-      self.layer?.shadowOpacity = self.isSelected ? 0.55 : 0
+      self.layer?.shadowOpacity = self.isSelected ? 0.55 : (self.isHovered ? 0.55 : 0.45)
     }
 
     if animated {
@@ -322,6 +565,7 @@ final class GameCardView: NSView {
     }
 
     layer?.removeAnimation(forKey: "glowPulse")
+    borderGradientLayer.removeAnimation(forKey: "borderSpin")
     if isSelected {
       let pulse = CABasicAnimation(keyPath: "shadowOpacity")
       pulse.fromValue = Float(0.38)
@@ -331,6 +575,15 @@ final class GameCardView: NSView {
       pulse.repeatCount = .infinity
       pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       layer?.add(pulse, forKey: "glowPulse")
+
+      // Negative Z rotation flows clockwise in AppKit's non-flipped coordinate system
+      let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+      spin.fromValue = 0.0
+      spin.toValue = -Double.pi * 2.0
+      spin.duration = 3.5
+      spin.repeatCount = .infinity
+      spin.timingFunction = CAMediaTimingFunction(name: .linear)
+      borderGradientLayer.add(spin, forKey: "borderSpin")
     }
   }
 
@@ -372,25 +625,56 @@ final class GameCardView: NSView {
   }
 
   func releaseIcon() {
+    iconLoadTask?.cancel()
+    iconLoadTask = nil
     imageView.image = nil
+    imageView.layer?.backgroundColor = nil
     cachedBorderColor = nil
     cachedAverageColor = nil
   }
 
   func loadIcon() {
-    guard imageView.image == nil else { return }
-    if let iconURL = entry.iconURL, let img = NSImage(contentsOf: iconURL) {
-      imageView.image = img
-    } else {
-      imageView.image = NSWorkspace.shared.icon(forFile: entry.appURL.path)
-    }
-    cachedAverageColor = imageView.image?.averageColor()
-    if let accent = imageView.image?.vibrantAccentColor() {
-      cachedBorderColor = accent
-      if isSelected {
-        applySelectionTransform(animated: false)
+    guard imageView.image == nil, iconLoadTask == nil else { return }
+    let iconURL = entry.iconURL
+    let fallbackIcon: NSImage? =
+      iconURL == nil ? NSWorkspace.shared.icon(forFile: entry.appURL.path) : nil
+    let appPath = entry.appURL.path
+
+    iconLoadTask = Task.detached(priority: .userInitiated) {
+      let rawIcon: NSImage
+      if let iconURL, let img = NSImage(contentsOf: iconURL) {
+        rawIcon = img
+      } else if let fallbackIcon {
+        rawIcon = fallbackIcon
+      } else {
+        rawIcon = NSImage()
+      }
+      if Task.isCancelled { return }
+      let normalized = rawIcon.trimmedToOpaqueBounds().aspectFilledSquareIfNearSquare()
+      let avg = normalized.image.averageColor()
+      let accent = normalized.image.vibrantAccentColor()
+      if Task.isCancelled { return }
+      await MainActor.run { [weak self] in
+        guard let self, !Task.isCancelled else { return }
+        self.iconLoadTask = nil
+        self.imageView.image = normalized.image
+        self.imageView.layer?.backgroundColor =
+          normalized.isNearSquare ? NSColor.clear.cgColor : Theme.surface.cgColor
+        self.cachedAverageColor = avg
+        self.cachedBorderColor = accent
+        self.imageView.alphaValue = 0
+        NSAnimationContext.runAnimationGroup { ctx in
+          ctx.duration = 0.15
+          ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+          self.imageView.animator().alphaValue = 1
+        }
+        if self.isSelected {
+          self.applySelectionTransform(animated: false)
+        }
+        self.onIconLoaded?()
       }
     }
+    _ = appPath
   }
 
   var currentAverageColor: NSColor? {
@@ -419,18 +703,152 @@ final class FlippedView: NSView {
   override var isFlipped: Bool { true }
 }
 
+private final class LauncherScrollView: NSScrollView {
+  var onScrollWheel: ((NSEvent) -> Void)?
+
+  override func scrollWheel(with event: NSEvent) {
+    if let onScrollWheel {
+      onScrollWheel(event)
+    } else {
+      super.scrollWheel(with: event)
+    }
+  }
+}
+
+private final class BackdropDismissView: NSView {
+  var onBackdropClick: (() -> Void)?
+  weak var contentCard: NSView?
+
+  override func mouseDown(with event: NSEvent) {
+    let pt = convert(event.locationInWindow, from: nil)
+    if let contentCard, contentCard.frame.contains(pt) {
+      return
+    }
+    onBackdropClick?()
+  }
+}
+
+private final class ClickableDotView: NSView {
+  private let pageIndex: Int
+  private let onTap: (Int) -> Void
+
+  init(pageIndex: Int, onTap: @escaping (Int) -> Void) {
+    self.pageIndex = pageIndex
+    self.onTap = onTap
+    super.init(frame: .zero)
+    wantsLayer = true
+    translatesAutoresizingMaskIntoConstraints = false
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func mouseDown(with event: NSEvent) {
+    onTap(pageIndex)
+  }
+}
+
+private final class ClickableHintView: NSView {
+  private let onTap: (() -> Void)?
+  private let label: NSTextField
+  private var iconView: NSImageView?
+  private var trackingAreaRef: NSTrackingArea?
+  private var isHovered = false
+
+  init(symbol: String?, text: String, fontSize: CGFloat, glyphSize: CGFloat, onTap: (() -> Void)?) {
+    self.onTap = onTap
+    self.label = NSTextField(labelWithString: text)
+    super.init(frame: .zero)
+    wantsLayer = true
+    layer?.cornerRadius = 8
+    layer?.cornerCurve = .continuous
+    translatesAutoresizingMaskIntoConstraints = false
+
+    let row = NSStackView()
+    row.orientation = .horizontal
+    row.spacing = 8
+    row.alignment = .centerY
+    row.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(row)
+
+    if let symbol {
+      let img =
+        NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        ?? NSImage(systemSymbolName: "circle", accessibilityDescription: nil)
+      let icon = NSImageView(image: img ?? NSImage())
+      icon.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+      icon.symbolConfiguration = .init(pointSize: glyphSize, weight: .medium)
+      icon.setContentCompressionResistancePriority(.required, for: .vertical)
+      icon.setContentHuggingPriority(.required, for: .vertical)
+      row.addArrangedSubview(icon)
+      self.iconView = icon
+    }
+
+    label.font = .systemFont(ofSize: fontSize, weight: .medium)
+    label.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+    row.addArrangedSubview(label)
+
+    let hPad: CGFloat = onTap != nil ? 8 : 0
+    let vPad: CGFloat = 4
+    NSLayoutConstraint.activate([
+      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: hPad),
+      row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -hPad),
+      row.topAnchor.constraint(equalTo: topAnchor, constant: vPad),
+      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -vPad),
+    ])
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    guard onTap != nil else { return }
+    if let existing = trackingAreaRef {
+      removeTrackingArea(existing)
+    }
+    let area = NSTrackingArea(
+      rect: bounds,
+      options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+      owner: self,
+      userInfo: nil
+    )
+    addTrackingArea(area)
+    trackingAreaRef = area
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    guard onTap != nil else { return }
+    isHovered = true
+    layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
+    label.textColor = .white
+    iconView?.contentTintColor = .white
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    guard onTap != nil else { return }
+    isHovered = false
+    layer?.backgroundColor = nil
+    label.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+    iconView?.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    onTap?()
+  }
+}
+
 private final class PageIndicatorView: NSView {
   private let stack = NSStackView()
-  private var dots: [NSView] = []
+  private var dots: [ClickableDotView] = []
   private var activeConstraints: [NSLayoutConstraint] = []
   private var currentPageCount = 0
   private var activePage = 0
   private var currentAxis: NSUserInterfaceLayoutOrientation = .vertical
+  var onSelectPage: ((Int) -> Void)?
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     stack.orientation = .vertical
-    stack.spacing = 7
+    stack.spacing = 9
     stack.alignment = .centerX
     stack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(stack)
@@ -465,27 +883,28 @@ private final class PageIndicatorView: NSView {
       activeConstraints.removeAll()
 
       for i in 0..<totalPages {
-        let dot = NSView()
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = 3
+        let dot = ClickableDotView(pageIndex: i) { [weak self] page in
+          self?.onSelectPage?(page)
+        }
+        dot.layer?.cornerRadius = 4
         dot.translatesAutoresizingMaskIntoConstraints = false
         let isActive = i == clampedPage
         let primaryConstraint: NSLayoutConstraint
         if axis == .vertical {
-          primaryConstraint = dot.heightAnchor.constraint(equalToConstant: isActive ? 18 : 6)
+          primaryConstraint = dot.heightAnchor.constraint(equalToConstant: isActive ? 24 : 8)
           NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.widthAnchor.constraint(equalToConstant: 8),
             primaryConstraint,
           ])
         } else {
-          primaryConstraint = dot.widthAnchor.constraint(equalToConstant: isActive ? 18 : 6)
+          primaryConstraint = dot.widthAnchor.constraint(equalToConstant: isActive ? 24 : 8)
           NSLayoutConstraint.activate([
             primaryConstraint,
-            dot.heightAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 8),
           ])
         }
         dot.layer?.backgroundColor =
-          (isActive ? Theme.nxCyan : NSColor(white: 1.0, alpha: 0.22)).cgColor
+          (isActive ? Theme.nxWhite.withAlphaComponent(0.90) : NSColor(white: 1.0, alpha: 0.22)).cgColor
         stack.addArrangedSubview(dot)
         dots.append(dot)
         activeConstraints.append(primaryConstraint)
@@ -502,9 +921,9 @@ private final class PageIndicatorView: NSView {
       ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
       for (i, dot) in dots.enumerated() {
         let isActive = i == clampedPage
-        activeConstraints[i].constant = isActive ? 18 : 6
+        activeConstraints[i].constant = isActive ? 24 : 8
         dot.layer?.backgroundColor =
-          (isActive ? Theme.nxCyan : NSColor(white: 1.0, alpha: 0.22)).cgColor
+          (isActive ? Theme.nxWhite.withAlphaComponent(0.90) : NSColor(white: 1.0, alpha: 0.22)).cgColor
       }
       layoutSubtreeIfNeeded()
     }
@@ -513,29 +932,41 @@ private final class PageIndicatorView: NSView {
 
 final class LauncherView: NSView {
   private let ambientGradient = CAGradientLayer()
+  private var backgroundStyle: LauncherBackgroundStyle = .dynamic
   private let headerBar = NSView()
-  private let headerTitle = NSTextField(labelWithString: "nxLaunch")
   private let gameCountLabel = NSTextField(labelWithString: "")
-  private let scanStatusStack = NSStackView()
   private let scanSpinner = NSProgressIndicator()
-  private let scanStatusLabel = NSTextField(labelWithString: "Scanning…")
+  private var isShowingScanToast = false
   private let clockLabel = NSTextField(labelWithString: "")
-  private let scrollView = NSScrollView()
+  private let scrollView = LauncherScrollView()
   private let gridContainer = FlippedView()
   private let scrollFadeMask = CAGradientLayer()
   private let scrollTrack = NSView()
   private let scrollThumb = NSView()
   private var scrollFadeTask: Task<Void, Never>?
-  private let emptyLabel = NSTextField(wrappingLabelWithString: "")
-  private let modeStack = NSStackView()
-  private let modeLabel = NSTextField(labelWithString: "Mode:")
+  private let emptyStateStack = NSStackView()
+  private let emptyIconView = NSImageView()
+  private let emptyTitleLabel = NSTextField(labelWithString: "")
+  private let emptyPathPill = NSView()
+  private let emptyPathLabel = NSTextField(labelWithString: "")
+  private let emptyHintsStack = NSStackView()
+  private let headerStatusStack = NSStackView()
+  private let inputStatusStack = NSStackView()
   private let modeIconView = NSImageView()
   private let modeBatteryLabel = NSTextField(labelWithString: "")
+  private let wifiIconView = NSImageView()
+  private let macBatteryStack = NSStackView()
+  private let macBatteryIconView = NSImageView()
+  private let macBatteryLabel = NSTextField(labelWithString: "")
+  private let bottomLeftStack = NSStackView()
+  private let modeHintsStack = NSStackView()
   private let footerStack = NSStackView()
   private let pageIndicator = PageIndicatorView()
   private var pageIndicatorVerticalConstraints: [NSLayoutConstraint] = []
   private var pageIndicatorHorizontalConstraints: [NSLayoutConstraint] = []
   private let pageStatusLabel = NSTextField(labelWithString: "")
+  private var showBatteryPercentage = true
+  private var pathMonitor: NWPathMonitor?
   private let toastContainer = NSView()
   private let toastStack = NSStackView()
   private let toastIconView = NSImageView()
@@ -548,7 +979,7 @@ final class LauncherView: NSView {
   private let launchSpinner = NSProgressIndicator()
   private let launchStatusLabel = NSTextField(labelWithString: "Launching")
   private var isReturningFromLaunch = false
-  private let quitScrim = NSView()
+  private let quitScrim = BackdropDismissView()
   private let quitCard = NSView()
   private let quitHintStack = NSStackView()
 
@@ -562,6 +993,13 @@ final class LauncherView: NSView {
 
   var onSelectionChanged: ((GameEntry) -> Void)?
   var onCardActivated: (() -> Void)?
+  var onRescanAction: (() -> Void)?
+  var onToggleSortAction: (() -> Void)?
+  var onToggleViewAction: (() -> Void)?
+  var onOpenSettingsAction: (() -> Void)?
+  var onQuitAction: (() -> Void)?
+  var onConfirmQuitAction: (() -> Void)?
+  var onCancelQuitAction: (() -> Void)?
 
   private var columns: Int { gridLayout.columns }
   private var visibleRows: Int { gridLayout.visibleRows }
@@ -571,6 +1009,11 @@ final class LauncherView: NSView {
   private var lastGridSize: CGSize = .zero
   private var lastGridCardCount: Int = -1
   private var lastGridLayout: GridLayout?
+  private var scrollDisplayLink: CADisplayLink?
+  private var targetScrollOrigin: NSPoint = .zero
+  private var scrollMaxExtent: CGFloat = 0
+  private var scrollSelectedCardEdge: CGFloat = 0
+  private var ambientDebounceTask: Task<Void, Never>?
 
   private var isPaginated: Bool {
     cards.count > columns * visibleRows
@@ -589,6 +1032,15 @@ final class LauncherView: NSView {
     super.init(frame: frameRect)
     setupUI()
     startClock()
+    startNetworkMonitor()
+    updateMacBatteryStatus()
+  }
+
+  deinit {
+    scrollDisplayLink?.invalidate()
+    ambientDebounceTask?.cancel()
+    pathMonitor?.cancel()
+    clockTimer?.cancel()
   }
 
   required init?(coder: NSCoder) { fatalError() }
@@ -607,26 +1059,9 @@ final class LauncherView: NSView {
 
     headerBar.translatesAutoresizingMaskIntoConstraints = false
 
-    let titleFont = NSFont.systemFont(ofSize: 32, weight: .bold)
-    let brandTitle = NSMutableAttributedString()
-    brandTitle.append(
-      NSAttributedString(
-        string: "nx",
-        attributes: [.font: titleFont, .foregroundColor: Theme.nxCyan]
-      )
-    )
-    brandTitle.append(
-      NSAttributedString(
-        string: "Launch",
-        attributes: [.font: titleFont, .foregroundColor: Theme.nxWhite]
-      )
-    )
-    headerTitle.attributedStringValue = brandTitle
-    headerTitle.translatesAutoresizingMaskIntoConstraints = false
-
-    gameCountLabel.font = .systemFont(ofSize: 20, weight: .medium)
-    gameCountLabel.textColor = .white.withAlphaComponent(0.82)
-    gameCountLabel.alignment = .center
+    gameCountLabel.font = .systemFont(ofSize: 18, weight: .medium)
+    gameCountLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+    gameCountLabel.alignment = .left
     gameCountLabel.translatesAutoresizingMaskIntoConstraints = false
 
     scanSpinner.style = .spinning
@@ -634,27 +1069,49 @@ final class LauncherView: NSView {
     scanSpinner.isIndeterminate = true
     scanSpinner.appearance = NSAppearance(named: .darkAqua)
     scanSpinner.translatesAutoresizingMaskIntoConstraints = false
-
-    scanStatusLabel.font = .systemFont(ofSize: 20, weight: .medium)
-    scanStatusLabel.textColor = .white.withAlphaComponent(0.82)
-    scanStatusLabel.translatesAutoresizingMaskIntoConstraints = false
-
-    scanStatusStack.orientation = .horizontal
-    scanStatusStack.spacing = 8
-    scanStatusStack.alignment = .centerY
-    scanStatusStack.translatesAutoresizingMaskIntoConstraints = false
-    scanStatusStack.addArrangedSubview(scanSpinner)
-    scanStatusStack.addArrangedSubview(scanStatusLabel)
-    scanStatusStack.isHidden = true
+    scanSpinner.isHidden = true
 
     clockLabel.font = .monospacedDigitSystemFont(ofSize: 20, weight: .medium)
-    clockLabel.textColor = .white.withAlphaComponent(0.82)
+    clockLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
     clockLabel.translatesAutoresizingMaskIntoConstraints = false
 
-    headerBar.addSubview(headerTitle)
-    headerBar.addSubview(gameCountLabel)
-    headerBar.addSubview(scanStatusStack)
-    headerBar.addSubview(clockLabel)
+    modeIconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+    modeIconView.symbolConfiguration = .init(pointSize: 22, weight: .medium)
+    modeBatteryLabel.font = .monospacedDigitSystemFont(ofSize: 18, weight: .medium)
+    modeBatteryLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+    modeBatteryLabel.isHidden = true
+
+    inputStatusStack.orientation = .horizontal
+    inputStatusStack.spacing = 6
+    inputStatusStack.alignment = .centerY
+    inputStatusStack.addArrangedSubview(modeIconView)
+    inputStatusStack.addArrangedSubview(modeBatteryLabel)
+
+    wifiIconView.image = NSImage(systemSymbolName: "wifi", accessibilityDescription: nil)
+    wifiIconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+    wifiIconView.symbolConfiguration = .init(pointSize: 19, weight: .medium)
+
+    macBatteryIconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+    macBatteryIconView.symbolConfiguration = .init(pointSize: 21, weight: .medium)
+    macBatteryLabel.font = .monospacedDigitSystemFont(ofSize: 18, weight: .medium)
+    macBatteryLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+    macBatteryStack.orientation = .horizontal
+    macBatteryStack.spacing = 6
+    macBatteryStack.alignment = .centerY
+    macBatteryStack.addArrangedSubview(macBatteryIconView)
+    macBatteryStack.addArrangedSubview(macBatteryLabel)
+    macBatteryStack.isHidden = true
+
+    headerStatusStack.orientation = .horizontal
+    headerStatusStack.spacing = 18
+    headerStatusStack.alignment = .centerY
+    headerStatusStack.translatesAutoresizingMaskIntoConstraints = false
+    headerStatusStack.addArrangedSubview(inputStatusStack)
+    headerStatusStack.addArrangedSubview(wifiIconView)
+    headerStatusStack.addArrangedSubview(macBatteryStack)
+    headerStatusStack.addArrangedSubview(clockLabel)
+
+    headerBar.addSubview(headerStatusStack)
 
     scrollView.wantsLayer = true
     scrollView.contentView.wantsLayer = true
@@ -663,6 +1120,9 @@ final class LauncherView: NSView {
     scrollView.hasVerticalScroller = false
     scrollView.borderType = .noBorder
     scrollView.translatesAutoresizingMaskIntoConstraints = false
+    scrollView.onScrollWheel = { [weak self] event in
+      self?.handleScrollWheel(event)
+    }
     gridContainer.wantsLayer = true
     scrollView.documentView = gridContainer
     addSubview(scrollView)
@@ -676,47 +1136,88 @@ final class LauncherView: NSView {
     addSubview(scrollTrack)
 
     scrollThumb.wantsLayer = true
-    scrollThumb.layer?.backgroundColor = Theme.nxCyan.withAlphaComponent(0.55).cgColor
+    scrollThumb.layer?.backgroundColor = Theme.nxWhite.withAlphaComponent(0.55).cgColor
     scrollThumb.layer?.cornerRadius = 1.5
     scrollTrack.addSubview(scrollThumb)
 
-    emptyLabel.font = .systemFont(ofSize: 26, weight: .medium)
-    emptyLabel.textColor = Theme.mutedText
-    emptyLabel.alignment = .center
-    emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-    emptyLabel.isHidden = true
-    addSubview(emptyLabel)
+    emptyIconView.image = NSImage(
+      systemSymbolName: "folder.badge.questionmark", accessibilityDescription: nil)
+    emptyIconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.75)
+    emptyIconView.symbolConfiguration = .init(pointSize: 44, weight: .regular)
+    emptyIconView.translatesAutoresizingMaskIntoConstraints = false
 
-    modeLabel.font = .systemFont(ofSize: 18, weight: .medium)
-    modeLabel.textColor = Theme.mutedText
-    modeIconView.contentTintColor = Theme.nxWhite
-    modeIconView.symbolConfiguration = .init(pointSize: 24, weight: .medium)
-    modeBatteryLabel.font = .systemFont(ofSize: 18, weight: .medium)
-    modeBatteryLabel.textColor = Theme.mutedText
-    modeBatteryLabel.isHidden = true
+    emptyTitleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
+    emptyTitleLabel.textColor = Theme.nxWhite
+    emptyTitleLabel.alignment = .center
+    emptyTitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-    modeStack.wantsLayer = true
-    modeStack.orientation = .horizontal
-    modeStack.spacing = 8
-    modeStack.alignment = .centerY
-    modeStack.translatesAutoresizingMaskIntoConstraints = false
-    modeStack.addArrangedSubview(modeLabel)
-    modeStack.addArrangedSubview(modeIconView)
-    modeStack.addArrangedSubview(modeBatteryLabel)
-    addSubview(modeStack)
+    emptyPathPill.wantsLayer = true
+    emptyPathPill.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
+    emptyPathPill.layer?.cornerRadius = 10
+    emptyPathPill.layer?.cornerCurve = .continuous
+    emptyPathPill.layer?.borderWidth = 1
+    emptyPathPill.layer?.borderColor = Theme.subtleBorder.cgColor
+    emptyPathPill.translatesAutoresizingMaskIntoConstraints = false
+
+    emptyPathLabel.font = .monospacedSystemFont(ofSize: 15, weight: .medium)
+    emptyPathLabel.textColor = Theme.mutedText
+    emptyPathLabel.alignment = .center
+    emptyPathLabel.lineBreakMode = .byTruncatingMiddle
+    emptyPathLabel.translatesAutoresizingMaskIntoConstraints = false
+    emptyPathPill.addSubview(emptyPathLabel)
+    NSLayoutConstraint.activate([
+      emptyPathLabel.topAnchor.constraint(equalTo: emptyPathPill.topAnchor, constant: 7),
+      emptyPathLabel.bottomAnchor.constraint(equalTo: emptyPathPill.bottomAnchor, constant: -7),
+      emptyPathLabel.leadingAnchor.constraint(equalTo: emptyPathPill.leadingAnchor, constant: 14),
+      emptyPathLabel.trailingAnchor.constraint(equalTo: emptyPathPill.trailingAnchor, constant: -14),
+      emptyPathLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 720),
+    ])
+
+    emptyHintsStack.orientation = .horizontal
+    emptyHintsStack.spacing = 28
+    emptyHintsStack.alignment = .centerY
+    emptyHintsStack.setHuggingPriority(.required, for: .horizontal)
+    emptyHintsStack.translatesAutoresizingMaskIntoConstraints = false
+
+    emptyStateStack.orientation = .vertical
+    emptyStateStack.spacing = 14
+    emptyStateStack.alignment = .centerX
+    emptyStateStack.translatesAutoresizingMaskIntoConstraints = false
+    emptyStateStack.isHidden = true
+    emptyStateStack.addArrangedSubview(emptyIconView)
+    emptyStateStack.addArrangedSubview(emptyTitleLabel)
+    emptyStateStack.addArrangedSubview(emptyPathPill)
+    emptyStateStack.addArrangedSubview(emptyHintsStack)
+    emptyStateStack.setCustomSpacing(24, after: emptyPathPill)
+    addSubview(emptyStateStack)
+
+    modeHintsStack.orientation = .horizontal
+    modeHintsStack.spacing = 18
+    modeHintsStack.alignment = .centerY
+
+    bottomLeftStack.orientation = .horizontal
+    bottomLeftStack.spacing = 20
+    bottomLeftStack.alignment = .centerY
+    bottomLeftStack.translatesAutoresizingMaskIntoConstraints = false
+    bottomLeftStack.addArrangedSubview(gameCountLabel)
+    bottomLeftStack.addArrangedSubview(modeHintsStack)
+    addSubview(bottomLeftStack)
 
     footerStack.orientation = .horizontal
-    footerStack.spacing = 24
+    footerStack.spacing = 20
     footerStack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(footerStack)
 
     pageIndicator.translatesAutoresizingMaskIntoConstraints = false
     pageIndicator.isHidden = true
+    pageIndicator.onSelectPage = { [weak self] page in
+      self?.jumpToPage(page)
+    }
     addSubview(pageIndicator)
 
     pageStatusLabel.font = .monospacedDigitSystemFont(ofSize: 18, weight: .medium)
-    pageStatusLabel.textColor = Theme.mutedText
-    pageStatusLabel.alignment = .right
+    pageStatusLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+    pageStatusLabel.alignment = .center
     pageStatusLabel.translatesAutoresizingMaskIntoConstraints = false
     addSubview(pageStatusLabel)
 
@@ -724,32 +1225,33 @@ final class LauncherView: NSView {
     refreshStatusLabel()
 
     toastContainer.wantsLayer = true
-    toastContainer.layer?.backgroundColor = NSColor(white: 0.07, alpha: 0.96).cgColor
-    toastContainer.layer?.cornerRadius = 22
+    toastContainer.layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.94).cgColor
+    toastContainer.layer?.cornerRadius = 18
     toastContainer.layer?.cornerCurve = .continuous
-    toastContainer.layer?.borderWidth = 1.5
-    toastContainer.layer?.borderColor = NSColor(white: 1.0, alpha: 0.22).cgColor
+    toastContainer.layer?.borderWidth = 1.25
+    toastContainer.layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
     toastContainer.layer?.shadowColor = NSColor.black.cgColor
-    toastContainer.layer?.shadowOpacity = 0.65
-    toastContainer.layer?.shadowRadius = 18
-    toastContainer.layer?.shadowOffset = CGSize(width: 0, height: -4)
+    toastContainer.layer?.shadowOpacity = 0.55
+    toastContainer.layer?.shadowRadius = 14
+    toastContainer.layer?.shadowOffset = CGSize(width: 0, height: -3)
     toastContainer.isHidden = true
     toastContainer.alphaValue = 0
     toastContainer.translatesAutoresizingMaskIntoConstraints = false
 
-    toastIconView.symbolConfiguration = .init(pointSize: 25, weight: .semibold)
-    toastIconView.contentTintColor = Theme.cream
+    toastIconView.symbolConfiguration = .init(pointSize: 18, weight: .semibold)
+    toastIconView.contentTintColor = Theme.nxWhite
     toastIconView.translatesAutoresizingMaskIntoConstraints = false
 
-    toastLabel.font = .systemFont(ofSize: 27, weight: .semibold)
-    toastLabel.textColor = Theme.cream
+    toastLabel.font = .systemFont(ofSize: 18, weight: .semibold)
+    toastLabel.textColor = Theme.nxWhite
     toastLabel.lineBreakMode = .byTruncatingTail
     toastLabel.translatesAutoresizingMaskIntoConstraints = false
 
     toastStack.orientation = .horizontal
-    toastStack.spacing = 13
+    toastStack.spacing = 10
     toastStack.alignment = .centerY
     toastStack.translatesAutoresizingMaskIntoConstraints = false
+    toastStack.addArrangedSubview(scanSpinner)
     toastStack.addArrangedSubview(toastIconView)
     toastStack.addArrangedSubview(toastLabel)
     toastContainer.addSubview(toastStack)
@@ -761,49 +1263,40 @@ final class LauncherView: NSView {
       headerBar.topAnchor.constraint(equalTo: topAnchor),
       headerBar.heightAnchor.constraint(equalToConstant: 82),
 
-      headerTitle.leadingAnchor.constraint(equalTo: headerBar.leadingAnchor, constant: 48),
-      headerTitle.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor, constant: 2),
-
-      gameCountLabel.centerXAnchor.constraint(equalTo: headerBar.centerXAnchor),
-      gameCountLabel.centerYAnchor.constraint(equalTo: headerTitle.centerYAnchor),
-
-      scanStatusStack.centerXAnchor.constraint(equalTo: headerBar.centerXAnchor),
-      scanStatusStack.centerYAnchor.constraint(equalTo: headerTitle.centerYAnchor),
-
-      clockLabel.trailingAnchor.constraint(equalTo: headerBar.trailingAnchor, constant: -48),
-      clockLabel.centerYAnchor.constraint(equalTo: headerTitle.centerYAnchor),
+      headerStatusStack.trailingAnchor.constraint(equalTo: headerBar.trailingAnchor, constant: -48),
+      headerStatusStack.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor, constant: 2),
 
       scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
       scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
       scrollView.topAnchor.constraint(equalTo: headerBar.bottomAnchor, constant: -28),
-      scrollView.bottomAnchor.constraint(equalTo: footerStack.topAnchor),
+      scrollView.bottomAnchor.constraint(equalTo: footerStack.topAnchor, constant: -14),
 
       scrollTrack.leadingAnchor.constraint(equalTo: trailingAnchor, constant: -34),
       scrollTrack.widthAnchor.constraint(equalToConstant: 3),
       scrollTrack.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: gridPadY),
       scrollTrack.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: -gridPadY),
 
-      emptyLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
-      emptyLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-      emptyLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 960),
+      emptyStateStack.centerXAnchor.constraint(equalTo: centerXAnchor),
+      emptyStateStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+      emptyStateStack.widthAnchor.constraint(lessThanOrEqualToConstant: 900),
 
-      modeStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
-      modeStack.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
+      bottomLeftStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
+      bottomLeftStack.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
 
-      footerStack.centerXAnchor.constraint(equalTo: centerXAnchor),
-      footerStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -24),
-
-      pageStatusLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48),
+      pageStatusLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
       pageStatusLabel.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
 
-      toastStack.leadingAnchor.constraint(equalTo: toastContainer.leadingAnchor, constant: 24),
-      toastStack.trailingAnchor.constraint(equalTo: toastContainer.trailingAnchor, constant: -24),
-      toastStack.topAnchor.constraint(equalTo: toastContainer.topAnchor, constant: 13),
-      toastStack.bottomAnchor.constraint(equalTo: toastContainer.bottomAnchor, constant: -13),
+      footerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48),
+      footerStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -22),
 
-      toastContainer.centerXAnchor.constraint(equalTo: centerXAnchor),
-      toastContainer.bottomAnchor.constraint(equalTo: footerStack.topAnchor, constant: -16),
-      toastContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 784),
+      toastStack.leadingAnchor.constraint(equalTo: toastContainer.leadingAnchor, constant: 18),
+      toastStack.trailingAnchor.constraint(equalTo: toastContainer.trailingAnchor, constant: -18),
+      toastStack.topAnchor.constraint(equalTo: toastContainer.topAnchor, constant: 9),
+      toastStack.bottomAnchor.constraint(equalTo: toastContainer.bottomAnchor, constant: -9),
+
+      toastContainer.centerXAnchor.constraint(equalTo: headerBar.centerXAnchor),
+      toastContainer.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor, constant: 2),
+      toastContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
     ])
 
     pageIndicatorVerticalConstraints = [
@@ -811,7 +1304,7 @@ final class LauncherView: NSView {
       pageIndicator.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
     ]
     pageIndicatorHorizontalConstraints = [
-      pageIndicator.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48),
+      pageIndicator.centerXAnchor.constraint(equalTo: centerXAnchor),
       pageIndicator.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
     ]
     NSLayoutConstraint.activate(pageIndicatorVerticalConstraints)
@@ -835,7 +1328,7 @@ final class LauncherView: NSView {
     launchIconView.translatesAutoresizingMaskIntoConstraints = false
 
     launchTitleLabel.font = .systemFont(ofSize: 34, weight: .bold)
-    launchTitleLabel.textColor = Theme.cream
+    launchTitleLabel.textColor = Theme.nxWhite
     launchTitleLabel.alignment = .center
     launchTitleLabel.maximumNumberOfLines = 2
     launchTitleLabel.lineBreakMode = .byTruncatingTail
@@ -900,6 +1393,10 @@ final class LauncherView: NSView {
     card.layer?.borderColor = Theme.subtleBorder.cgColor
     card.translatesAutoresizingMaskIntoConstraints = false
     quitScrim.addSubview(card)
+    quitScrim.contentCard = card
+    quitScrim.onBackdropClick = { [weak self] in
+      self?.onCancelQuitAction?()
+    }
 
     let title = NSTextField(labelWithString: "Quit nxLaunch?")
     title.font = .systemFont(ofSize: 34, weight: .semibold)
@@ -1029,7 +1526,9 @@ final class LauncherView: NSView {
     let cellH = floor(availH / CGFloat(visibleRows))
 
     let totalRows = Int(ceil(Double(cards.count) / Double(columns)))
-    let totalHeight = padY * 2 + CGFloat(totalRows) * cellH + CGFloat(max(0, totalRows - 1)) * vGap
+    let bottomPeekPad: CGFloat = totalRows > visibleRows ? peekH : 0
+    let totalHeight =
+      padY * 2 + CGFloat(totalRows) * cellH + CGFloat(max(0, totalRows - 1)) * vGap + bottomPeekPad
     gridContainer.frame = NSRect(
       x: 0, y: 0, width: area.width, height: max(area.height, totalHeight))
 
@@ -1098,61 +1597,18 @@ final class LauncherView: NSView {
     cards.removeAll()
 
     if games.isEmpty {
-      let dirs = config.gamesDir.joined(separator: ", ")
-      let attr = NSMutableAttributedString(
-        string: "No nxnative games found\n",
-        attributes: [
-          .font: NSFont.systemFont(ofSize: 28, weight: .semibold),
-          .foregroundColor: Theme.nxWhite,
-        ]
-      )
-      attr.append(
-        NSAttributedString(
-          string: "\(dirs)\n\nPress ",
-          attributes: [
-            .font: NSFont.systemFont(ofSize: 21, weight: .medium),
-            .foregroundColor: Theme.mutedText,
-          ]
-        )
-      )
-      attr.append(
-        NSAttributedString(
-          string: "Menu / ,",
-          attributes: [
-            .font: NSFont.systemFont(ofSize: 21, weight: .semibold),
-            .foregroundColor: Theme.nxCyan,
-          ]
-        )
-      )
-      attr.append(
-        NSAttributedString(
-          string: " for Settings or ",
-          attributes: [
-            .font: NSFont.systemFont(ofSize: 21, weight: .medium),
-            .foregroundColor: Theme.mutedText,
-          ]
-        )
-      )
-      attr.append(
-        NSAttributedString(
-          string: "X / R",
-          attributes: [
-            .font: NSFont.systemFont(ofSize: 21, weight: .semibold),
-            .foregroundColor: Theme.nxCyan,
-          ]
-        )
-      )
-      attr.append(
-        NSAttributedString(
-          string: " to rescan.",
-          attributes: [
-            .font: NSFont.systemFont(ofSize: 21, weight: .medium),
-            .foregroundColor: Theme.mutedText,
-          ]
-        )
-      )
-      emptyLabel.attributedStringValue = attr
-      emptyLabel.isHidden = false
+      let dirs = config.gamesDir.map { raw -> String in
+        if raw == LauncherConfig.builderSentinel {
+          let resolved = LauncherConfig.nxnativeBuilderGamesDir() ?? "/Applications"
+          return "nxCompile (\(resolved))"
+        }
+        return raw
+      }.joined(separator: ", ")
+      emptyTitleLabel.stringValue =
+        config.onlyNxnative ? "No nxnative Games Found" : "No Games Found"
+      emptyPathLabel.stringValue = dirs
+      updateEmptyHints()
+      emptyStateStack.isHidden = false
       scrollView.isHidden = true
       scrollTrack.isHidden = true
       updateAmbientColor(for: nil, animated: false)
@@ -1161,11 +1617,12 @@ final class LauncherView: NSView {
       return
     }
 
-    emptyLabel.isHidden = true
+    emptyStateStack.isHidden = true
     scrollView.isHidden = false
 
     for game in games {
       let card = GameCardView(entry: game)
+      card.setUseNeutralBorder(backgroundStyle.usesNeutralBorder, animated: false)
       card.onSelect = { [weak self, weak card] in
         guard let self, let card, let idx = self.cards.firstIndex(where: { $0 === card }) else {
           return
@@ -1176,6 +1633,12 @@ final class LauncherView: NSView {
       }
       card.onActivate = { [weak self] in
         self?.onCardActivated?()
+      }
+      card.onIconLoaded = { [weak self, weak card] in
+        guard let self, let card, self.cards.indices.contains(self.selectedIndex),
+          self.cards[self.selectedIndex] === card
+        else { return }
+        self.updateAmbientColor(for: card.currentAverageColor, animated: true)
       }
       gridContainer.addSubview(card)
       cards.append(card)
@@ -1295,6 +1758,54 @@ final class LauncherView: NSView {
     applyNewSelection(next, direction: deltaPages < 0 ? .up : .down)
   }
 
+  private func jumpToPage(_ page: Int) {
+    guard !cards.isEmpty else { return }
+    let pageSize = max(1, columns * visibleRows)
+    let next = max(0, min(cards.count - 1, page * pageSize))
+    if next != selectedIndex {
+      SoundFX.play(.focus)
+      Haptics.play(.tick)
+      applyNewSelection(next)
+    }
+  }
+
+  private func handleScrollWheel(_ event: NSEvent) {
+    guard !cards.isEmpty else { return }
+    stopScrollDisplayLink()
+    let multiplier: CGFloat = event.hasPreciseScrollingDeltas ? 1.0 : 28.0
+    if gridLayout.isShelf {
+      let rawDelta =
+        abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+        ? event.scrollingDeltaX : event.scrollingDeltaY
+      let viewW = scrollView.bounds.width
+      let totalW = gridContainer.frame.width
+      let maxScrollX = max(0, totalW - viewW)
+      guard maxScrollX > 0 else { return }
+      let curX = scrollView.contentView.bounds.origin.x
+      let nextX = min(maxScrollX, max(0, curX - rawDelta * multiplier))
+      targetScrollOrigin = NSPoint(x: nextX, y: 0)
+      scrollView.contentView.setBoundsOrigin(targetScrollOrigin)
+      let selectedMinX = cards.indices.contains(selectedIndex) ? cards[selectedIndex].frame.minX : 0
+      updateShelfScrollMask(targetX: nextX, maxScrollX: maxScrollX, selectedCardMinX: selectedMinX)
+    } else {
+      let viewH = scrollView.bounds.height
+      let totalH = gridContainer.frame.height
+      let maxScrollY = max(0, totalH - viewH)
+      guard maxScrollY > 0 else { return }
+      let curY = scrollView.contentView.bounds.origin.y
+      let nextY = min(maxScrollY, max(0, curY - event.scrollingDeltaY * multiplier))
+      targetScrollOrigin = NSPoint(x: 0, y: nextY)
+      scrollView.contentView.setBoundsOrigin(targetScrollOrigin)
+      updateScrollThumb(for: nextY, maxScrollY: maxScrollY)
+      let selectedMinY = cards.indices.contains(selectedIndex) ? cards[selectedIndex].frame.minY : 0
+      updateScrollMask(targetY: nextY, maxScrollY: maxScrollY, selectedCardMinY: selectedMinY)
+      let totalPages = Int(ceil(Double(cards.count) / Double(max(1, columns * visibleRows))))
+      if totalPages > 8 {
+        flashScrollIndicator()
+      }
+    }
+  }
+
   func playLaunchPressIn() {
     guard cards.indices.contains(selectedIndex) else { return }
     cards[selectedIndex].pressIn()
@@ -1320,66 +1831,93 @@ final class LauncherView: NSView {
       }
       return
     }
+    let previousIndex = selectedIndex
     selectedIndex = next
     SoundFX.play(.focus)
     Haptics.play(.tick)
-    updateSelection(animated: true, scrollDuration: isRepeat ? 0.09 : 0.18)
+    updateSelection(animated: true, previousIndex: previousIndex)
     refreshStatusLabel()
-    updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: true)
+
+    ambientDebounceTask?.cancel()
+    if isRepeat {
+      ambientDebounceTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(nanoseconds: 95_000_000)
+        guard let self, !Task.isCancelled, self.cards.indices.contains(self.selectedIndex) else {
+          return
+        }
+        self.updateAmbientColor(
+          for: self.cards[self.selectedIndex].currentAverageColor, animated: true)
+      }
+    } else {
+      updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: true)
+    }
     onSelectionChanged?(cards[selectedIndex].entry)
   }
 
-  private func updateSelection(animated: Bool, scrollDuration: CFTimeInterval = 0.18) {
-    for (i, card) in cards.enumerated() {
-      card.setSelected(i == selectedIndex, shelfLift: gridLayout.isShelf, animated: animated)
+  private func updateSelection(animated: Bool, previousIndex: Int? = nil) {
+    if let prev = previousIndex {
+      if cards.indices.contains(prev), prev != selectedIndex {
+        cards[prev].setSelected(false, shelfLift: gridLayout.isShelf, animated: animated)
+      }
+      if cards.indices.contains(selectedIndex) {
+        cards[selectedIndex].setSelected(true, shelfLift: gridLayout.isShelf, animated: animated)
+      }
+    } else {
+      for (i, card) in cards.enumerated() {
+        card.setSelected(i == selectedIndex, shelfLift: gridLayout.isShelf, animated: animated)
+      }
     }
     guard cards.indices.contains(selectedIndex) else { return }
     let cardFrame = cards[selectedIndex].frame
+    let curOrigin = scrollView.contentView.bounds.origin
+
     if gridLayout.isShelf {
       let viewW = scrollView.bounds.width
       let totalW = gridContainer.frame.width
       let maxScrollX = max(0, totalW - viewW)
-      let curX = scrollView.contentView.bounds.origin.x
       let padX: CGFloat = gridPadX
       let rightPeek: CGFloat = cards.count > columns ? 52 : 0
-      var targetX = curX
-      if cardFrame.minX - padX < curX {
+      var targetX = animated ? targetScrollOrigin.x : curOrigin.x
+      if !animated {
+        targetX = curOrigin.x
+      }
+      if cardFrame.minX - padX < targetX {
         targetX = max(0, cardFrame.minX - padX)
-      } else if cardFrame.maxX + padX > curX + viewW - rightPeek {
+      } else if cardFrame.maxX + padX > targetX + viewW - rightPeek {
         targetX = min(maxScrollX, cardFrame.maxX + padX - (viewW - rightPeek))
       }
+      targetX = min(maxScrollX, max(0, targetX))
 
       scrollTrack.isHidden = true
       scrollFadeTask?.cancel()
       scrollTrack.alphaValue = 0
 
-      if targetX != curX || scrollView.contentView.bounds.origin.y != 0 {
-        if animated {
-          NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = scrollDuration
-            ctx.allowsImplicitAnimation = true
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            scrollView.contentView.animator().setBoundsOrigin(NSPoint(x: targetX, y: 0))
-          }
-        } else {
-          scrollView.contentView.setBoundsOrigin(NSPoint(x: targetX, y: 0))
-        }
+      targetScrollOrigin = NSPoint(x: targetX, y: 0)
+      scrollMaxExtent = maxScrollX
+      scrollSelectedCardEdge = cardFrame.minX
+
+      if animated && (abs(targetX - curOrigin.x) > 0.5 || abs(curOrigin.y) > 0.5) {
+        startScrollDisplayLink()
+      } else {
+        stopScrollDisplayLink()
+        scrollView.contentView.setBoundsOrigin(targetScrollOrigin)
+        updateShelfScrollMask(
+          targetX: targetX, maxScrollX: maxScrollX, selectedCardMinX: cardFrame.minX)
       }
-      updateShelfScrollMask(targetX: targetX, maxScrollX: maxScrollX, selectedCardMinX: cardFrame.minX)
       return
     }
 
     let viewH = scrollView.bounds.height
     let totalH = gridContainer.frame.height
     let maxScrollY = max(0, totalH - viewH)
-    let curY = scrollView.contentView.bounds.origin.y
     let bottomPeek: CGFloat = isPaginated ? peekHeight : 0
-    var targetY = curY
-    if cardFrame.minY - gridPadY < curY {
+    var targetY = animated ? targetScrollOrigin.y : curOrigin.y
+    if cardFrame.minY - gridPadY < targetY {
       targetY = max(0, cardFrame.minY - gridPadY)
-    } else if cardFrame.maxY + gridPadY > curY + viewH - bottomPeek {
+    } else if cardFrame.maxY + gridPadY > targetY + viewH - bottomPeek {
       targetY = min(maxScrollY, cardFrame.maxY + gridPadY - (viewH - bottomPeek))
     }
+    targetY = min(maxScrollY, max(0, targetY))
 
     let totalPages = Int(ceil(Double(cards.count) / Double(max(1, columns * visibleRows))))
     let showScrollTrack = maxScrollY > 1 && totalPages > 8
@@ -1388,31 +1926,89 @@ final class LauncherView: NSView {
       scrollFadeTask?.cancel()
       scrollTrack.alphaValue = 0
     }
-    let trackH = scrollTrack.bounds.height
-    let thumbH = max(28, trackH * (viewH / max(1, totalH)))
-    let progress = maxScrollY > 0 ? (targetY / maxScrollY) : 0
-    // scrollTrack is non-flipped (y=0 at bottom), so top of track is trackH - thumbH
-    let thumbY = (trackH - thumbH) * (1 - progress)
-    let targetThumbFrame = NSRect(x: 0, y: thumbY, width: scrollTrack.bounds.width, height: thumbH)
 
-    if targetY != curY || scrollView.contentView.bounds.origin.x != 0 || scrollThumb.frame != targetThumbFrame {
-      if animated {
-        NSAnimationContext.runAnimationGroup { ctx in
-          ctx.duration = scrollDuration
-          ctx.allowsImplicitAnimation = true
-          ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-          scrollView.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: targetY))
-          scrollThumb.animator().frame = targetThumbFrame
-        }
-      } else {
-        scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: targetY))
-        scrollThumb.frame = targetThumbFrame
-      }
-      if animated && showScrollTrack {
+    targetScrollOrigin = NSPoint(x: 0, y: targetY)
+    scrollMaxExtent = maxScrollY
+    scrollSelectedCardEdge = cardFrame.minY
+
+    if animated && (abs(targetY - curOrigin.y) > 0.5 || abs(curOrigin.x) > 0.5) {
+      startScrollDisplayLink()
+      if showScrollTrack {
         flashScrollIndicator()
       }
+    } else {
+      stopScrollDisplayLink()
+      scrollView.contentView.setBoundsOrigin(targetScrollOrigin)
+      updateScrollThumb(for: targetY, maxScrollY: maxScrollY)
+      updateScrollMask(targetY: targetY, maxScrollY: maxScrollY, selectedCardMinY: cardFrame.minY)
     }
-    updateScrollMask(targetY: targetY, maxScrollY: maxScrollY, selectedCardMinY: cardFrame.minY)
+  }
+
+  private func updateScrollThumb(for offsetY: CGFloat, maxScrollY: CGFloat) {
+    let viewH = scrollView.bounds.height
+    let totalH = gridContainer.frame.height
+    let trackH = scrollTrack.bounds.height
+    let thumbH = max(28, trackH * (viewH / max(1, totalH)))
+    let progress = maxScrollY > 0 ? (offsetY / maxScrollY) : 0
+    let thumbY = (trackH - thumbH) * (1 - progress)
+    scrollThumb.frame = NSRect(x: 0, y: thumbY, width: scrollTrack.bounds.width, height: thumbH)
+  }
+
+  private func startScrollDisplayLink() {
+    guard scrollDisplayLink == nil else { return }
+    let link = displayLink(target: self, selector: #selector(stepScroll(_:)))
+    link.add(to: .main, forMode: .common)
+    scrollDisplayLink = link
+  }
+
+  private func stopScrollDisplayLink() {
+    scrollDisplayLink?.invalidate()
+    scrollDisplayLink = nil
+  }
+
+  @objc private func stepScroll(_ link: CADisplayLink) {
+    let cur = scrollView.contentView.bounds.origin
+    let dx = targetScrollOrigin.x - cur.x
+    let dy = targetScrollOrigin.y - cur.y
+    if abs(dx) < 0.5 && abs(dy) < 0.5 {
+      scrollView.contentView.setBoundsOrigin(targetScrollOrigin)
+      if gridLayout.isShelf {
+        updateShelfScrollMask(
+          targetX: targetScrollOrigin.x,
+          maxScrollX: scrollMaxExtent,
+          selectedCardMinX: scrollSelectedCardEdge
+        )
+      } else {
+        updateScrollThumb(for: targetScrollOrigin.y, maxScrollY: scrollMaxExtent)
+        updateScrollMask(
+          targetY: targetScrollOrigin.y,
+          maxScrollY: scrollMaxExtent,
+          selectedCardMinY: scrollSelectedCardEdge
+        )
+      }
+      stopScrollDisplayLink()
+      return
+    }
+
+    let dt = min(1.0 / 30.0, max(1.0 / 240.0, link.targetTimestamp - link.timestamp))
+    let alpha = CGFloat(1.0 - exp(-18.0 * dt))
+    let nextOrigin = NSPoint(x: cur.x + dx * alpha, y: cur.y + dy * alpha)
+    scrollView.contentView.setBoundsOrigin(nextOrigin)
+
+    if gridLayout.isShelf {
+      updateShelfScrollMask(
+        targetX: nextOrigin.x,
+        maxScrollX: scrollMaxExtent,
+        selectedCardMinX: scrollSelectedCardEdge
+      )
+    } else {
+      updateScrollThumb(for: nextOrigin.y, maxScrollY: scrollMaxExtent)
+      updateScrollMask(
+        targetY: nextOrigin.y,
+        maxScrollY: scrollMaxExtent,
+        selectedCardMinY: scrollSelectedCardEdge
+      )
+    }
   }
 
   private func flashScrollIndicator() {
@@ -1533,7 +2129,7 @@ final class LauncherView: NSView {
 
   /// Briefly pulses the top-right status badge to confirm sort or layout changes.
   func pulseStatusBadge() {
-    guard let layer = modeStack.layer else { return }
+    guard let layer = bottomLeftStack.layer else { return }
     let anim = CAKeyframeAnimation(keyPath: "transform.scale")
     anim.values = [1.0, 1.08, 1.0]
     anim.keyTimes = [0, 0.4, 1]
@@ -1550,14 +2146,32 @@ final class LauncherView: NSView {
     lastControllerStatus = status
     currentGlyphs = status.glyphs
     rebuildFooter()
+    if !emptyStateStack.isHidden {
+      updateEmptyHints()
+    }
     refreshStatusLabel()
+  }
+
+  private func updateEmptyHints() {
+    let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+      (currentGlyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettingsAction?() }),
+      (currentGlyphs.x, "Rescan", "Rescan (R)", { [weak self] in self?.onRescanAction?() }),
+    ]
+    Self.populateHintStack(
+      emptyHintsStack, hints: hints, isControllerConnected: isControllerConnected)
+  }
+
+  func setShowBatteryPercentage(_ show: Bool) {
+    showBatteryPercentage = show
+    refreshStatusLabel()
+    updateMacBatteryStatus()
   }
 
   private func refreshStatusLabel() {
     let connected = isControllerConnected
     let modeSymbol = connected ? "gamecontroller.fill" : "keyboard"
     modeIconView.image = NSImage(systemSymbolName: modeSymbol, accessibilityDescription: nil)
-    if connected, let bat = lastControllerStatus?.batteryText {
+    if connected, showBatteryPercentage, let bat = lastControllerStatus?.batteryText {
       modeBatteryLabel.stringValue = bat
       modeBatteryLabel.isHidden = false
     } else {
@@ -1566,6 +2180,7 @@ final class LauncherView: NSView {
     }
 
     gameCountLabel.stringValue = "\(cards.count) \(cards.count == 1 ? "game" : "games")"
+
     if isPaginated {
       let pageSize = columns * visibleRows
       let zeroBasedPage = selectedIndex / pageSize
@@ -1589,12 +2204,12 @@ final class LauncherView: NSView {
         let mutedFont = NSFont.monospacedDigitSystemFont(ofSize: 18, weight: .medium)
         let attr = NSMutableAttributedString(
           string: "\(currentPage)",
-          attributes: [.font: font, .foregroundColor: Theme.nxCyan]
+          attributes: [.font: font, .foregroundColor: Theme.nxWhite]
         )
         attr.append(
           NSAttributedString(
             string: " / \(totalPages)",
-            attributes: [.font: mutedFont, .foregroundColor: NSColor(white: 1.0, alpha: 0.45)]
+            attributes: [.font: mutedFont, .foregroundColor: Theme.nxWhite.withAlphaComponent(0.55)]
           )
         )
         pageStatusLabel.attributedStringValue = attr
@@ -1631,7 +2246,7 @@ final class LauncherView: NSView {
     timing: CAMediaTimingFunction
   ) {
     let chromeViews: [NSView] = [
-      scrollView, headerBar, footerStack, modeStack, pageIndicator, pageStatusLabel,
+      scrollView, headerBar, bottomLeftStack, footerStack, pageIndicator, pageStatusLabel,
     ]
     let targetAlpha: CGFloat = receded ? 0.0 : 1.0
     let scale: CGFloat = receded ? 1.04 : 1.0
@@ -1718,8 +2333,8 @@ final class LauncherView: NSView {
       launchIconView.alphaValue = 1
       launchIconView.layer?.removeAllAnimations()
       launchIconView.layer?.setAffineTransform(.identity)
-      launchIconView.layer?.cornerRadius = 36
-      launchIconView.layer?.shadowColor = (card?.currentAccentColor ?? Theme.nxCyan).cgColor
+      launchIconView.layer?.cornerRadius = iconSize.width * 0.225
+      launchIconView.layer?.shadowColor = (card?.currentAccentColor ?? Theme.nxWhite).cgColor
       launchIconView.layer?.shadowRadius = 26
       launchIconView.layer?.shadowOffset = CGSize(width: 0, height: -4)
       launchIconView.layer?.shadowOpacity = 0.55
@@ -1862,13 +2477,23 @@ final class LauncherView: NSView {
 
   func setScanning(_ scanning: Bool) {
     if scanning {
-      gameCountLabel.isHidden = true
-      scanStatusStack.isHidden = false
+      toastDismissTask?.cancel()
+      toastDismissTask = nil
+      isShowingScanToast = true
+      toastLabel.stringValue = "Scanning…"
+      toastIconView.image = nil
+      toastIconView.isHidden = true
+      scanSpinner.isHidden = false
       scanSpinner.startAnimation(nil)
+      toastContainer.layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
+      presentToastContainer()
     } else {
       scanSpinner.stopAnimation(nil)
-      scanStatusStack.isHidden = true
-      gameCountLabel.isHidden = false
+      scanSpinner.isHidden = true
+      if isShowingScanToast {
+        isShowingScanToast = false
+        hideToast()
+      }
     }
   }
 
@@ -1879,6 +2504,9 @@ final class LauncherView: NSView {
     duration: TimeInterval = 2.6
   ) {
     toastDismissTask?.cancel()
+    isShowingScanToast = false
+    scanSpinner.stopAnimation(nil)
+    scanSpinner.isHidden = true
 
     toastLabel.stringValue = message
     if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
@@ -1891,8 +2519,8 @@ final class LauncherView: NSView {
 
     switch style {
     case .info:
-      toastIconView.contentTintColor = Theme.nxCyan
-      toastContainer.layer?.borderColor = NSColor(white: 1.0, alpha: 0.14).cgColor
+      toastIconView.contentTintColor = Theme.nxWhite
+      toastContainer.layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
     case .success:
       toastIconView.contentTintColor = NSColor(srgbRed: 0.44, green: 0.88, blue: 0.60, alpha: 1.0)
       toastContainer.layer?.borderColor = NSColor(srgbRed: 0.44, green: 0.88, blue: 0.60, alpha: 0.35).cgColor
@@ -1901,29 +2529,36 @@ final class LauncherView: NSView {
       toastContainer.layer?.borderColor = NSColor(srgbRed: 1.0, green: 0.44, blue: 0.44, alpha: 0.45).cgColor
     }
 
-    toastContainer.alphaValue = 0
-    toastContainer.isHidden = false
-    toastContainer.layoutSubtreeIfNeeded()
-    let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-    toastContainer.layer?.setAffineTransform(.identity)
-    animateLayer(
-      toastContainer.layer,
-      keyPath: "transform",
-      from: NSValue(caTransform3D: CATransform3DMakeTranslation(0, -10, 0)),
-      to: NSValue(caTransform3D: CATransform3DIdentity),
-      duration: 0.20,
-      timing: timing
-    )
-    NSAnimationContext.runAnimationGroup { ctx in
-      ctx.duration = 0.18
-      ctx.timingFunction = timing
-      toastContainer.animator().alphaValue = 1
-    }
+    presentToastContainer()
 
     toastDismissTask = Task { @MainActor [weak self] in
       try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
       guard let self, !Task.isCancelled else { return }
       self.hideToast()
+    }
+  }
+
+  private func presentToastContainer() {
+    let wasHidden = toastContainer.isHidden || toastContainer.alphaValue < 0.05
+    toastContainer.isHidden = false
+    toastContainer.layoutSubtreeIfNeeded()
+    let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+    toastContainer.layer?.setAffineTransform(.identity)
+    if wasHidden {
+      toastContainer.alphaValue = 0
+      animateLayer(
+        toastContainer.layer,
+        keyPath: "transform",
+        from: NSValue(caTransform3D: CATransform3DMakeTranslation(0, 8, 0)),
+        to: NSValue(caTransform3D: CATransform3DIdentity),
+        duration: 0.20,
+        timing: timing
+      )
+    }
+    NSAnimationContext.runAnimationGroup { ctx in
+      ctx.duration = 0.18
+      ctx.timingFunction = timing
+      toastContainer.animator().alphaValue = 1
     }
   }
 
@@ -1936,8 +2571,8 @@ final class LauncherView: NSView {
       toastContainer.layer,
       keyPath: "transform",
       from: NSValue(caTransform3D: CATransform3DIdentity),
-      to: NSValue(caTransform3D: CATransform3DMakeTranslation(0, -10, 0)),
-      duration: 0.22,
+      to: NSValue(caTransform3D: CATransform3DMakeTranslation(0, 6, 0)),
+      duration: 0.16,
       timing: timing
     )
     NSAnimationContext.runAnimationGroup(
@@ -1961,16 +2596,40 @@ final class LauncherView: NSView {
     }
   }
 
+  func setBackgroundStyle(_ style: LauncherBackgroundStyle, animated: Bool) {
+    backgroundStyle = style
+    let neutral = style.usesNeutralBorder
+    cards.forEach { $0.setUseNeutralBorder(neutral, animated: animated) }
+    let avgColor = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+    updateAmbientColor(for: avgColor, animated: animated)
+  }
+
   private func updateAmbientColor(for avgColor: NSColor?, animated: Bool) {
     let topColor: CGColor
-    if let avg = avgColor {
-      topColor =
-        avg.blended(withFraction: 0.5, of: Theme.background)?.cgColor ?? Theme.background.cgColor
-    } else {
-      topColor = Theme.background.cgColor
+    let bottomColor: CGColor
+    switch backgroundStyle {
+    case .dynamic:
+      if let avg = avgColor {
+        topColor =
+          avg.blended(withFraction: 0.5, of: Theme.background)?.cgColor ?? Theme.background.cgColor
+      } else {
+        topColor = Theme.background.cgColor
+      }
+      bottomColor = Theme.background.cgColor
+    case .black:
+      topColor = NSColor.black.cgColor
+      bottomColor = NSColor.black.cgColor
+    case .slate, .red, .blue, .green, .orange, .yellow, .purple, .pink:
+      if let swatch = backgroundStyle.swatchColor {
+        topColor =
+          swatch.blended(withFraction: 0.5, of: Theme.background)?.cgColor ?? Theme.background.cgColor
+      } else {
+        topColor = Theme.background.cgColor
+      }
+      bottomColor = Theme.background.cgColor
     }
     let apply = {
-      self.ambientGradient.colors = [topColor, Theme.background.cgColor]
+      self.ambientGradient.colors = [topColor, bottomColor]
     }
     if animated {
       let anim = CABasicAnimation(keyPath: "colors")
@@ -2019,25 +2678,111 @@ final class LauncherView: NSView {
     let fmt = DateFormatter()
     fmt.timeStyle = .short
     clockLabel.stringValue = fmt.string(from: Date())
+    updateMacBatteryStatus()
+  }
+
+  private func startNetworkMonitor() {
+    let monitor = NWPathMonitor()
+    monitor.pathUpdateHandler = { [weak self] path in
+      let connected = path.status == .satisfied
+      let isWifi = path.usesInterfaceType(.wifi)
+      let isWired = path.usesInterfaceType(.wiredEthernet)
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        let symbol: String
+        if !connected {
+          symbol = "wifi.slash"
+        } else if isWired && !isWifi {
+          symbol = "network"
+        } else {
+          symbol = "wifi"
+        }
+        self.wifiIconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        self.wifiIconView.contentTintColor =
+          connected ? Theme.nxWhite.withAlphaComponent(0.85) : Theme.mutedText
+      }
+    }
+    monitor.start(queue: DispatchQueue.global(qos: .utility))
+    pathMonitor = monitor
+  }
+
+  private func updateMacBatteryStatus() {
+    guard
+      let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+      let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef]
+    else {
+      macBatteryStack.isHidden = true
+      return
+    }
+    for source in sources {
+      guard
+        let desc = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue()
+          as? [String: Any],
+        let type = desc[kIOPSTypeKey] as? String,
+        type == kIOPSInternalBatteryType,
+        let current = desc[kIOPSCurrentCapacityKey] as? Int,
+        let maxCap = desc[kIOPSMaxCapacityKey] as? Int,
+        maxCap > 0
+      else { continue }
+
+      let pct = max(0, min(100, Int(round(Double(current) / Double(maxCap) * 100.0))))
+      let isCharging = (desc[kIOPSIsChargingKey] as? Bool) ?? false
+      let symbol: String
+      if isCharging {
+        symbol = "battery.100.bolt"
+      } else if pct >= 85 {
+        symbol = "battery.100"
+      } else if pct >= 60 {
+        symbol = "battery.75"
+      } else if pct >= 35 {
+        symbol = "battery.50"
+      } else if pct >= 15 {
+        symbol = "battery.25"
+      } else {
+        symbol = "battery.0"
+      }
+      macBatteryIconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+      macBatteryLabel.stringValue = "\(pct)%"
+      macBatteryLabel.isHidden = !showBatteryPercentage
+      macBatteryStack.isHidden = false
+      return
+    }
+    macBatteryStack.isHidden = true
   }
 
   private func rebuildFooter() {
-    var footerHints: [(symbol: String, controllerText: String, keyboardText: String)] = [
-      (currentGlyphs.a, "Play", "Play (Return)"),
-      (currentGlyphs.x, "Rescan", "Rescan (R)"),
-      (currentGlyphs.y, "Sort: \(sortMode.label)", "Sort: \(sortMode.label) (Tab)"),
-      (currentGlyphs.grid, "Grid: \(gridLayout.label)", "Grid: \(gridLayout.label) (G)"),
+    let modeHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+      (currentGlyphs.y, "Sort: \(sortMode.label)", "Sort: \(sortMode.label) (Tab)", { [weak self] in self?.onToggleSortAction?() }),
+      (currentGlyphs.grid, "View: \(gridLayout.label)", "View: \(gridLayout.label) (G)", { [weak self] in self?.onToggleViewAction?() }),
+    ]
+    Self.populateHintStack(
+      modeHintsStack,
+      hints: modeHints,
+      isControllerConnected: isControllerConnected,
+      fontSize: 18,
+      glyphSize: 22
+    )
+
+    var footerHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+      (currentGlyphs.a, "Play", "Play (Return)", { [weak self] in self?.onCardActivated?() }),
+      (currentGlyphs.x, "Rescan", "Rescan (R)", { [weak self] in self?.onRescanAction?() }),
     ]
     if isPaginated {
-      footerHints.append((currentGlyphs.lb, "Page", "Page (PgUp/PgDn)"))
+      footerHints.append((currentGlyphs.lb, "Page", "Page (PgUp/PgDn)", { [weak self] in self?.pageSelection(1) }))
     }
-    footerHints.append((currentGlyphs.menu, "Settings", "Settings (,)"))
-    footerHints.append((currentGlyphs.b, "Quit", "Quit (Esc)"))
-    Self.populateHintStack(footerStack, hints: footerHints, isControllerConnected: isControllerConnected)
+    footerHints.append((currentGlyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettingsAction?() }))
+    footerHints.append((currentGlyphs.b, "Quit", "Quit (Esc)", { [weak self] in self?.onQuitAction?() }))
+    Self.populateHintStack(
+      footerStack,
+      hints: footerHints,
+      isControllerConnected: isControllerConnected,
+      fontSize: 18,
+      glyphSize: 22
+    )
 
-    let quitHints: [(symbol: String, controllerText: String, keyboardText: String)] = [
-      (currentGlyphs.a, "Quit", "Quit (Return)"),
-      (currentGlyphs.b, "Cancel", "Cancel (Esc)"),
+    let quitHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+      (currentGlyphs.a, "Quit", "Quit (Return)", { [weak self] in self?.onConfirmQuitAction?() }),
+      (currentGlyphs.b, "Cancel", "Cancel (Esc)", { [weak self] in self?.onCancelQuitAction?() }),
     ]
     Self.populateHintStack(quitHintStack, hints: quitHints, isControllerConnected: isControllerConnected)
   }
@@ -2045,7 +2790,26 @@ final class LauncherView: NSView {
   static func populateHintStack(
     _ stack: NSStackView,
     hints: [(symbol: String, controllerText: String, keyboardText: String)],
-    isControllerConnected: Bool
+    isControllerConnected: Bool,
+    fontSize: CGFloat = 18,
+    glyphSize: CGFloat = 24
+  ) {
+    let mapped = hints.map { ($0.symbol, $0.controllerText, $0.keyboardText, Optional<() -> Void>.none) }
+    populateHintStack(
+      stack,
+      hints: mapped,
+      isControllerConnected: isControllerConnected,
+      fontSize: fontSize,
+      glyphSize: glyphSize
+    )
+  }
+
+  static func populateHintStack(
+    _ stack: NSStackView,
+    hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)],
+    isControllerConnected: Bool,
+    fontSize: CGFloat = 18,
+    glyphSize: CGFloat = 24
   ) {
     stack.arrangedSubviews.forEach {
       stack.removeArrangedSubview($0)
@@ -2054,30 +2818,14 @@ final class LauncherView: NSView {
     for hint in hints {
       let symbol = isControllerConnected ? hint.symbol : nil
       let text = isControllerConnected ? hint.controllerText : hint.keyboardText
-      stack.addArrangedSubview(makeHint(symbol: symbol, text: text))
+      stack.addArrangedSubview(
+        ClickableHintView(
+          symbol: symbol,
+          text: text,
+          fontSize: fontSize,
+          glyphSize: glyphSize,
+          onTap: hint.action
+        ))
     }
-  }
-
-  private static func makeHint(symbol: String?, text: String) -> NSView {
-    let row = NSStackView()
-    row.orientation = .horizontal
-    row.spacing = 10
-
-    if let symbol {
-      let img =
-        NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        ?? NSImage(systemSymbolName: "circle", accessibilityDescription: nil)
-      let icon = NSImageView(image: img ?? NSImage())
-      icon.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
-      icon.symbolConfiguration = .init(pointSize: 24, weight: .medium)
-      row.addArrangedSubview(icon)
-    }
-
-    let label = NSTextField(labelWithString: text)
-    label.font = .systemFont(ofSize: 18, weight: .medium)
-    label.textColor = Theme.mutedText
-
-    row.addArrangedSubview(label)
-    return row
   }
 }

@@ -2,13 +2,13 @@ import AppKit
 import IOKit.pwr_mgt
 
 final class LauncherWindow: NSWindow {
-    var onKeyAction: ((UInt16, String?) -> Void)?
+    var onKeyAction: ((UInt16, String?, Bool) -> Void)?
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
     override func keyDown(with event: NSEvent) {
-        onKeyAction?(event.keyCode, event.charactersIgnoringModifiers?.lowercased())
+        onKeyAction?(event.keyCode, event.charactersIgnoringModifiers?.lowercased(), event.isARepeat)
     }
 }
 
@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isQuitPromptOpen = false
     private var isSettingsOpen = false
     private var isScanning = false
+    private var pendingRescan = false
+    private var pendingRescanFeedback = false
     private var isLaunchPending = false
     private var lastGameExitAt: Date = .distantPast
     private var knownGameCount: Int?
@@ -53,6 +55,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSWorkspace.didActivateApplicationNotification,
             object: nil
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(volumeMountDidChange(_:)),
+            name: NSWorkspace.didMountNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(volumeMountDidChange(_:)),
+            name: NSWorkspace.didUnmountNotification,
+            object: nil
+        )
+    }
+
+    @objc private func volumeMountDidChange(_ notification: Notification) {
+        rescanGames()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -118,6 +136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcherView = LauncherView(frame: screenFrame)
         launcherView.autoresizingMask = [.width, .height]
         launcherView.alphaValue = 0
+        launcherView.setBackgroundStyle(config.backgroundStyle, animated: false)
+        launcherView.setShowBatteryPercentage(config.showBatteryPercentage)
 
         settingsView = SettingsView(frame: launcherView.bounds)
         settingsView.autoresizingMask = [.width, .height]
@@ -145,8 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 switch dir {
                 case .up: self.settingsView.moveSelection(-1)
                 case .down: self.settingsView.moveSelection(1)
-                case .left: self.settingsView.activateCurrentRow(step: -1)
-                case .right: self.settingsView.activateCurrentRow(step: 1)
+                case .left: self.settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
+                case .right: self.settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
                 }
                 return
             }
@@ -156,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onPlay = { [weak self] in
             guard let self else { return }
             if self.isSettingsOpen {
-                self.settingsView.activateCurrentRow(step: 1)
+                self.settingsView.confirmCurrentRow()
             } else if self.isQuitPromptOpen {
                 SoundFX.play(.stop)
                 NSApp.terminate(nil)
@@ -185,13 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onToggleSort = { [weak self] in
             guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
-            SoundFX.play(.check)
-            Haptics.play(.tick)
-            self.state.sortMode = self.state.sortMode.toggled()
-            self.state.lastSelectedKey = nil
-            self.state.save()
-            self.rescanGames()
-            self.launcherView.pulseStatusBadge()
+            self.toggleSortMode()
         }
         controller.onToggleGrid = { [weak self] in
             guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
@@ -233,15 +247,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcherView.onCardActivated = { [weak self] in
             self?.launchSelected(fullscreenDirect: true)
         }
+        launcherView.onRescanAction = { [weak self] in
+            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            self.rescanGames(playFeedback: true)
+        }
+        launcherView.onToggleSortAction = { [weak self] in
+            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            self.toggleSortMode()
+        }
+        launcherView.onToggleViewAction = { [weak self] in
+            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            self.toggleGridLayout()
+        }
+        launcherView.onOpenSettingsAction = { [weak self] in
+            guard let self, !self.isQuitPromptOpen else { return }
+            self.setSettingsOpen(true)
+        }
+        launcherView.onQuitAction = { [weak self] in
+            guard let self, !self.isSettingsOpen else { return }
+            self.setQuitPrompt(true)
+        }
+        launcherView.onConfirmQuitAction = {
+            SoundFX.play(.stop)
+            NSApp.terminate(nil)
+        }
+        launcherView.onCancelQuitAction = { [weak self] in
+            self?.setQuitPrompt(false)
+        }
 
-        window.onKeyAction = { [weak self] keyCode, chars in
+        window.onKeyAction = { [weak self] keyCode, chars, isRepeat in
             guard let self else { return }
             if self.isSettingsOpen {
                 switch keyCode {
                 case 126: self.settingsView.moveSelection(-1)
                 case 125: self.settingsView.moveSelection(1)
-                case 123: self.settingsView.activateCurrentRow(step: -1)
-                case 124, 36, 76: self.settingsView.activateCurrentRow(step: 1)
+                case 123: self.settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
+                case 124: self.settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
+                case 36, 76: self.settingsView.confirmCurrentRow()
                 case 53: self.setSettingsOpen(false)
                 default:
                     if chars == "," { self.setSettingsOpen(false) }
@@ -258,22 +300,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             switch keyCode {
-            case 123: self.launcherView.moveSelection(.left)      // Left Arrow
-            case 124: self.launcherView.moveSelection(.right)     // Right Arrow
-            case 125: self.launcherView.moveSelection(.down)      // Down Arrow
-            case 126: self.launcherView.moveSelection(.up)        // Up Arrow
+            case 123: self.launcherView.moveSelection(.left, isRepeat: isRepeat)      // Left Arrow
+            case 124: self.launcherView.moveSelection(.right, isRepeat: isRepeat)     // Right Arrow
+            case 125: self.launcherView.moveSelection(.down, isRepeat: isRepeat)      // Down Arrow
+            case 126: self.launcherView.moveSelection(.up, isRepeat: isRepeat)        // Up Arrow
             case 116: self.launcherView.pageSelection(-1)         // Page Up
             case 121: self.launcherView.pageSelection(1)          // Page Down
             case 115: self.launcherView.jumpToEdge(top: true)     // Home
             case 119: self.launcherView.jumpToEdge(top: false)    // End
             case 48:                                              // Tab
-                SoundFX.play(.check)
-                Haptics.play(.tick)
-                self.state.sortMode = self.state.sortMode.toggled()
-                self.state.lastSelectedKey = nil
-                self.state.save()
-                self.rescanGames()
-                self.launcherView.pulseStatusBadge()
+                self.toggleSortMode()
             case 36, 76: self.launchSelected(fullscreenDirect: true) // Return / Enter
             case 53: self.setQuitPrompt(true)                     // Escape
             default:
@@ -361,6 +397,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applyConfigSideEffects() {
         SoundFX.isEnabled = config.soundsEnabled
         Haptics.isEnabled = config.hapticsEnabled
+        launcherView?.setBackgroundStyle(config.backgroundStyle, animated: true)
+        launcherView?.setShowBatteryPercentage(config.showBatteryPercentage)
         if config.keepScreenAwake {
             acquireSleepAssertion()
         } else {
@@ -446,21 +484,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func rescanGames(playFeedback: Bool = false) {
-        guard !isScanning else { return }
+        if isScanning {
+            pendingRescan = true
+            pendingRescanFeedback = pendingRescanFeedback || playFeedback
+            return
+        }
         isScanning = true
         let previousCount = knownGameCount
-        let loadedConfig = LauncherConfig.loadOrCreate()
-        config = loadedConfig
+        let activeConfig = config
         applyConfigSideEffects()
-        if playFeedback {
+        if playFeedback || previousCount == nil {
             launcherView.setScanning(true)
+        }
+        if playFeedback {
             SoundFX.play(.loading)
         }
 
         let scanStartedAt = Date()
         Task {
             let scannedGames = await Task.detached(priority: .userInitiated) {
-                GameScanner.scan(config: loadedConfig)
+                GameScanner.scan(config: activeConfig)
             }.value
 
             if playFeedback {
@@ -509,8 +552,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         SoundFX.play(games.isEmpty ? .info : .success)
                     }
                 }
+
+                if pendingRescan {
+                    let queuedFeedback = pendingRescanFeedback
+                    pendingRescan = false
+                    pendingRescanFeedback = false
+                    rescanGames(playFeedback: queuedFeedback)
+                }
             }
         }
+    }
+
+    private func toggleSortMode() {
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        state.sortMode = state.sortMode.toggled()
+        state.lastSelectedKey = nil
+        state.save()
+        rescanGames()
+        launcherView.pulseStatusBadge()
     }
 
     private func toggleGridLayout() {

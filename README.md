@@ -2,9 +2,11 @@
 
 <img src="assets/nxLaunch.svg" alt="nxLaunch Icon" width="128" height="128" />
 
-## nxLaunch
+# nxLaunch
 
-A lightweight fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** macOS game bundles.
+**Your Mac, transformed into a console.**
+
+A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
 
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
@@ -14,114 +16,50 @@ A lightweight fullscreen TV-mode launcher for **[nxnative](https://github.com/se
 
 ---
 
-## Features
+## Pick Up. Press Play.
 
-### Library Scanning & nxCompile Integration
-- **Scoped Directory Scanning:** Scans only the directories configured in Settings (`~/.config/nxlaunch/config.json`), resolving `.app` bundles, symlinks, and Finder aliases up to 2 levels deep.
-- **nxCompile Integration:** Automatically detects **[nxCompile](https://github.com/LowRezBandit/nxcompile)** (or legacy NXNative Builder) and offers its output folder directly in Settings.
-- **Flexible Filtering:** Toggle **Only nxnative Games** (`DMTitleID` detection) to keep the grid focused on Switch ports or include any macOS `.app` bundle in the folder.
-
-### Layouts, Visuals & Navigation
-- **Four Layout Modes:** Switch seamlessly between **`5×4`**, **`4×3`**, **`3×2`**, and the Switch-style 1-row horizontal **`Shelf`** carousel.
-- **Dynamic Ambient & Card Glows:** Extracts vibrant accent colors from each game's icon for the pulsing selection border, spotlight launch glow, and smooth top-edge ambient gradient.
-- **Spotlight Launch Transition:** Press-in confirmation followed by a smooth spotlight cross-dissolve into the game.
-- **Zero-Bloat Performance:** Pure AppKit + CoreAnimation (`< 15 MB` RAM, `0%` CPU when idle). Releases icon caches and pauses timers and controller polling while a game is running.
-- **Zen UI Audio & CoreHaptics:** Built-in **[uisfx](https://github.com/romainsimon/uisfx)** Zen sound effects and subtle controller haptics (both independently toggleable in Settings).
-
-### Seamless Game Lifecycle
-- **Fullscreen Direct Launch:** Launches `nxnative` bundles with `--no-launcher` and `DM_FULLSCREEN=1`.
-- **Automatic Return & TV Mode:** Watches the launched game process (including two-stage/relaunching apps), re-activates nxLaunch when you quit (`⌘Q` or controller Home), and optionally prevents display sleep (`IOPMAssertion`).
-- **Multi-Appearance App Icon:** Includes Light, Dark Mode, and Tinted macOS icon assets compiled into `Assets.car`.
+- **Built for the Couch. Ready for Everything.**
+  Lean back with your Xbox, PlayStation, or Switch controller—button glyphs adapt automatically. Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
+- **Your Library, Your Way.**
+  Switch on the fly between five clean layouts (**Grid S**, **Grid M**, **Grid L**, **Shelf M**, **Shelf L**). Let the backdrop shift dynamically with every game, or lock in your favorite static theme.
+- **Pure Console Feel.**
+  Every move clicks with tactile Zen UI audio and subtle controller haptics. A glowing, animated highlight ring frames your selection, while spotlight transitions launch you straight into fullscreen—and bring you right back when you quit.
+- **Fast & Featherlight.**
+  Written in pure native Swift. Launches in an instant, loads icons in the background without hitching, and idles at `< 15 MB` of memory so every bit of performance goes to your games.
+- **Standalone or with nxCompile.**
+  Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
 
 ---
 
 ## Controls
 
-| Action | Controller | Keyboard / Mouse |
+| Action | Controller | Mouse / Keyboard |
 |---|---|---|
-| Navigate | **D-Pad** / **Left Stick** | **Arrow Keys** / **Click** |
-| Launch Game | **A** | **Return** / **Double-Click** |
-| Page Up / Down (Left / Right in Shelf) | **L1 / R1** (or **L2 / R2**) | **PgUp / PgDn** or **`[` / `]`** |
+| Navigate | **D-Pad** / **Left Stick** | **Arrow Keys** / **Click** / **Scroll** |
+| Launch Game | **A** | **Double-Click** / **Return** |
+| Game Options | — | **Right-Click** |
+| Page Jump | **L1 / R1** or **L2 / R2** | **Click Dots** / **PgUp / PgDn** / **`[` `]`** |
 | Jump to First / Last | — | **Home / End** |
-| Cycle Sort (`Recent` · `A–Z` · `Z–A`) | **Y** | **Tab** |
-| Cycle Layout (`5×4` · `4×3` · `3×2` · `Shelf`) | **Options** / **R3** | **G** |
-| Rescan Library | **X** | **R** |
-| Open Settings | **Menu (+)** | **`,`** |
-| Quit Prompt / Back | **B** | **Esc** |
+| Sort (`Recent` · `A–Z` · `Z–A`) | **Y** | **Click Sort** / **Tab** |
+| View (`Grid S/M/L` · `Shelf M/L`) | **Options** / **R3** | **Click View** / **G** |
+| Rescan Library | **X** | **Click Rescan** / **R** |
+| Settings | **Menu (+)** | **Click Settings** / **`,`** |
+| Quit / Back | **B** | **Click Quit** / **Esc** |
 
 ---
 
-## Prerequisites
-- **macOS 14.0+** (Sonoma or newer, Apple Silicon `arm64`)
-- **Xcode** (`swiftc`, `actool`, `sips`, `iconutil`, and `codesign` are used by the `Makefile`)
+## Quick Start
 
----
-
-## Quick Start (Build from Source)
+Requires **macOS 14.0+** (Apple Silicon) and **Xcode**.
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/LowRezBandit/nxlaunch.git
 cd nxlaunch
-
-# 2. Build the macOS .app bundle (outputs to build/nxLaunch.app)
 make
-
-# 3. Run or install to /Applications
-make run
 make install
 ```
 
-On first launch, press **`Menu`** or **`,`** to open **Settings** and configure your **Games Folder**, **Only nxnative Games**, **UI Sounds**, **Controller Haptics**, and **Keep Screen Awake** preferences.
-
----
-
-## Configuration
-
-Settings and launcher state are persisted under `~/.config/nxlaunch/`:
-
-- **`~/.config/nxlaunch/config.json`**
-  ```json
-  {
-    "games_dir": [
-      "~/Applications/nxnative"
-    ],
-    "only_nxnative": true,
-    "sounds_enabled": true,
-    "haptics_enabled": true,
-    "keep_screen_awake": true
-  }
-  ```
-- **`~/.config/nxlaunch/state.json`** — Stores last selected game, last played timestamps, sort mode (`recent` / `az` / `za`), and layout (`5x4` / `4x3` / `3x2` / `shelf`).
-
----
-
-## Project Structure
-
-```text
-nxlaunch/
-├── Makefile                # Builds Assets.car, nxLaunch.icns, and build/nxLaunch.app
-├── Info.plist              # Bundle metadata, AppIcon, and ExtendedGamepad declaration
-├── src/
-│   ├── main.swift          # @main entry point
-│   ├── AppDelegate.swift   # Window lifecycle, input bindings, sleep assertion, rescanning
-│   ├── Config.swift        # Persistent config & nxCompile folder auto-detection
-│   ├── State.swift         # Persistent selection, sort mode, and grid layout state
-│   ├── GameScanner.swift   # Scoped .app bundle scanner (symlinks & Finder aliases)
-│   ├── GameLauncher.swift  # Async NSWorkspace launcher & process exit watcher
-│   ├── ControllerInput.swift # GameController polling, dynamic glyphs & accelerating repeat
-│   ├── LauncherView.swift  # Grid/Shelf layout, ambient glow, marquee & spotlight overlay
-│   ├── SettingsView.swift  # Controller-navigable preferences overlay
-│   ├── SoundFX.swift       # Cached Zen audio playback with rapid-scroll throttling
-│   └── Haptics.swift       # CoreHaptics controller feedback
-├── assets/
-│   ├── nxLaunch.svg        # Default Light macOS icon source
-│   ├── nxLaunch-dark.svg   # Dark Mode macOS icon source
-│   ├── nxLaunch-tinted.svg # Tinted macOS icon source
-│   ├── Assets.xcassets/    # Multi-appearance AppIcon catalog
-│   └── sounds/zen/         # uisfx Zen MP3 sound pack
-└── docs/                   # Planning and design notes
-```
+Launch **nxLaunch** from `/Applications`, press **Menu (+)** or **`,`** to open **Settings**, and choose your games folder.
 
 ---
 
