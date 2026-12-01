@@ -12,6 +12,11 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
 [![GitHub Issues](https://img.shields.io/github/issues/LowRezBandit/nxlaunch)](https://github.com/LowRezBandit/nxlaunch/issues)
 
+<br />
+<br />
+
+<img src="assets/screenshots/shelf-hero.png" alt="nxLaunch Shelf Mode" width="100%" />
+
 </div>
 
 ---
@@ -28,6 +33,33 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
   Written in pure native Swift. Launches in an instant, ultra light on RAM so every bit of performance goes to your games.
 - **Standalone or with nxCompile.**
   Point it at any folder including removable drives with automatic plug-and-play detection, or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
+
+---
+
+## See It in Action
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/grid-dynamic.png" alt="Grid S with Dynamic Backdrop" /><br />
+      <sub><strong>Grid S · Dynamic Backdrop</strong> — Auto-matched ambient glow and border ring</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/grid-theme.png" alt="Grid M with Custom Theme" /><br />
+      <sub><strong>Grid M · Custom Themes</strong> — Static color backdrops with crisp white-silver ring</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/settings.png" alt="Controller-First Settings" /><br />
+      <sub><strong>Settings</strong> — Full controller &amp; mouse support with nxCompile auto-detection</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" /><br />
+      <sub><strong>Spotlight Launch</strong> — Smooth transition straight into fullscreen play</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
