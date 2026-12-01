@@ -25,18 +25,23 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
 ## Pick Up. Press Play.
 
 ### Built for the Couch. Ready for Everything.
+
 Lean back with your favorite controller—Xbox, PlayStation, or Switch—and button glyphs adapt automatically. Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
 
 ### Your Library, Your Way.
+
 Switch on the fly between five clean layouts. Let the backdrop shift dynamically with every game, or lock in your favorite static color.
 
 ### Pure Console Feel.
+
 Every move is tactile with subtle audio and controller haptics. Launch straight into fullscreen gameplay and return seamlessly when you quit.
 
 ### Fast & Lightweight.
+
 Written in pure native Swift. Launches in an instant and stays ultra light on memory so every bit of performance goes to your games.
 
 ### Standalone or with nxCompile.
+
 Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
 
 <table>
@@ -48,7 +53,7 @@ Point it at any folder—including removable drives with automatic plug-and-play
     </td>
     <td valign="middle">
       <strong>Works best with <a href="https://github.com/LowRezBandit/nxcompile">nxCompile</a></strong><br />
-      Compile your Switch library into native macOS apps with matching squircle icons, then launch straight into nxLaunch automatically.
+      Compile your Switch library into native macOS apps.
     </td>
   </tr>
 </table>
