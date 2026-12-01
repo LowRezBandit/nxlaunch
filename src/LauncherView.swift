@@ -458,10 +458,12 @@ final class GameCardView: NSView {
     let clipBounds = titleClipView.bounds
     guard clipBounds.width > 0 else { return }
 
-    let textWidth = ceil(titleLabel.attributedStringValue.size().width)
+    titleLabel.alignment = .left
+    titleLabel.lineBreakMode = .byClipping
+    let textWidth = ceil(titleLabel.fittingSize.width)
     let overflow = textWidth - clipBounds.width
 
-    guard isSelected, overflow > 2 else {
+    guard isSelected, overflow > 0 else {
       titleLabel.alignment = .center
       titleLabel.lineBreakMode = .byTruncatingTail
       titleLabel.frame = clipBounds
@@ -750,11 +752,21 @@ private final class ClickableDotView: NSView {
 private final class ClickableHintView: NSView {
   private let onTap: (() -> Void)?
   private let label: NSTextField
+  private var suffixLabel: NSTextField?
   private var iconView: NSImageView?
+  private var inlineIconView: NSImageView?
   private var trackingAreaRef: NSTrackingArea?
   private var isHovered = false
 
-  init(symbol: String?, text: String, fontSize: CGFloat, glyphSize: CGFloat, onTap: (() -> Void)?) {
+  init(
+    symbol: String?,
+    inlineIcon: NSImage? = nil,
+    text: String,
+    suffixText: String? = nil,
+    fontSize: CGFloat,
+    glyphSize: CGFloat,
+    onTap: (() -> Void)?
+  ) {
     self.onTap = onTap
     self.label = NSTextField(labelWithString: text)
     super.init(frame: .zero)
@@ -786,6 +798,25 @@ private final class ClickableHintView: NSView {
     label.font = .systemFont(ofSize: fontSize, weight: .medium)
     label.textColor = Theme.nxWhite.withAlphaComponent(0.90)
     row.addArrangedSubview(label)
+
+    if let inlineIcon {
+      row.setCustomSpacing(6, after: label)
+      let icon = NSImageView(image: inlineIcon)
+      icon.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+      icon.setContentCompressionResistancePriority(.required, for: .vertical)
+      icon.setContentHuggingPriority(.required, for: .vertical)
+      row.addArrangedSubview(icon)
+      self.inlineIconView = icon
+
+      if let suffixText {
+        row.setCustomSpacing(6, after: icon)
+        let suffix = NSTextField(labelWithString: suffixText)
+        suffix.font = .systemFont(ofSize: fontSize, weight: .medium)
+        suffix.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+        row.addArrangedSubview(suffix)
+        self.suffixLabel = suffix
+      }
+    }
 
     let hPad: CGFloat = onTap != nil ? 8 : 0
     let vPad: CGFloat = 4
@@ -820,7 +851,9 @@ private final class ClickableHintView: NSView {
     isHovered = true
     layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
     label.textColor = .white
+    suffixLabel?.textColor = .white
     iconView?.contentTintColor = .white
+    inlineIconView?.contentTintColor = .white
   }
 
   override func mouseExited(with event: NSEvent) {
@@ -828,7 +861,9 @@ private final class ClickableHintView: NSView {
     isHovered = false
     layer?.backgroundColor = nil
     label.textColor = Theme.nxWhite.withAlphaComponent(0.90)
+    suffixLabel?.textColor = Theme.nxWhite.withAlphaComponent(0.90)
     iconView?.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+    inlineIconView?.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -2750,10 +2785,58 @@ final class LauncherView: NSView {
     macBatteryStack.isHidden = true
   }
 
+  private static func viewModeIcon(for layout: GridLayout) -> NSImage {
+    let cols: Int
+    let rows: Int
+    let square: CGFloat
+    let gap: CGFloat
+    let radius: CGFloat
+    let lineWidth: CGFloat
+
+    switch layout {
+    case .compact:
+      cols = 4; rows = 3; square = 4.2; gap = 1.6; radius = 1.0; lineWidth = 1.25
+    case .cozy:
+      cols = 3; rows = 2; square = 6.4; gap = 2.2; radius = 1.5; lineWidth = 1.4
+    case .showcase:
+      cols = 2; rows = 2; square = 7.2; gap = 2.6; radius = 1.8; lineWidth = 1.5
+    case .shelfMedium:
+      cols = 4; rows = 1; square = 5.6; gap = 1.8; radius = 1.4; lineWidth = 1.35
+    case .shelf:
+      cols = 3; rows = 1; square = 8.0; gap = 2.2; radius = 1.8; lineWidth = 1.5
+    }
+
+    let size = NSSize(width: 30, height: 18)
+    let contentW = CGFloat(cols) * square + CGFloat(cols - 1) * gap
+    let contentH = CGFloat(rows) * square + CGFloat(rows - 1) * gap
+    let startX = (size.width - contentW) / 2
+    let startY = (size.height - contentH) / 2
+
+    let image = NSImage(size: size, flipped: false) { _ in
+      NSColor.black.setStroke()
+      for row in 0..<rows {
+        for col in 0..<cols {
+          let rect = NSRect(
+            x: startX + CGFloat(col) * (square + gap),
+            y: startY + CGFloat(row) * (square + gap),
+            width: square,
+            height: square
+          )
+          let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+          path.lineWidth = lineWidth
+          path.stroke()
+        }
+      }
+      return true
+    }
+    image.isTemplate = true
+    return image
+  }
+
   private func rebuildFooter() {
-    let modeHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
-      (currentGlyphs.y, "Sort: \(sortMode.label)", "Sort: \(sortMode.label) (Tab)", { [weak self] in self?.onToggleSortAction?() }),
-      (currentGlyphs.grid, "View: \(gridLayout.label)", "View: \(gridLayout.label) (G)", { [weak self] in self?.onToggleViewAction?() }),
+    let modeHints: [(symbol: String, inlineIcon: NSImage?, controllerText: String, keyboardText: String, suffixText: String?, action: (() -> Void)?)] = [
+      (currentGlyphs.y, nil, "Sort: \(sortMode.label)", "Sort: \(sortMode.label) (Tab)", nil, { [weak self] in self?.onToggleSortAction?() }),
+      (currentGlyphs.grid, Self.viewModeIcon(for: gridLayout), "View:", "View:", "(G)", { [weak self] in self?.onToggleViewAction?() }),
     ]
     Self.populateHintStack(
       modeHintsStack,
@@ -2811,6 +2894,25 @@ final class LauncherView: NSView {
     fontSize: CGFloat = 18,
     glyphSize: CGFloat = 24
   ) {
+    let mapped = hints.map {
+      ($0.symbol, Optional<NSImage>.none, $0.controllerText, $0.keyboardText, Optional<String>.none, $0.action)
+    }
+    populateHintStack(
+      stack,
+      hints: mapped,
+      isControllerConnected: isControllerConnected,
+      fontSize: fontSize,
+      glyphSize: glyphSize
+    )
+  }
+
+  static func populateHintStack(
+    _ stack: NSStackView,
+    hints: [(symbol: String, inlineIcon: NSImage?, controllerText: String, keyboardText: String, suffixText: String?, action: (() -> Void)?)],
+    isControllerConnected: Bool,
+    fontSize: CGFloat = 18,
+    glyphSize: CGFloat = 24
+  ) {
     stack.arrangedSubviews.forEach {
       stack.removeArrangedSubview($0)
       $0.removeFromSuperview()
@@ -2818,10 +2920,13 @@ final class LauncherView: NSView {
     for hint in hints {
       let symbol = isControllerConnected ? hint.symbol : nil
       let text = isControllerConnected ? hint.controllerText : hint.keyboardText
+      let suffixText = isControllerConnected ? nil : hint.suffixText
       stack.addArrangedSubview(
         ClickableHintView(
           symbol: symbol,
+          inlineIcon: hint.inlineIcon,
           text: text,
+          suffixText: suffixText,
           fontSize: fontSize,
           glyphSize: glyphSize,
           onTap: hint.action
