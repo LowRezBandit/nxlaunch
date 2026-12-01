@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
+  <defs>
+    <linearGradient id="card-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#222631"/>
+      <stop offset="100%" stop-color="#13161D"/>
+    </linearGradient>
+    <linearGradient id="accent-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38A3E8"/>
+      <stop offset="100%" stop-color="#1663B8"/>
+    </linearGradient>
+    <radialGradient id="glow-spot" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38A3E8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#38A3E8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="2" y="2" width="1196" height="216" rx="24" fill="url(#card-bg)"/>
+  <rect x="2.5" y="2.5" width="1195" height="215" rx="23.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>
+
+  <!-- Subtle column dividers -->
+  <line x1="400" y1="44" x2="400" y2="176" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+  <line x1="800" y1="44" x2="800" y2="176" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+
+  <!-- Column 1: < 15 MB Idle Memory -->
+  <g transform="translate(200, 110)">
+    <circle cx="0" cy="-48" r="56" fill="url(#glow-spot)"/>
+    <rect x="-24" y="-72" width="48" height="48" rx="14" fill="url(#accent-grad)"/>
+    <!-- Memory chip icon -->
+    <rect x="-10" y="-58" width="20" height="20" rx="4" fill="none" stroke="#F8F9FA" stroke-width="2.4"/>
+    <path d="M-5 -63 V-58 M5 -63 V-58 M-5 -38 V-33 M5 -38 V-33 M-15 -53 H-10 M-15 -43 H-10 M10 -53 H15 M10 -43 H15" stroke="#F8F9FA" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="0" y="24" text-anchor="middle" fill="#F8F9FA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', Helvetica, Arial, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.5">&lt; 15 MB</text>
+    <text x="0" y="54" text-anchor="middle" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="1.6">IDLE MEMORY</text>
+  </g>
+
+  <!-- Column 2: 0% CPU While Gaming -->
+  <g transform="translate(600, 110)">
+    <circle cx="0" cy="-48" r="56" fill="url(#glow-spot)"/>
+    <rect x="-24" y="-72" width="48" height="48" rx="14" fill="url(#accent-grad)"/>
+    <!-- Bolt icon -->
+    <path d="M2 -61 L-9 -46 H0 L-2 -35 L9 -50 H0 Z" fill="#F8F9FA" stroke="#F8F9FA" stroke-width="1.4" stroke-linejoin="round"/>
+    <text x="0" y="24" text-anchor="middle" fill="#F8F9FA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', Helvetica, Arial, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.5">0%</text>
+    <text x="0" y="54" text-anchor="middle" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="1.6">CPU WHILE GAMING</text>
+  </g>
+
+  <!-- Column 3: 100% Native Swift & AppKit -->
+  <g transform="translate(1000, 110)">
+    <circle cx="0" cy="-48" r="56" fill="url(#glow-spot)"/>
+    <rect x="-24" y="-72" width="48" height="48" rx="14" fill="url(#accent-grad)"/>
+    <!-- Stacked layers / native architecture icon -->
+    <path d="M0 -60 L13 -53 L0 -46 L-13 -53 Z" fill="#F8F9FA"/>
+    <path d="M-13 -47 L0 -40 L13 -47" fill="none" stroke="#F8F9FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M-13 -40 L0 -33 L13 -40" fill="none" stroke="#F8F9FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0" y="24" text-anchor="middle" fill="#F8F9FA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', Helvetica, Arial, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.5">100%</text>
+    <text x="0" y="54" text-anchor="middle" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="1.6">NATIVE SWIFT &amp; APPKIT</text>
+  </g>
+</svg>

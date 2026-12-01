@@ -76,13 +76,9 @@ Written in pure native Swift. Launches in an instant and stays ultra light on me
 
 <br />
 
-<div align="center">
-
-| **`< 15 MB`** | **`0%`** | **`100%`** |
-| :---: | :---: | :---: |
-| Idle Memory | CPU While Gaming | Native Swift & AppKit |
-
-</div>
+<p align="center">
+  <img src="assets/perf-banner.svg" alt="nxLaunch Performance — Less than 15 MB Idle Memory, 0% CPU While Gaming, 100% Native Swift & AppKit" width="100%" />
+</p>
 
 <br />
 
