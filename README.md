@@ -19,32 +19,32 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
 ## Pick Up. Press Play.
 
 - **Built for the Couch. Ready for Everything.**
-  Lean back with your Xbox, PlayStation, or Switch controller—button glyphs adapt automatically. Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
+  Lean back with your favorite contoller, and controller—button glyphs adapt automatically. Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
 - **Your Library, Your Way.**
-  Switch on the fly between five clean layouts (**Grid S**, **Grid M**, **Grid L**, **Shelf M**, **Shelf L**). Let the backdrop shift dynamically with every game, or lock in your favorite static theme.
+  Switch on the fly between five clean layouts. Let the backdrop shift dynamically with every game, or lock in your favorite color.
 - **Pure Console Feel.**
-  Every move clicks with tactile Zen UI audio and subtle controller haptics. A glowing, animated highlight ring frames your selection, while spotlight transitions launch you straight into fullscreen—and bring you right back when you quit.
-- **Fast & Featherlight.**
-  Written in pure native Swift. Launches in an instant, loads icons in the background without hitching, and idles at `< 15 MB` of memory so every bit of performance goes to your games.
+  Every move is tactile with audio and subtle controller haptics. Launch a game straight into fullscreen and bring you right back when you quit, all seamlessly.
+- **Fast & Lightweight.**
+  Written in pure native Swift. Launches in an instant, ultra light on RAM so every bit of performance goes to your games.
 - **Standalone or with nxCompile.**
-  Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
+  Point it at any folder including removable drives with automatic plug-and-play detection, or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
 
 ---
 
 ## Controls
 
-| Action | Controller | Mouse / Keyboard |
-|---|---|---|
-| Navigate | **D-Pad** / **Left Stick** | **Arrow Keys** / **Click** / **Scroll** |
-| Launch Game | **A** | **Double-Click** / **Return** |
-| Game Options | — | **Right-Click** |
-| Page Jump | **L1 / R1** or **L2 / R2** | **Click Dots** / **PgUp / PgDn** / **`[` `]`** |
-| Jump to First / Last | — | **Home / End** |
-| Sort (`Recent` · `A–Z` · `Z–A`) | **Y** | **Click Sort** / **Tab** |
-| View (`Grid S/M/L` · `Shelf M/L`) | **Options** / **R3** | **Click View** / **G** |
-| Rescan Library | **X** | **Click Rescan** / **R** |
-| Settings | **Menu (+)** | **Click Settings** / **`,`** |
-| Quit / Back | **B** | **Click Quit** / **Esc** |
+| Action                            | Controller                 | Mouse / Keyboard                               |
+| --------------------------------- | -------------------------- | ---------------------------------------------- |
+| Navigate                          | **D-Pad** / **Left Stick** | **Arrow Keys** / **Click** / **Scroll**        |
+| Launch Game                       | **A**                      | **Double-Click** / **Return**                  |
+| Game Options                      | —                          | **Right-Click**                                |
+| Page Jump                         | **L1 / R1** or **L2 / R2** | **Click Dots** / **PgUp / PgDn** / **`[` `]`** |
+| Jump to First / Last              | —                          | **Home / End**                                 |
+| Sort (`Recent` · `A–Z` · `Z–A`)   | **Y**                      | **Click Sort** / **Tab**                       |
+| View (`Grid S/M/L` · `Shelf M/L`) | **Options** / **R3**       | **Click View** / **G**                         |
+| Rescan Library                    | **X**                      | **Click Rescan** / **R**                       |
+| Settings                          | **Menu (+)**               | **Click Settings** / **`,`**                   |
+| Quit / Back                       | **B**                      | **Click Quit** / **Esc**                       |
 
 ---
 
