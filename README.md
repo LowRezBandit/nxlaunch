@@ -24,13 +24,13 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
 
 ## Pick Up. Press Play.
 
-### Built for the Couch. Ready for Everything.
+### Built for the Couch.
 
-Lean back with your favorite controller—Xbox, PlayStation, or Switch—and button glyphs adapt automatically. Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
+Lean back with your favorite controller—Xbox, PlayStation, or Switch—and button icons adapt automatically. Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
 
 ### Your Library, Your Way.
 
-Switch on the fly between five layouts.
+Switch between five layouts seamlessly.
 
 <p align="center">
   <img src="assets/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" />
@@ -39,14 +39,16 @@ Switch on the fly between five layouts.
 ### Themes & Backdrops.
 
 #### Dynamic Backdrop
-Let the ambient glow and animated selection ring adapt automatically to every game you highlight.
+
+Let the UI adapt automatically to each game you highlight.
 
 <p align="center">
   <img src="assets/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" width="100%" />
 </p>
 
 #### Static Color Themes
-Prefer a consistent look? Lock in any of nine static color themes paired with a crisp white-silver selection ring.
+
+Prefer a consistent look? Lock in any of preset color themes.
 
 <p align="center">
   <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" width="100%" />
@@ -54,7 +56,7 @@ Prefer a consistent look? Lock in any of nine static color themes paired with a 
 
 ### Pure Console Feel.
 
-Every move is tactile with subtle audio and controller haptics. Launch straight into fullscreen gameplay and return seamlessly when you quit.
+Everything is tactile with audio and controller haptics. Launch straight into fullscreen gameplay and return to nxLaunch seamlessly when you quit.
 
 <p align="center">
   <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" width="85%" />
@@ -72,6 +74,18 @@ Configure your games folder, filters, audio, haptics, and background themes stra
 
 Written in pure native Swift. Launches in an instant and stays ultra light on memory so every bit of performance goes to your games.
 
+<br />
+
+<div align="center">
+
+| **`< 15 MB`** | **`0%`** | **`100%`** |
+| :---: | :---: | :---: |
+| Idle Memory | CPU While Gaming | Native Swift & AppKit |
+
+</div>
+
+<br />
+
 ### Standalone or with nxCompile.
 
 Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
@@ -86,7 +100,7 @@ Point it at any folder—including removable drives with automatic plug-and-play
 
 #### Works best with [nxCompile](https://github.com/LowRezBandit/nxcompile)
 
-Turn your Switch library into native macOS apps.
+Turn your Switch library into native macOS games.
 
 [![View nxCompile](https://img.shields.io/badge/View_nxCompile-1663B8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/LowRezBandit/nxcompile)
 
