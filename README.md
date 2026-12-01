@@ -38,15 +38,20 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
 
 ## See It in Action
 
+<p align="center">
+  <img src="assets/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" /><br />
+  <sub><strong>Five Layout Modes</strong> — Cycle seamlessly between Grid S, Grid M, Grid L, Shelf M, and Shelf L</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/grid-dynamic.png" alt="Grid S with Dynamic Backdrop" /><br />
-      <sub><strong>Grid S · Dynamic Backdrop</strong> — Auto-matched ambient glow and border ring</sub>
+      <img src="assets/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" /><br />
+      <sub><strong>Dynamic Backdrop</strong> — Ambient glow and border ring adapt to every game</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/grid-theme.png" alt="Grid M with Custom Theme" /><br />
-      <sub><strong>Grid M · Custom Themes</strong> — Static color backdrops with crisp white-silver ring</sub>
+      <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" /><br />
+      <sub><strong>Custom Themes</strong> — Lock in your favorite static backdrop with a crisp white-silver ring</sub>
     </td>
   </tr>
   <tr>
@@ -56,7 +61,7 @@ A fullscreen TV-mode launcher for **[nxnative](https://github.com/seedds/nxnativ
     </td>
     <td width="50%" align="center">
       <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" /><br />
-      <sub><strong>Spotlight Launch</strong> — Smooth transition straight into fullscreen play</sub>
+      <sub><strong>Spotlight Launch</strong> — Console-like transition straight into fullscreen gameplay</sub>
     </td>
   </tr>
 </table>
