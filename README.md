@@ -46,7 +46,7 @@ Point it at any folder—including removable drives with automatic plug-and-play
 
 <table>
   <tr>
-    <td width="64" align="center" valign="middle">
+    <td width="128" align="center" valign="middle">
       <a href="https://github.com/LowRezBandit/nxcompile">
         <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile Icon" width="48" height="48" />
       </a>
