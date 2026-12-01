@@ -51,8 +51,6 @@ Point it at any folder—including removable drives with automatic plug-and-play
 <a href="https://github.com/LowRezBandit/nxcompile">
   <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile" width="64" height="64" />
 </a>
-&nbsp;&nbsp;&nbsp;&nbsp;
-<img src="assets/nxLaunch.svg" alt="nxLaunch" width="64" height="64" />
 
 #### Works best with [nxCompile](https://github.com/LowRezBandit/nxcompile)
 
