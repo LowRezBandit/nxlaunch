@@ -44,19 +44,25 @@ Written in pure native Swift. Launches in an instant and stays ultra light on me
 
 Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
 
-<table>
-  <tr>
-    <td width="128" align="center" valign="middle">
-      <a href="https://github.com/LowRezBandit/nxcompile">
-        <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile Icon" width="48" height="48" />
-      </a>
-    </td>
-    <td valign="middle">
-      <strong>Works best with <a href="https://github.com/LowRezBandit/nxcompile">nxCompile</a></strong><br />
-      Compile your Switch library into native macOS apps.
-    </td>
-  </tr>
-</table>
+<br />
+
+<div align="center">
+
+<a href="https://github.com/LowRezBandit/nxcompile">
+  <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile" width="64" height="64" />
+</a>
+&nbsp;&nbsp;&nbsp;&nbsp;
+<img src="assets/nxLaunch.svg" alt="nxLaunch" width="64" height="64" />
+
+#### Works best with [nxCompile](https://github.com/LowRezBandit/nxcompile)
+
+Compile your Switch library into native macOS apps.
+
+[![View nxCompile](https://img.shields.io/badge/View_nxCompile-1663B8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/LowRezBandit/nxcompile)
+
+</div>
+
+<br />
 
 ---
 
