@@ -30,26 +30,27 @@ Lean back with your favorite controller—Xbox, PlayStation, or Switch—and but
 
 ### Your Library, Your Way.
 
-Switch on the fly between five clean layouts—**Grid S**, **Grid M**, **Grid L**, **Shelf M**, and **Shelf L**.
+Switch on the fly between five layouts.
 
 <p align="center">
   <img src="assets/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" />
 </p>
 
-Let the backdrop shift dynamically with every game, or lock in your favorite static color.
+### Themes & Backdrops.
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="assets/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" /><br />
-      <sub><strong>Dynamic Backdrop</strong> — Ambient glow and border ring adapt to every game</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" /><br />
-      <sub><strong>Custom Themes</strong> — Lock in your favorite background color</sub>
-    </td>
-  </tr>
-</table>
+#### Dynamic Backdrop
+Let the ambient glow and animated selection ring adapt automatically to every game you highlight.
+
+<p align="center">
+  <img src="assets/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" width="100%" />
+</p>
+
+#### Static Color Themes
+Prefer a consistent look? Lock in any of nine static color themes paired with a crisp white-silver selection ring.
+
+<p align="center">
+  <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" width="100%" />
+</p>
 
 ### Pure Console Feel.
 
@@ -59,6 +60,14 @@ Every move is tactile with subtle audio and controller haptics. Launch straight 
   <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" width="85%" />
 </p>
 
+### Controller-First Settings.
+
+Configure your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever you're at your desk.
+
+<p align="center">
+  <img src="assets/screenshots/settings.png" alt="Controller-First Settings" width="85%" />
+</p>
+
 ### Fast & Lightweight.
 
 Written in pure native Swift. Launches in an instant and stays ultra light on memory so every bit of performance goes to your games.
@@ -66,10 +75,6 @@ Written in pure native Swift. Launches in an instant and stays ultra light on me
 ### Standalone or with nxCompile.
 
 Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
-
-<p align="center">
-  <img src="assets/screenshots/settings.png" alt="Controller-First Settings" width="85%" />
-</p>
 
 <br />
 
