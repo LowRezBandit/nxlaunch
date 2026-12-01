@@ -51,6 +51,7 @@ struct LauncherConfig: Codable {
     var hapticsEnabled: Bool
     var keepScreenAwake: Bool
     var showBatteryPercentage: Bool
+    var fullscreen: Bool
     var backgroundStyle: LauncherBackgroundStyle
 
     enum CodingKeys: String, CodingKey {
@@ -60,6 +61,7 @@ struct LauncherConfig: Codable {
         case hapticsEnabled = "haptics_enabled"
         case keepScreenAwake = "keep_screen_awake"
         case showBatteryPercentage = "show_battery_percentage"
+        case fullscreen = "fullscreen"
         case backgroundStyle = "background_style"
     }
 
@@ -70,6 +72,7 @@ struct LauncherConfig: Codable {
         hapticsEnabled: true,
         keepScreenAwake: true,
         showBatteryPercentage: true,
+        fullscreen: true,
         backgroundStyle: .dynamic
     )
 
@@ -80,6 +83,7 @@ struct LauncherConfig: Codable {
         hapticsEnabled: Bool = true,
         keepScreenAwake: Bool = true,
         showBatteryPercentage: Bool = true,
+        fullscreen: Bool = true,
         backgroundStyle: LauncherBackgroundStyle = .dynamic
     ) {
         self.gamesDir = gamesDir
@@ -88,6 +92,7 @@ struct LauncherConfig: Codable {
         self.hapticsEnabled = hapticsEnabled
         self.keepScreenAwake = keepScreenAwake
         self.showBatteryPercentage = showBatteryPercentage
+        self.fullscreen = fullscreen
         self.backgroundStyle = backgroundStyle
     }
 
@@ -99,6 +104,7 @@ struct LauncherConfig: Codable {
         hapticsEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
         keepScreenAwake = try container.decodeIfPresent(Bool.self, forKey: .keepScreenAwake) ?? true
         showBatteryPercentage = try container.decodeIfPresent(Bool.self, forKey: .showBatteryPercentage) ?? true
+        fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? true
         backgroundStyle = try container.decodeIfPresent(LauncherBackgroundStyle.self, forKey: .backgroundStyle) ?? .dynamic
     }
 
@@ -130,14 +136,26 @@ struct LauncherConfig: Codable {
                     return decoded
                 }
             }
+            let initialConfig = nxnativeBuilderGamesDir() != nil
+                ? LauncherConfig(
+                    gamesDir: [builderSentinel],
+                    onlyNxnative: defaultConfig.onlyNxnative,
+                    soundsEnabled: defaultConfig.soundsEnabled,
+                    hapticsEnabled: defaultConfig.hapticsEnabled,
+                    keepScreenAwake: defaultConfig.keepScreenAwake,
+                    showBatteryPercentage: defaultConfig.showBatteryPercentage,
+                    fullscreen: defaultConfig.fullscreen,
+                    backgroundStyle: defaultConfig.backgroundStyle
+                )
+                : defaultConfig
             let dir = url.deletingLastPathComponent()
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            if let data = try? encoder.encode(defaultConfig) {
+            if let data = try? encoder.encode(initialConfig) {
                 try? data.write(to: url, options: .atomic)
             }
-            return defaultConfig
+            return initialConfig
         }
 
         guard let data = try? Data(contentsOf: url),

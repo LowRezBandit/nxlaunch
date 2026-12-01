@@ -3,7 +3,7 @@ import IOKit.ps
 import Network
 import QuartzCore
 
-private enum Theme {
+enum Theme {
   static let background = NSColor(srgbRed: 0.055, green: 0.055, blue: 0.063, alpha: 1.0)
   static let surface = NSColor(srgbRed: 0.105, green: 0.105, blue: 0.118, alpha: 1.0)
   static let cream = NSColor(srgbRed: 1.0, green: 0.94, blue: 0.84, alpha: 1.0)

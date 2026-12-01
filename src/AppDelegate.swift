@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: LauncherWindow!
     private var launcherView: LauncherView!
     private var settingsView: SettingsView!
+    private var onboardingView: OnboardingView!
+    private var folderPickerView: FolderPickerView!
     private var config = LauncherConfig.loadOrCreate()
     private var state = LauncherState.load()
     private let controller = ControllerInput()
@@ -24,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sleepAssertionID: IOPMAssertionID = 0
     private var isQuitPromptOpen = false
     private var isSettingsOpen = false
+    private var isOnboardingOpen = false
+    private var isFolderPickerOpen = false
     private var isScanning = false
     private var pendingRescan = false
     private var pendingRescanFeedback = false
@@ -31,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastGameExitAt: Date = .distantPast
     private var knownGameCount: Int?
     private var saveStateTask: Task<Void, Never>?
+    private var windowedFrame: NSRect?
     private let launcherWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -40,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bindInputs()
         rescanGames()
         controller.start()
+        if !state.hasCompletedOnboarding {
+            setOnboardingOpen(true)
+        }
         if config.keepScreenAwake {
             acquireSleepAssertion()
         }
@@ -76,6 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         releaseSleepAssertion()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
     }
 
     func applicationDidResignActive(_ notification: Notification) {
@@ -122,18 +134,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupWindow() {
-        let screenFrame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 720)
+        let initialFrame = config.fullscreen
+            ? (NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 720))
+            : defaultWindowedFrame(on: NSScreen.main)
+        let styleMask: NSWindow.StyleMask = config.fullscreen
+            ? [.borderless]
+            : [.titled, .closable, .miniaturizable, .resizable]
         window = LauncherWindow(
-            contentRect: screenFrame,
-            styleMask: [.borderless],
+            contentRect: initialFrame,
+            styleMask: styleMask,
             backing: .buffered,
             defer: false
         )
         window.title = "nxLaunch"
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.titlebarAppearsTransparent = true
+        window.minSize = NSSize(width: 800, height: 540)
         window.level = .normal
         window.backgroundColor = NSColor(srgbRed: 0.055, green: 0.055, blue: 0.063, alpha: 1.0)
 
-        launcherView = LauncherView(frame: screenFrame)
+        launcherView = LauncherView(frame: NSRect(origin: .zero, size: initialFrame.size))
         launcherView.autoresizingMask = [.width, .height]
         launcherView.alphaValue = 0
         launcherView.setBackgroundStyle(config.backgroundStyle, animated: false)
@@ -143,11 +163,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsView.autoresizingMask = [.width, .height]
         launcherView.addSubview(settingsView)
 
+        onboardingView = OnboardingView(frame: launcherView.bounds)
+        onboardingView.autoresizingMask = [.width, .height]
+        launcherView.addSubview(onboardingView)
+
+        folderPickerView = FolderPickerView(frame: launcherView.bounds)
+        folderPickerView.autoresizingMask = [.width, .height]
+        launcherView.addSubview(folderPickerView)
+
         window.contentView = launcherView
-        window.setFrame(screenFrame, display: true)
+        window.setFrame(initialFrame, display: true)
         window.makeKeyAndOrderFront(nil)
-        NSApp.presentationOptions = [.hideDock, .hideMenuBar]
-        NSCursor.setHiddenUntilMouseMoves(true)
+        if config.fullscreen {
+            NSApp.presentationOptions = [.hideDock, .hideMenuBar]
+            NSCursor.setHiddenUntilMouseMoves(true)
+        } else {
+            NSApp.presentationOptions = []
+        }
         NSApp.activate()
         SoundFX.play(.reward)
         NSAnimationContext.runAnimationGroup { ctx in
@@ -157,10 +189,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func defaultWindowedFrame(on screen: NSScreen?) -> NSRect {
+        let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let w = max(960, floor(visible.width * 0.82))
+        let h = max(620, floor(visible.height * 0.82))
+        let x = floor(visible.minX + (visible.width - w) / 2)
+        let y = floor(visible.minY + (visible.height - h) / 2)
+        return NSRect(x: x, y: y, width: w, height: h)
+    }
+
     private func bindInputs() {
         controller.onNavigate = { [weak self] dir, isRepeat in
             guard let self else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
+            if self.isFolderPickerOpen {
+                switch dir {
+                case .up: self.folderPickerView.moveSelection(-1)
+                case .down: self.folderPickerView.moveSelection(1)
+                case .left: self.folderPickerView.goUp()
+                case .right: self.folderPickerView.confirmCurrentRow()
+                }
+                return
+            }
+            if self.isOnboardingOpen {
+                switch dir {
+                case .up: self.onboardingView.moveSelection(-1)
+                case .down: self.onboardingView.moveSelection(1)
+                case .left: self.onboardingView.cycleCurrentRow(step: -1)
+                case .right: self.onboardingView.cycleCurrentRow(step: 1)
+                }
+                return
+            }
             if self.isSettingsOpen {
                 switch dir {
                 case .up: self.settingsView.moveSelection(-1)
@@ -175,7 +234,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onPlay = { [weak self] in
             guard let self else { return }
-            if self.isSettingsOpen {
+            if self.isFolderPickerOpen {
+                self.folderPickerView.confirmCurrentRow()
+            } else if self.isOnboardingOpen {
+                self.onboardingView.confirmCurrentRow()
+            } else if self.isSettingsOpen {
                 self.settingsView.confirmCurrentRow()
             } else if self.isQuitPromptOpen {
                 SoundFX.play(.stop)
@@ -186,38 +249,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onBack = { [weak self] in
             guard let self else { return }
-            if self.isSettingsOpen {
+            if self.isFolderPickerOpen {
+                self.folderPickerView.handleCancel()
+            } else if self.isOnboardingOpen {
+                self.onboardingView.goBackOrSkip()
+            } else if self.isSettingsOpen {
                 self.setSettingsOpen(false)
             } else {
                 self.setQuitPrompt(!self.isQuitPromptOpen)
             }
         }
         controller.onMenu = { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen else { return }
             if self.isQuitPromptOpen {
                 self.setQuitPrompt(false)
             }
             self.setSettingsOpen(!self.isSettingsOpen)
         }
         controller.onRescan = { [weak self] in
-            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard let self else { return }
+            if self.isFolderPickerOpen {
+                self.folderPickerView.goUp()
+                return
+            }
+            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
             self.rescanGames(playFeedback: true)
         }
         controller.onToggleSort = { [weak self] in
-            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard let self else { return }
+            if self.isFolderPickerOpen {
+                self.folderPickerView.selectCurrentFolder()
+                return
+            }
+            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
             self.toggleSortMode()
         }
         controller.onToggleGrid = { [weak self] in
-            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
             self.toggleGridLayout()
         }
         controller.onPageUp = { [weak self] in
-            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard let self else { return }
+            if self.isFolderPickerOpen {
+                self.folderPickerView.pageSelection(-1)
+                return
+            }
+            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
             self.launcherView.pageSelection(-1)
         }
         controller.onPageDown = { [weak self] in
-            guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard let self else { return }
+            if self.isFolderPickerOpen {
+                self.folderPickerView.pageSelection(1)
+                return
+            }
+            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
             self.launcherView.pageSelection(1)
         }
@@ -225,6 +312,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.launcherView.updateControllerStatus(status, sortMode: self.state.sortMode, gridLayout: self.state.gridLayout)
             self.settingsView.updateHints(controllerStatus: status)
+            self.onboardingView.updateControllerStatus(status)
+            self.folderPickerView.updateControllerStatus(status)
         }
         controller.onConnectionEvent = { [weak self] connected in
             guard let self else { return }
@@ -260,11 +349,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.toggleGridLayout()
         }
         launcherView.onOpenSettingsAction = { [weak self] in
-            guard let self, !self.isQuitPromptOpen else { return }
+            guard let self, !self.isOnboardingOpen, !self.isQuitPromptOpen else { return }
             self.setSettingsOpen(true)
         }
         launcherView.onQuitAction = { [weak self] in
-            guard let self, !self.isSettingsOpen else { return }
+            guard let self, !self.isOnboardingOpen, !self.isSettingsOpen else { return }
             self.setQuitPrompt(true)
         }
         launcherView.onConfirmQuitAction = {
@@ -277,6 +366,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.onKeyAction = { [weak self] keyCode, chars, isRepeat in
             guard let self else { return }
+            if self.isFolderPickerOpen {
+                switch keyCode {
+                case 126: self.folderPickerView.moveSelection(-1)
+                case 125: self.folderPickerView.moveSelection(1)
+                case 123, 51: self.folderPickerView.goUp()
+                case 124, 36, 76: self.folderPickerView.confirmCurrentRow()
+                case 48: self.folderPickerView.selectCurrentFolder()
+                case 53: self.folderPickerView.handleCancel()
+                case 116: self.folderPickerView.pageSelection(-1)
+                case 121: self.folderPickerView.pageSelection(1)
+                default: break
+                }
+                return
+            }
+            if self.isOnboardingOpen {
+                switch keyCode {
+                case 126: self.onboardingView.moveSelection(-1)
+                case 125: self.onboardingView.moveSelection(1)
+                case 123: self.onboardingView.cycleCurrentRow(step: -1)
+                case 124: self.onboardingView.cycleCurrentRow(step: 1)
+                case 36, 76: self.onboardingView.confirmCurrentRow()
+                case 53: self.onboardingView.goBackOrSkip()
+                default: break
+                }
+                return
+            }
             if self.isSettingsOpen {
                 switch keyCode {
                 case 126: self.settingsView.moveSelection(-1)
@@ -337,6 +452,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.setSettingsOpen(false)
         }
 
+        onboardingView.onConfigChanged = { [weak self] updated, needsRescan in
+            guard let self else { return }
+            self.config = updated
+            self.config.save()
+            self.applyConfigSideEffects()
+            if needsRescan {
+                self.rescanGames()
+            }
+        }
+        onboardingView.onChooseCustomFolder = { [weak self] in
+            self?.chooseCustomFolder()
+        }
+        onboardingView.onComplete = { [weak self] updated in
+            guard let self else { return }
+            self.config = updated
+            self.config.save()
+            self.state.hasCompletedOnboarding = true
+            self.state.save()
+            self.applyConfigSideEffects()
+            self.setOnboardingOpen(false)
+            self.rescanGames(playFeedback: true)
+        }
+
+        folderPickerView.onSelectFolder = { [weak self] url in
+            guard let self else { return }
+            self.setFolderPickerOpen(false)
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            let path = url.path.hasPrefix(home)
+                ? "~" + String(url.path.dropFirst(home.count))
+                : url.path
+            if self.isOnboardingOpen {
+                self.onboardingView.updateCustomFolder(path)
+            } else {
+                self.settingsView.updateGamesDir(path)
+            }
+        }
+        folderPickerView.onCancel = { [weak self] in
+            self?.setFolderPickerOpen(false)
+        }
+
         gameLauncher.onGameStarted = { [weak self] in
             self?.launcherView.fadeLaunchContentToBlack()
             self?.launcherView.setStatusMessage(nil)
@@ -375,11 +530,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openSettingsMenuAction() {
-        guard !gameLauncher.isGameRunning, !isLaunchPending else { return }
+        guard !gameLauncher.isGameRunning, !isLaunchPending, !isOnboardingOpen else { return }
         if isQuitPromptOpen {
             setQuitPrompt(false)
         }
         setSettingsOpen(!isSettingsOpen)
+    }
+
+    private func setOnboardingOpen(_ open: Bool) {
+        guard open != isOnboardingOpen else { return }
+        isOnboardingOpen = open
+        if open {
+            onboardingView.present(with: config, controllerStatus: controller.currentStatus())
+        } else {
+            onboardingView.dismiss()
+        }
     }
 
     private func setSettingsOpen(_ open: Bool) {
@@ -399,6 +564,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Haptics.isEnabled = config.hapticsEnabled
         launcherView?.setBackgroundStyle(config.backgroundStyle, animated: true)
         launcherView?.setShowBatteryPercentage(config.showBatteryPercentage)
+        applyWindowMode()
         if config.keepScreenAwake {
             acquireSleepAssertion()
         } else {
@@ -406,33 +572,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func applyWindowMode() {
+        guard let window else { return }
+        let isBorderless = !window.styleMask.contains(.titled)
+        guard isBorderless != config.fullscreen else { return }
+        if config.fullscreen {
+            windowedFrame = window.frame
+            window.styleMask = [.borderless]
+            window.title = "nxLaunch"
+            applyLauncherPresentation()
+        } else {
+            window.level = .normal
+            NSApp.presentationOptions = []
+            NSCursor.unhide()
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.title = "nxLaunch"
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.titlebarAppearsTransparent = true
+            window.minSize = NSSize(width: 800, height: 540)
+            let target = windowedFrame ?? defaultWindowedFrame(on: window.screen ?? NSScreen.main)
+            window.setFrame(target, display: true)
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func setFolderPickerOpen(_ open: Bool) {
+        guard open != isFolderPickerOpen else { return }
+        isFolderPickerOpen = open
+        if open {
+            folderPickerView.present(
+                initialURL: config.expandedDirectories().first,
+                controllerStatus: controller.currentStatus()
+            )
+        } else {
+            folderPickerView.dismiss()
+        }
+    }
+
     private func chooseCustomFolder() {
-        window.level = .normal
-        NSCursor.unhide()
-        let panel = NSOpenPanel()
-        panel.title = "Choose Games Folder"
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        if let firstDir = config.expandedDirectories().first {
-            panel.directoryURL = firstDir
-        }
-        let response = panel.runModal()
-        applyLauncherPresentation()
-        guard response == .OK, let url = panel.url else {
-            SoundFX.play(.cancel)
-            return
-        }
-        SoundFX.play(.select)
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let path = url.path.hasPrefix(home)
-            ? "~" + String(url.path.dropFirst(home.count))
-            : url.path
-        settingsView.updateGamesDir(path)
+        setFolderPickerOpen(true)
     }
 
     @objc private func activeSpaceDidChange(_ notification: Notification) {
-        guard !gameLauncher.isGameRunning, !isLaunchPending else { return }
+        guard config.fullscreen, !gameLauncher.isGameRunning, !isLaunchPending else { return }
         if NSApp.isActive {
             applyLauncherPresentation()
         } else {
@@ -452,18 +634,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func applyLauncherPresentation() {
-        if !gameLauncher.isGameRunning && !isLaunchPending {
-            window.level = launcherWindowLevel
+        if config.fullscreen {
+            if !gameLauncher.isGameRunning && !isLaunchPending {
+                window.level = launcherWindowLevel
+            }
+            if NSApp.isActive, NSApp.presentationOptions != [.hideDock, .hideMenuBar] {
+                NSApp.presentationOptions = [.hideDock, .hideMenuBar]
+            }
+            if let screen = window.screen ?? NSScreen.main {
+                window.setFrame(screen.frame, display: true)
+            }
+            NSCursor.setHiddenUntilMouseMoves(true)
+            window.orderFrontRegardless()
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.level = .normal
+            if NSApp.presentationOptions != [] {
+                NSApp.presentationOptions = []
+            }
+            window.makeKeyAndOrderFront(nil)
         }
-        if NSApp.isActive, NSApp.presentationOptions != [.hideDock, .hideMenuBar] {
-            NSApp.presentationOptions = [.hideDock, .hideMenuBar]
-        }
-        if let screen = window.screen ?? NSScreen.main {
-            window.setFrame(screen.frame, display: true)
-        }
-        NSCursor.setHiddenUntilMouseMoves(true)
-        window.orderFrontRegardless()
-        window.makeKeyAndOrderFront(nil)
     }
 
     private func activateLauncher() {

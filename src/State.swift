@@ -78,21 +78,36 @@ struct LauncherState: Codable {
     var lastPlayed: [String: Double]
     var sortMode: SortMode
     var gridLayout: GridLayout
+    var hasCompletedOnboarding: Bool
 
     enum CodingKeys: String, CodingKey {
         case lastSelectedKey = "last_selected"
         case lastPlayed = "last_played"
         case sortMode = "sort_mode"
         case gridLayout = "grid_layout"
+        case hasCompletedOnboarding = "has_completed_onboarding"
     }
 
-    static let empty = LauncherState(lastSelectedKey: nil, lastPlayed: [:], sortMode: .recent, gridLayout: .compact)
+    static let empty = LauncherState(
+        lastSelectedKey: nil,
+        lastPlayed: [:],
+        sortMode: .recent,
+        gridLayout: .compact,
+        hasCompletedOnboarding: false
+    )
 
-    init(lastSelectedKey: String?, lastPlayed: [String: Double], sortMode: SortMode, gridLayout: GridLayout = .compact) {
+    init(
+        lastSelectedKey: String?,
+        lastPlayed: [String: Double],
+        sortMode: SortMode,
+        gridLayout: GridLayout = .compact,
+        hasCompletedOnboarding: Bool = false
+    ) {
         self.lastSelectedKey = lastSelectedKey
         self.lastPlayed = lastPlayed
         self.sortMode = sortMode
         self.gridLayout = gridLayout
+        self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 
     init(from decoder: Decoder) throws {
@@ -101,6 +116,8 @@ struct LauncherState: Codable {
         lastPlayed = try container.decodeIfPresent([String: Double].self, forKey: .lastPlayed) ?? [:]
         sortMode = try container.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .recent
         gridLayout = try container.decodeIfPresent(GridLayout.self, forKey: .gridLayout) ?? .compact
+        hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)
+            ?? !(lastPlayed.isEmpty && lastSelectedKey == nil)
     }
 
     static var stateURL: URL {

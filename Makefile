@@ -16,6 +16,8 @@ SRCS = \
 	src/ControllerInput.swift \
 	src/GameLauncher.swift \
 	src/SettingsView.swift \
+	src/OnboardingView.swift \
+	src/FolderPickerView.swift \
 	src/LauncherView.swift
 
 SWIFTC = swiftc
