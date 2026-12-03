@@ -140,7 +140,7 @@ Requires **macOS 14.0+** (Apple Silicon) and **Xcode**.
 git clone https://github.com/LowRezBandit/nxlaunch.git
 cd nxlaunch
 make
-make install   # Or `make run` to launch directly from dist/
+make install
 ```
 
 To build and run the test suite with Swift Package Manager:

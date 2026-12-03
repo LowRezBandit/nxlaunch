@@ -18,6 +18,7 @@ struct ControllerGlyphs {
     var rt: String = "r2.rectangle.roundedtop"
     var grid: String = "rectangle.grid.2x2"
     var menu: String = "line.3.horizontal.circle"
+    var l3: String = "l.joystick.press.down"
 }
 
 struct ControllerStatus {
@@ -31,6 +32,7 @@ final class ControllerInput {
     var onNavigate: ((NavDirection, Bool) -> Void)?
     var onPlay: (() -> Void)?
     var onBack: (() -> Void)?
+    var onGameOptions: (() -> Void)?
     var onRescan: (() -> Void)?
     var onToggleSort: (() -> Void)?
     var onToggleGrid: (() -> Void)?
@@ -54,6 +56,7 @@ final class ControllerInput {
     private var wasRightTriggerPressed = false
     private var wasGridPressed = false
     private var wasMenuPressed = false
+    private var wasLeftThumbstickPressed = false
 
     private let stickDeadzone: Float = 0.45
 
@@ -92,6 +95,7 @@ final class ControllerInput {
         wasRightTriggerPressed = false
         wasGridPressed = false
         wasMenuPressed = false
+        wasLeftThumbstickPressed = false
     }
 
     func resume() {
@@ -109,6 +113,7 @@ final class ControllerInput {
                 wasRightTriggerPressed = wasRightTriggerPressed || gp.rightTrigger.isPressed
                 wasGridPressed = wasGridPressed || (gp.buttonOptions?.isPressed ?? false) || (gp.rightThumbstickButton?.isPressed ?? false)
                 wasMenuPressed = wasMenuPressed || gp.buttonMenu.isPressed
+                wasLeftThumbstickPressed = wasLeftThumbstickPressed || (gp.leftThumbstickButton?.isPressed ?? false)
             }
         }
         notifyConnection()
@@ -126,7 +131,8 @@ final class ControllerInput {
                     lt: gp.leftTrigger.sfSymbolsName ?? "l2.rectangle.roundedtop",
                     rt: gp.rightTrigger.sfSymbolsName ?? "r2.rectangle.roundedtop",
                     grid: gp.buttonOptions?.sfSymbolsName ?? "rectangle.grid.2x2",
-                    menu: gp.buttonMenu.sfSymbolsName ?? "line.3.horizontal.circle"
+                    menu: gp.buttonMenu.sfSymbolsName ?? "line.3.horizontal.circle",
+                    l3: gp.leftThumbstickButton?.sfSymbolsName ?? "l.joystick.press.down"
                 )
                 var batteryText: String?
                 if let bat = controller.battery, bat.batteryState != .unknown {
@@ -222,9 +228,15 @@ final class ControllerInput {
 
         let x = gp.buttonX.isPressed
         if x, !wasXPressed {
-            onRescan?()
+            onGameOptions?()
         }
         wasXPressed = x
+
+        let l3 = gp.leftThumbstickButton?.isPressed ?? false
+        if l3, !wasLeftThumbstickPressed {
+            onRescan?()
+        }
+        wasLeftThumbstickPressed = l3
 
         let lb = gp.leftShoulder.isPressed
         if lb, !wasLeftShoulderPressed {

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: LauncherWindow!
     private var launcherView: LauncherView!
     private var settingsView: SettingsView!
+    private var gameOptionsView: GameOptionsView!
     private var onboardingView: OnboardingView!
     private var folderPickerView: FolderPickerView!
     private var config = LauncherConfig.loadOrCreate()
@@ -31,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sleepAssertionID: IOPMAssertionID = 0
     private var isQuitPromptOpen = false
     private var isSettingsOpen = false
+    private var isGameOptionsOpen = false
     private var isOnboardingOpen = false
     private var isFolderPickerOpen = false
     private var isScanning = false
@@ -168,6 +170,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsView.autoresizingMask = [.width, .height]
         launcherView.addSubview(settingsView)
 
+        gameOptionsView = GameOptionsView(frame: launcherView.bounds)
+        gameOptionsView.autoresizingMask = [.width, .height]
+        launcherView.addSubview(gameOptionsView)
+
         onboardingView = OnboardingView(frame: launcherView.bounds)
         onboardingView.autoresizingMask = [.width, .height]
         launcherView.addSubview(onboardingView)
@@ -234,6 +240,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
+            if isGameOptionsOpen {
+                switch dir {
+                case .up: gameOptionsView.moveSelection(-1)
+                case .down: gameOptionsView.moveSelection(1)
+                case .left: gameOptionsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
+                case .right: gameOptionsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
+                }
+                return
+            }
             guard !isQuitPromptOpen else { return }
             launcherView.moveSelection(dir, isRepeat: isRepeat)
         }
@@ -245,6 +260,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onboardingView.confirmCurrentRow()
             } else if isSettingsOpen {
                 settingsView.confirmCurrentRow()
+            } else if isGameOptionsOpen {
+                gameOptionsView.confirmCurrentRow()
             } else if isQuitPromptOpen {
                 SoundFX.play(.stop)
                 NSApp.terminate(nil)
@@ -260,16 +277,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onboardingView.goBackOrSkip()
             } else if isSettingsOpen {
                 setSettingsOpen(false)
+            } else if isGameOptionsOpen {
+                setGameOptionsOpen(false)
             } else {
                 setQuitPrompt(!isQuitPromptOpen)
             }
         }
         controller.onMenu = { [weak self] in
-            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen else { return }
+            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isGameOptionsOpen else { return }
             if isQuitPromptOpen {
                 setQuitPrompt(false)
             }
             setSettingsOpen(!isSettingsOpen)
+        }
+        controller.onGameOptions = { [weak self] in
+            guard let self else { return }
+            if isGameOptionsOpen {
+                gameOptionsView.triggerPlay()
+                return
+            }
+            guard !isFolderPickerOpen, !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            setGameOptionsOpen(true)
         }
         controller.onRescan = { [weak self] in
             guard let self else { return }
@@ -277,7 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 folderPickerView.goUp()
                 return
             }
-            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen else { return }
             rescanGames(playFeedback: true)
         }
         controller.onToggleSort = { [weak self] in
@@ -286,11 +314,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 folderPickerView.selectCurrentFolder()
                 return
             }
+            if isGameOptionsOpen {
+                gameOptionsView.resetFocusedOrAll()
+                return
+            }
             guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
             toggleSortMode()
         }
         controller.onToggleGrid = { [weak self] in
-            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isQuitPromptOpen,
+                  !self.isSettingsOpen, !self.isGameOptionsOpen
+            else { return }
             toggleGridLayout()
         }
         controller.onPageUp = { [weak self] in
@@ -299,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 folderPickerView.pageSelection(-1)
                 return
             }
-            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
             launcherView.pageSelection(-1)
         }
@@ -309,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 folderPickerView.pageSelection(1)
                 return
             }
-            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
             launcherView.pageSelection(1)
         }
@@ -317,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             launcherView.updateControllerStatus(status, sortMode: state.sortMode, gridLayout: state.gridLayout)
             settingsView.updateHints(controllerStatus: status)
+            gameOptionsView.updateControllerStatus(status)
             onboardingView.updateControllerStatus(status)
             folderPickerView.updateControllerStatus(status)
         }
@@ -340,6 +375,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         launcherView.onCardActivated = { [weak self] in
             self?.launchSelected(fullscreenDirect: true)
+        }
+        launcherView.onGameOptionsAction = { [weak self] in
+            guard let self, !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen, !self.isGameOptionsOpen else { return }
+            setGameOptionsOpen(true)
         }
         launcherView.onRescanAction = { [weak self] in
             guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
@@ -412,6 +451,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
+            if isGameOptionsOpen {
+                switch keyCode {
+                case 126: gameOptionsView.moveSelection(-1)
+                case 125: gameOptionsView.moveSelection(1)
+                case 123: gameOptionsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
+                case 124: gameOptionsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
+                case 36, 76:
+                    if NSEvent.modifierFlags.contains(.command) {
+                        gameOptionsView.triggerPlay()
+                    } else {
+                        gameOptionsView.confirmCurrentRow()
+                    }
+                case 53: setGameOptionsOpen(false)
+                default:
+                    if chars == "p" {
+                        gameOptionsView.triggerPlay()
+                    } else if chars == "r" {
+                        gameOptionsView.resetFocusedOrAll()
+                    } else if chars == "o" {
+                        setGameOptionsOpen(false)
+                    }
+                }
+                return
+            }
             if isQuitPromptOpen {
                 if keyCode == 36 || keyCode == 76 {
                     SoundFX.play(.stop)
@@ -434,9 +497,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 toggleSortMode()
             case 36, 76: launchSelected(fullscreenDirect: true) // Return / Enter
             case 53: setQuitPrompt(true) // Escape
+            case 49: // Space
+                setGameOptionsOpen(true)
             default:
                 if chars == "r" {
                     rescanGames(playFeedback: true)
+                } else if chars == "o" {
+                    setGameOptionsOpen(true)
                 } else if chars == "g" {
                     toggleGridLayout()
                 } else if chars == "[" {
@@ -461,8 +528,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsView.onChooseCustomFolder = { [weak self] in
             self?.chooseCustomFolder()
         }
+        settingsView.onRescanLibrary = { [weak self] in
+            guard let self else { return }
+            setSettingsOpen(false)
+            rescanGames(playFeedback: true)
+        }
         settingsView.onClose = { [weak self] in
             self?.setSettingsOpen(false)
+        }
+
+        gameOptionsView.onPlay = { [weak self] _ in
+            guard let self else { return }
+            setGameOptionsOpen(false)
+            launchSelected(fullscreenDirect: true)
+        }
+        gameOptionsView.onClose = { [weak self] in
+            self?.setGameOptionsOpen(false)
+        }
+        gameOptionsView.onRevealInFinder = { url in
+            NSWorkspace.shared.activateFileViewerSelecting([url])
         }
 
         onboardingView.onConfigChanged = { [weak self] updated, needsRescan in
@@ -569,6 +653,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsView.present(with: config, controllerStatus: controller.currentStatus())
         } else {
             settingsView.dismiss()
+        }
+    }
+
+    private func setGameOptionsOpen(_ open: Bool) {
+        guard open != isGameOptionsOpen else { return }
+        if open {
+            guard !gameLauncher.isGameRunning, !isLaunchPending, let game = launcherView.selectedGame else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+                return
+            }
+            isGameOptionsOpen = true
+            SoundFX.play(.open)
+            Haptics.play(.tick)
+            gameOptionsView.present(
+                for: game,
+                icon: launcherView.selectedGameIcon,
+                controllerStatus: controller.currentStatus()
+            )
+        } else {
+            isGameOptionsOpen = false
+            SoundFX.play(.back)
+            Haptics.play(.tick)
+            gameOptionsView.dismiss()
         }
     }
 

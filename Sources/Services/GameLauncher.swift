@@ -37,15 +37,19 @@ final class GameLauncher {
         isLaunching = true
         activeAppURL = game.appURL
 
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        if fullscreenDirect {
-            config.arguments = ["--no-launcher"]
-            config.environment = ["DM_FULLSCREEN": "1"]
-        }
-
         Task { @MainActor [weak self] in
             guard let self else { return }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            if fullscreenDirect {
+                config.arguments = ["--no-launcher"]
+                let override = await Task.detached(priority: .userInitiated) {
+                    GameOptionsLoader.effectiveFullscreenOverride(for: game)
+                }.value
+                if override == nil {
+                    config.environment = ["DM_FULLSCREEN": "1"]
+                }
+            }
             do {
                 let app = try await NSWorkspace.shared.openApplication(at: game.appURL, configuration: config)
                 isLaunching = false

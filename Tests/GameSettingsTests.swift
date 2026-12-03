@@ -1,0 +1,155 @@
+import Foundation
+@testable import nxLaunchCore
+import Testing
+
+@Suite("GameSettings")
+struct GameSettingsTests {
+    private static let sampleJSON = """
+    {
+      "settings": [
+        {
+          "env": "DM_OPMODE",
+          "kind": "choice",
+          "label": "Console mode",
+          "note": "",
+          "default": "1",
+          "section": "Game",
+          "level": "basic",
+          "options": [["1", "Docked"], ["0", "Handheld"]]
+        },
+        {
+          "env": "DM_RENDER_SCALE",
+          "kind": "range",
+          "label": "Render scale",
+          "note": "Adjusts 3D render resolution.",
+          "default": "1.0",
+          "section": "Game",
+          "level": "basic",
+          "min": 0.5,
+          "max": 1.0,
+          "step": 0.05,
+          "base": { "docked": [1920, 1080], "handheld": [1280, 720] }
+        },
+        {
+          "env": "DM_RUMBLE",
+          "kind": "toggle",
+          "label": "Game rumble",
+          "note": "",
+          "default": "1",
+          "section": "Controls",
+          "level": "basic"
+        },
+        {
+          "env": "DM_RUMBLE_GAIN",
+          "kind": "range",
+          "label": "Rumble strength",
+          "note": "Scales controller vibration.",
+          "default": "1.0",
+          "section": "Controls",
+          "needs": "DM_RUMBLE=1",
+          "min": 0.0,
+          "max": 3.0,
+          "step": 0.1
+        }
+      ]
+    }
+    """
+
+    @Test("Decodes launcher.json settings and evaluates range labels")
+    func decodesAndFormatsRange() throws {
+        let data = try #require(Self.sampleJSON.data(using: .utf8))
+        let file = try JSONDecoder().decode(GameSettingsFile.self, from: data)
+        #expect(file.settings.count == 4)
+
+        let scale = try #require(file.settings.first { $0.env == "DM_RENDER_SCALE" })
+        #expect(scale.isBasic)
+        #expect(scale.isDefault("1.00"))
+        #expect(scale.displayLabel(for: "1.0", handheld: false) == "1920 × 1080 (100%)")
+        #expect(scale.displayLabel(for: "0.5", handheld: true) == "640 × 360 (50%)")
+    }
+
+    @Test("Evaluates needs visibility and UserDefaults persistence")
+    func visibilityAndPersistence() throws {
+        let suiteName = "com.nxlaunch.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let data = try #require(Self.sampleJSON.data(using: .utf8))
+        let file = try JSONDecoder().decode(GameSettingsFile.self, from: data)
+        let game = GameEntry(
+            title: "Test Game",
+            titleID: "0100000000000001",
+            bundleID: suiteName,
+            appURL: URL(fileURLWithPath: "/tmp/Test.app"),
+            iconURL: nil
+        )
+        let loaded = LoadedGameOptions(
+            game: game,
+            version: "1.0.0",
+            settings: file.settings,
+            hasManifest: true,
+            envData: .empty
+        )
+        let store = GameOptionsStore(loaded: loaded, defaults: defaults)
+
+        let rumble = try #require(file.settings.first { $0.env == "DM_RUMBLE" })
+        let rumbleGain = try #require(file.settings.first { $0.env == "DM_RUMBLE_GAIN" })
+        #expect(store.isVisible(rumbleGain))
+
+        store.setValue("0", for: rumble)
+        #expect(!store.isVisible(rumbleGain))
+        #expect(defaults.string(forKey: "launcher.DM_RUMBLE") == "0")
+        #expect(store.modifiedCount() == 1)
+
+        // Setting back to default removes the UserDefaults key
+        store.setValue("1", for: rumble)
+        #expect(store.isVisible(rumbleGain))
+        #expect(defaults.object(forKey: "launcher.DM_RUMBLE") == nil)
+        #expect(store.modifiedCount() == 0)
+    }
+
+    @Test("Parses env.txt and locks overridden settings")
+    func envFilePrecedence() throws {
+        let fm = FileManager.default
+        let tmpRoot = fm.temporaryDirectory.appendingPathComponent("nxlaunch-env-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tmpRoot) }
+
+        let titleID = "0100000000000002"
+        let appURL = tmpRoot.appendingPathComponent("Game.app", isDirectory: true)
+        let bundleEnvDir = appURL.appendingPathComponent("Contents/Resources/dm", isDirectory: true)
+        let playerEnvDir = tmpRoot.appendingPathComponent("AppSupport/nxnative/\(titleID)", isDirectory: true)
+        try fm.createDirectory(at: bundleEnvDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: playerEnvDir, withIntermediateDirectories: true)
+
+        try "# bundle comment\nDM_OPMODE=1\nDM_LOG=1\n".write(
+            to: bundleEnvDir.appendingPathComponent("env.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "DM_OPMODE=0\n".write(
+            to: playerEnvDir.appendingPathComponent("env.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let envData = EnvFileData.load(
+            appURL: appURL,
+            titleID: titleID,
+            appSupportBaseURL: tmpRoot.appendingPathComponent("AppSupport", isDirectory: true)
+        )
+        #expect(envData.values["DM_OPMODE"] == "0")
+        #expect(envData.values["DM_LOG"] == "1")
+        #expect(envData.entries.count == 2)
+
+        let data = try #require(Self.sampleJSON.data(using: .utf8))
+        let file = try JSONDecoder().decode(GameSettingsFile.self, from: data)
+        let game = GameEntry(title: "Env Game", titleID: titleID, bundleID: "", appURL: appURL, iconURL: nil)
+        let store = GameOptionsStore(
+            loaded: LoadedGameOptions(game: game, version: nil, settings: file.settings, hasManifest: true, envData: envData)
+        )
+        let opmode = try #require(file.settings.first { $0.env == "DM_OPMODE" })
+        #expect(store.isLockedByEnv(opmode))
+        #expect(store.value(for: opmode) == "0")
+        #expect(!store.step(opmode, direction: 1))
+    }
+}

@@ -6,6 +6,7 @@ final class SettingsView: NSView {
     enum Row: Int, CaseIterable {
         case gamesDir
         case onlyNxnative
+        case rescanLibrary
         case soundsEnabled
         case hapticsEnabled
         case keepScreenAwake
@@ -16,6 +17,7 @@ final class SettingsView: NSView {
 
     var onConfigChanged: ((LauncherConfig, Bool) -> Void)?
     var onChooseCustomFolder: (() -> Void)?
+    var onRescanLibrary: (() -> Void)?
     var onClose: (() -> Void)?
 
     private let card = NSView()
@@ -79,7 +81,7 @@ final class SettingsView: NSView {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
 
         rowsStack.orientation = .vertical
-        rowsStack.spacing = 10
+        rowsStack.spacing = 12
         rowsStack.alignment = .leading
         rowsStack.translatesAutoresizingMaskIntoConstraints = false
 
@@ -99,6 +101,7 @@ final class SettingsView: NSView {
                 [
                     "Games Folder",
                     "Scan only nxnative Games",
+                    "Rescan Library",
                 ]
             ),
             (
@@ -155,26 +158,31 @@ final class SettingsView: NSView {
             }
         }
 
+        let maxCardWidth = card.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -64)
+        let preferredWidth = card.widthAnchor.constraint(equalToConstant: 820)
+        preferredWidth.priority = .defaultHigh
+
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
-            card.widthAnchor.constraint(equalToConstant: 720),
+            maxCardWidth,
+            preferredWidth,
 
-            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 26),
+            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 28),
             titleLabel.centerXAnchor.constraint(equalTo: card.centerXAnchor),
 
-            closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             closeButton.widthAnchor.constraint(equalToConstant: 28),
             closeButton.heightAnchor.constraint(equalToConstant: 28),
 
-            rowsStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 20),
-            rowsStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
-            rowsStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
+            rowsStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 22),
+            rowsStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 36),
+            rowsStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -36),
 
-            hintsStack.topAnchor.constraint(equalTo: rowsStack.bottomAnchor, constant: 22),
+            hintsStack.topAnchor.constraint(equalTo: rowsStack.bottomAnchor, constant: 24),
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -26),
         ])
     }
 
@@ -298,6 +306,8 @@ final class SettingsView: NSView {
             Haptics.play(.tick)
             refreshRows()
             onConfigChanged?(config, true)
+        case .rescanLibrary:
+            break
         case .onlyNxnative, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
              .fullscreen:
             toggleRow(row)
@@ -323,6 +333,10 @@ final class SettingsView: NSView {
             SoundFX.play(.check)
             Haptics.play(.tick)
             onChooseCustomFolder?()
+        case .rescanLibrary:
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            onRescanLibrary?()
         case .backgroundStyle:
             // Horizontal picker is changed with Left/Right; A confirms without advancing
             SoundFX.play(.check)
@@ -373,7 +387,7 @@ final class SettingsView: NSView {
             Haptics.play(.tick)
             refreshRows()
             onConfigChanged?(config, false)
-        case .gamesDir, .backgroundStyle:
+        case .gamesDir, .rescanLibrary, .backgroundStyle:
             break
         }
     }
@@ -431,22 +445,39 @@ final class SettingsView: NSView {
                 confirmCurrentRow()
             }
         )
-        rowViews[1].configure(isOn: config.onlyNxnative, selected: selectedRow == 1, animated: animated)
-        rowViews[2].configure(
-            isOn: config.soundsEnabled, selected: selectedRow == 2, animated: animated
+        rowViews[Row.onlyNxnative.rawValue].configure(
+            isOn: config.onlyNxnative,
+            selected: selectedRow == Row.onlyNxnative.rawValue,
+            animated: animated
         )
-        rowViews[3].configure(
-            isOn: config.hapticsEnabled, selected: selectedRow == 3, animated: animated
+        rowViews[Row.rescanLibrary.rawValue].configure(
+            text: "Rescan Now",
+            steppable: false,
+            selected: selectedRow == Row.rescanLibrary.rawValue
         )
-        rowViews[4].configure(
-            isOn: config.keepScreenAwake, selected: selectedRow == 4, animated: animated
+        rowViews[Row.soundsEnabled.rawValue].configure(
+            isOn: config.soundsEnabled,
+            selected: selectedRow == Row.soundsEnabled.rawValue,
+            animated: animated
         )
-        rowViews[5].configure(
-            isOn: config.showBatteryPercentage, selected: selectedRow == 5, animated: animated
+        rowViews[Row.hapticsEnabled.rawValue].configure(
+            isOn: config.hapticsEnabled,
+            selected: selectedRow == Row.hapticsEnabled.rawValue,
+            animated: animated
         )
-        rowViews[6].configure(
+        rowViews[Row.keepScreenAwake.rawValue].configure(
+            isOn: config.keepScreenAwake,
+            selected: selectedRow == Row.keepScreenAwake.rawValue,
+            animated: animated
+        )
+        rowViews[Row.showBatteryPercentage.rawValue].configure(
+            isOn: config.showBatteryPercentage,
+            selected: selectedRow == Row.showBatteryPercentage.rawValue,
+            animated: animated
+        )
+        rowViews[Row.backgroundStyle.rawValue].configure(
             backgroundStyle: config.backgroundStyle,
-            selected: selectedRow == 6,
+            selected: selectedRow == Row.backgroundStyle.rawValue,
             onSelect: { [weak self] style in
                 guard let self else { return }
                 selectedRow = Row.backgroundStyle.rawValue
@@ -457,7 +488,11 @@ final class SettingsView: NSView {
                 onConfigChanged?(config, false)
             }
         )
-        rowViews[7].configure(isOn: config.fullscreen, selected: selectedRow == 7, animated: animated)
+        rowViews[Row.fullscreen.rawValue].configure(
+            isOn: config.fullscreen,
+            selected: selectedRow == Row.fullscreen.rawValue,
+            animated: animated
+        )
     }
 }
 

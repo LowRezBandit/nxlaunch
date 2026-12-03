@@ -252,7 +252,12 @@ final class GameCardView: NSView {
     private var iconLoadTask: Task<Void, Never>?
     var onSelect: (() -> Void)?
     var onActivate: (() -> Void)?
+    var onOptions: (() -> Void)?
     var onIconLoaded: (() -> Void)?
+
+    var currentImage: NSImage? {
+        imageView.image
+    }
 
     init(entry: GameEntry) {
         self.entry = entry
@@ -432,17 +437,26 @@ final class GameCardView: NSView {
             title: "Launch \(entry.title)", action: #selector(handleContextLaunch), keyEquivalent: ""
         )
         launchItem.target = self
+        let optionsItem = NSMenuItem(
+            title: "Game Options…", action: #selector(handleContextOptions), keyEquivalent: ""
+        )
+        optionsItem.target = self
         let revealItem = NSMenuItem(
             title: "Show in Finder", action: #selector(handleContextReveal), keyEquivalent: ""
         )
         revealItem.target = self
         menu.addItem(launchItem)
+        menu.addItem(optionsItem)
         menu.addItem(revealItem)
         return menu
     }
 
     @objc private func handleContextLaunch() {
         onActivate?()
+    }
+
+    @objc private func handleContextOptions() {
+        onOptions?()
     }
 
     @objc private func handleContextReveal() {
@@ -1058,6 +1072,7 @@ final class LauncherView: NSView {
 
     var onSelectionChanged: ((GameEntry) -> Void)?
     var onCardActivated: (() -> Void)?
+    var onGameOptionsAction: (() -> Void)?
     var onRescanAction: (() -> Void)?
     var onToggleSortAction: (() -> Void)?
     var onToggleViewAction: (() -> Void)?
@@ -1097,6 +1112,11 @@ final class LauncherView: NSView {
     var selectedGame: GameEntry? {
         guard cards.indices.contains(selectedIndex) else { return nil }
         return cards[selectedIndex].entry
+    }
+
+    var selectedGameIcon: NSImage? {
+        guard cards.indices.contains(selectedIndex) else { return nil }
+        return cards[selectedIndex].currentImage
     }
 
     override init(frame frameRect: NSRect) {
@@ -1744,6 +1764,9 @@ final class LauncherView: NSView {
             card.onActivate = { [weak self] in
                 self?.onCardActivated?()
             }
+            card.onOptions = { [weak self] in
+                self?.onGameOptionsAction?()
+            }
             card.onIconLoaded = { [weak self, weak card] in
                 guard let self, let card, cards.indices.contains(self.selectedIndex),
                       cards[selectedIndex] === card
@@ -2248,7 +2271,7 @@ final class LauncherView: NSView {
     private func updateEmptyHints() {
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
             (currentGlyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettingsAction?() }),
-            (currentGlyphs.x, "Rescan", "Rescan (R)", { [weak self] in self?.onRescanAction?() }),
+            (currentGlyphs.l3, "Rescan", "Rescan (R)", { [weak self] in self?.onRescanAction?() }),
         ]
         Self.populateHintStack(
             emptyHintsStack, hints: hints, isControllerConnected: isControllerConnected
@@ -2899,7 +2922,7 @@ final class LauncherView: NSView {
 
         var footerHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
             (currentGlyphs.a, "Play", "Play (Return)", { [weak self] in self?.onCardActivated?() }),
-            (currentGlyphs.x, "Rescan", "Rescan (R)", { [weak self] in self?.onRescanAction?() }),
+            (currentGlyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptionsAction?() }),
         ]
         if isPaginated {
             footerHints.append((currentGlyphs.lb, "Page", "Page (PgUp/PgDn)", { [weak self] in self?.pageSelection(1) }))
