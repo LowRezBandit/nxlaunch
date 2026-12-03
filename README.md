@@ -120,18 +120,67 @@ Turn your Switch library into native macOS games.
 
 ## Controls
 
-| Action                            | Controller                 | Mouse / Keyboard                               |
-| --------------------------------- | -------------------------- | ---------------------------------------------- |
-| Navigate                          | **D-Pad** / **Left Stick** | **Arrow Keys** / **Click** / **Scroll**        |
-| Launch Game                       | **A**                      | **Double-Click** / **Return**                  |
-| Game Options                      | —                          | **Right-Click**                                |
-| Page Jump                         | **L1 / R1** or **L2 / R2** | **Click Dots** / **PgUp / PgDn** / **`[` `]`** |
-| Jump to First / Last              | —                          | **Home / End**                                 |
-| Sort (`Recent` · `A–Z` · `Z–A`)   | **Y**                      | **Click Sort** / **Tab**                       |
-| View (`Grid S/M/L` · `Shelf M/L`) | **Options** / **R3**       | **Click View** / **G**                         |
-| Rescan Library                    | **X**                      | **Click Rescan** / **R**                       |
-| Settings                          | **Menu (+)**               | **Click Settings** / **`,`**                   |
-| Quit / Back                       | **B**                      | **Click Quit** / **Esc**                       |
+<table width="100%">
+  <thead>
+    <tr>
+      <th align="left" width="32%">Action</th>
+      <th align="left" width="30%">Controller</th>
+      <th align="left" width="38%">Mouse / Keyboard</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Navigate</strong></td>
+      <td><kbd>✚ D-Pad</kbd> / <kbd>🕹️ L-Stick</kbd></td>
+      <td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> / Click / Scroll</td>
+    </tr>
+    <tr>
+      <td><strong>Launch Game</strong></td>
+      <td><kbd>Ⓐ</kbd></td>
+      <td>Double-Click / <kbd>⏎ Return</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Game Options</strong></td>
+      <td>Ⓧ</td>
+      <td>Right-Click</td>
+    </tr>
+    <tr>
+      <td><strong>Page Jump</strong></td>
+      <td><kbd>L1</kbd> <kbd>R1</kbd> / <kbd>L2</kbd> <kbd>R2</kbd></td>
+      <td>Click Dots / <kbd>PgUp</kbd> <kbd>PgDn</kbd> / <kbd>[</kbd> <kbd>]</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Jump to First / Last</strong></td>
+      <td>—</td>
+      <td><kbd>Home</kbd> / <kbd>End</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Sort</strong> (<code>Recent</code> · <code>A–Z</code> · <code>Z–A</code>)</td>
+      <td><kbd>Ⓨ</kbd></td>
+      <td>Click Sort / <kbd>⇥ Tab</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>View</strong> (<code>Grid S/M</code> · <code>Shelf M/Hero</code>)</td>
+      <td><kbd>☰ Options</kbd> / <kbd>Ⓡ3</kbd></td>
+      <td>Click View / <kbd>G</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Rescan Library</strong></td>
+      <td><kbd>L3</kbd></td>
+      <td>Click Rescan / <kbd>R</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Settings</strong></td>
+      <td><kbd>⊕ Menu</kbd></td>
+      <td>Click Settings / <kbd>,</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Quit / Back</strong></td>
+      <td><kbd>Ⓑ</kbd></td>
+      <td>Click Quit / <kbd>⎋ Esc</kbd></td>
+    </tr>
+  </tbody>
+</table>                 |
 
 ---
 
