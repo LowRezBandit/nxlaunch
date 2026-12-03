@@ -27,7 +27,7 @@ A sleek, controller-friendly TV launcher for your **[nxnative](https://github.co
 Lean back with your favorite controller—Xbox, PlayStation, or Switch, they just work.
 
 <p align="center">
-  <img src="docs/screenshots/hero-bg-blue.jpg" alt="Hero Mode" width="100%" />
+  <img src="docs/screenshots/hero-2.jpg" alt="Hero Mode" width="100%" />
 </p>
 
 Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.

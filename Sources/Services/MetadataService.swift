@@ -244,6 +244,17 @@ actor MetadataService {
 
     /// Loads and downsamples the hero banner and up to 5 screenshots for `titleID`.
     /// Keeps at most 3 recent games' decoded artwork in RAM at a time.
+    func cachedArtwork(for titleID: String) -> (banner: NSImage?, screenshots: [NSImage])? {
+        let id = titleID.uppercased()
+        guard !id.isEmpty,
+              let cached = artworkCache[id],
+              cached.banner != nil || !cached.screenshots.isEmpty
+        else {
+            return nil
+        }
+        return cached
+    }
+
     func loadArtwork(
         for titleID: String,
         allowNetwork: Bool

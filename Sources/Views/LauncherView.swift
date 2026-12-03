@@ -1457,6 +1457,7 @@ private final class HeroDetailsView: NSView {
     private let screenshotsStack = NSStackView()
     private var screenshotTiles: [HeroScreenshotTileView] = []
     private var currentScreenshotCount = 0
+    private var lastChipTexts: [String] = []
     private(set) var hasReadMore = false
     var onPlay: (() -> Void)?
     var onOptions: (() -> Void)?
@@ -1607,10 +1608,6 @@ private final class HeroDetailsView: NSView {
         let titleChanged = titleLabel.stringValue != title
         titleLabel.stringValue = title
 
-        chipsStack.arrangedSubviews.forEach { view in
-            chipsStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
         var chips = metadata?.metadataChips ?? (fallbackSubtitle.map { [$0] } ?? [])
         if let lastPlayedText, !lastPlayedText.isEmpty {
             chips.append(lastPlayedText)
@@ -1618,10 +1615,18 @@ private final class HeroDetailsView: NSView {
         if let playTimeText, !playTimeText.isEmpty {
             chips.append(playTimeText)
         }
-        for text in chips where !text.isEmpty {
-            chipsStack.addArrangedSubview(makeChip(text))
+        let filteredChips = chips.filter { !$0.isEmpty }
+        if filteredChips != lastChipTexts {
+            lastChipTexts = filteredChips
+            chipsStack.arrangedSubviews.forEach { view in
+                chipsStack.removeArrangedSubview(view)
+                view.removeFromSuperview()
+            }
+            for text in filteredChips {
+                chipsStack.addArrangedSubview(makeChip(text))
+            }
+            chipsStack.isHidden = filteredChips.isEmpty
         }
-        chipsStack.isHidden = chips.isEmpty
 
         let desc = metadata?.cleanDescription ?? ""
         if desc.isEmpty {
@@ -1667,14 +1672,14 @@ private final class HeroDetailsView: NSView {
             let slide = CABasicAnimation(keyPath: "transform.translation.x")
             slide.fromValue = offset
             slide.toValue = 0
-            slide.duration = 0.16
+            slide.duration = 0.22
             slide.timingFunction = timing
             layer.add(slide, forKey: "heroSlide")
 
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0.35
             fade.toValue = 1.0
-            fade.duration = 0.16
+            fade.duration = 0.22
             fade.timingFunction = timing
             layer.add(fade, forKey: "heroFade")
         }
@@ -1722,6 +1727,7 @@ private final class HeroDetailsView: NSView {
 
     func setScreenshots(_ images: [NSImage], totalCount: Int) {
         currentScreenshotCount = min(images.count, screenshotTiles.count)
+        var newlyRevealedTiles: [HeroScreenshotTileView] = []
         for (i, tile) in screenshotTiles.enumerated() {
             if i < currentScreenshotCount {
                 let wasHidden = tile.isHidden
@@ -1730,18 +1736,7 @@ private final class HeroDetailsView: NSView {
                 if wasHidden {
                     tile.alphaValue = 0
                     tile.isHidden = false
-                    let delayNs = UInt64(i) * 15_000_000
-                    Task { @MainActor [weak tile] in
-                        if delayNs > 0 {
-                            try? await Task.sleep(nanoseconds: delayNs)
-                        }
-                        guard let tile, !tile.isHidden else { return }
-                        await NSAnimationContext.runAnimationGroup { ctx in
-                            ctx.duration = 0.11
-                            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                            tile.animator().alphaValue = 1
-                        }
-                    }
+                    newlyRevealedTiles.append(tile)
                 } else {
                     tile.alphaValue = 1
                 }
@@ -1754,6 +1749,15 @@ private final class HeroDetailsView: NSView {
             }
         }
         screenshotsStack.isHidden = currentScreenshotCount == 0
+        if !newlyRevealedTiles.isEmpty {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.18
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                for tile in newlyRevealedTiles {
+                    tile.animator().alphaValue = 1
+                }
+            }
+        }
     }
 
     func clearImages() {
@@ -2266,6 +2270,276 @@ private final class DescriptionModalView: NSView {
     }
 }
 
+private final class LaunchSweepBarView: NSView {
+    private let trackLayer = CALayer()
+    private let sweepLayer = CAGradientLayer()
+    private var accentColor: NSColor = Theme.nxWhite
+    private var isAnimating = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = true
+
+        trackLayer.cornerRadius = 2
+        trackLayer.cornerCurve = .continuous
+        trackLayer.backgroundColor = NSColor(white: 1.0, alpha: 0.14).cgColor
+        layer?.addSublayer(trackLayer)
+
+        sweepLayer.startPoint = CGPoint(x: 0, y: 0.5)
+        sweepLayer.endPoint = CGPoint(x: 1, y: 0.5)
+        sweepLayer.locations = [0.0, 0.28, 0.72, 1.0]
+        sweepLayer.cornerRadius = 2
+        sweepLayer.cornerCurve = .continuous
+        trackLayer.addSublayer(sweepLayer)
+        trackLayer.masksToBounds = true
+        applyAccentColor()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        sweepLayer.removeAllAnimations()
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 220, height: 4)
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        trackLayer.frame = bounds
+        let sweepWidth = max(48, bounds.width * 0.42)
+        sweepLayer.bounds = CGRect(x: 0, y: 0, width: sweepWidth, height: bounds.height)
+        sweepLayer.position = CGPoint(x: -sweepWidth * 0.5, y: bounds.midY)
+        CATransaction.commit()
+        if isAnimating {
+            restartSweepAnimation()
+        }
+    }
+
+    func configure(accentColor: NSColor) {
+        self.accentColor = accentColor
+        applyAccentColor()
+    }
+
+    func startAnimation() {
+        isAnimating = true
+        layoutSubtreeIfNeeded()
+        restartSweepAnimation()
+    }
+
+    func stopAnimation() {
+        isAnimating = false
+        sweepLayer.removeAllAnimations()
+    }
+
+    private func applyAccentColor() {
+        let srgb = accentColor.usingColorSpace(.sRGB) ?? Theme.nxWhite
+        let edge = srgb.withAlphaComponent(0.0).cgColor
+        let core = srgb.withAlphaComponent(0.95).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sweepLayer.colors = [edge, core, core, edge]
+        CATransaction.commit()
+    }
+
+    private func restartSweepAnimation() {
+        sweepLayer.removeAllAnimations()
+        let width = bounds.width
+        let sweepWidth = sweepLayer.bounds.width
+        guard width > 0, sweepWidth > 0 else { return }
+
+        let anim = CABasicAnimation(keyPath: "position.x")
+        anim.fromValue = -sweepWidth * 0.5
+        anim.toValue = width + sweepWidth * 0.5
+        anim.duration = 1.15
+        anim.repeatCount = .infinity
+        anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.45, 0.05, 0.55, 0.95)
+        anim.isRemovedOnCompletion = false
+        sweepLayer.add(anim, forKey: "sweep")
+    }
+}
+
+private final class LaunchScrimView: NSView {
+    private let tintLayer = CAGradientLayer()
+    private let vignetteLayer = CAGradientLayer()
+    private let glowLayer = CAGradientLayer()
+    private let blackoutLayer = CALayer()
+    private let contentContainer = CALayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+
+        contentContainer.opacity = 1
+        layer?.addSublayer(contentContainer)
+
+        tintLayer.startPoint = CGPoint(x: 0.5, y: 1.0)
+        tintLayer.endPoint = CGPoint(x: 0.5, y: 0.0)
+        contentContainer.addSublayer(tintLayer)
+
+        vignetteLayer.type = .radial
+        vignetteLayer.locations = [0.0, 0.55, 1.0]
+        contentContainer.addSublayer(vignetteLayer)
+
+        glowLayer.type = .radial
+        glowLayer.locations = [0.0, 0.45, 1.0]
+        contentContainer.addSublayer(glowLayer)
+
+        blackoutLayer.backgroundColor = NSColor.black.cgColor
+        blackoutLayer.opacity = 0
+        layer?.addSublayer(blackoutLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        contentContainer.frame = bounds
+        tintLayer.frame = bounds
+        vignetteLayer.frame = bounds
+        glowLayer.frame = bounds
+        blackoutLayer.frame = bounds
+
+        let w = max(1, bounds.width)
+        let h = max(1, bounds.height)
+        // Center radial effects behind launchIconView (offset +48pt in AppKit coords).
+        let centerY = 0.5 + (48.0 / h)
+        vignetteLayer.startPoint = CGPoint(x: 0.5, y: centerY)
+        vignetteLayer.endPoint = CGPoint(x: 1.08, y: centerY + 0.58)
+
+        let glowRadiusX = 340.0 / w
+        let glowRadiusY = 340.0 / h
+        glowLayer.startPoint = CGPoint(x: 0.5, y: centerY)
+        glowLayer.endPoint = CGPoint(x: 0.5 + glowRadiusX, y: centerY + glowRadiusY)
+        CATransaction.commit()
+    }
+
+    func configure(style: LauncherBackgroundStyle, averageColor: NSColor?, accentColor: NSColor?) {
+        let tintColors: [CGColor]
+        let vignetteColors: [CGColor]
+        let glowAlpha: CGFloat
+
+        switch style {
+        case .black:
+            tintColors = [NSColor.black.cgColor, NSColor.black.cgColor]
+            vignetteColors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.black.cgColor]
+            glowAlpha = 0.18
+        case .dynamic:
+            let base = averageColor?.blended(withFraction: 0.55, of: Theme.background) ?? Theme.background
+            tintColors = [
+                base.withAlphaComponent(0.62).cgColor,
+                Theme.background.withAlphaComponent(0.78).cgColor,
+            ]
+            vignetteColors = [
+                NSColor(white: 0.02, alpha: 0.18).cgColor,
+                NSColor(white: 0.02, alpha: 0.68).cgColor,
+                NSColor(white: 0.02, alpha: 0.90).cgColor,
+            ]
+            glowAlpha = 0.30
+        case .slate, .red, .blue, .green, .orange, .yellow, .purple, .pink:
+            let swatch = style.swatchColor ?? Theme.background
+            let top = swatch.blended(withFraction: 0.52, of: Theme.background) ?? Theme.background
+            tintColors = [
+                top.withAlphaComponent(0.68).cgColor,
+                Theme.background.withAlphaComponent(0.82).cgColor,
+            ]
+            vignetteColors = [
+                NSColor(white: 0.02, alpha: 0.22).cgColor,
+                NSColor(white: 0.02, alpha: 0.70).cgColor,
+                NSColor(white: 0.02, alpha: 0.92).cgColor,
+            ]
+            glowAlpha = 0.26
+        }
+
+        let glowBase = (accentColor ?? Theme.nxWhite).usingColorSpace(.sRGB) ?? Theme.nxWhite
+        let glowColors = [
+            glowBase.withAlphaComponent(glowAlpha).cgColor,
+            glowBase.withAlphaComponent(glowAlpha * 0.30).cgColor,
+            NSColor.clear.cgColor,
+        ]
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tintLayer.colors = tintColors
+        vignetteLayer.colors = vignetteColors
+        glowLayer.colors = glowColors
+        blackoutLayer.opacity = 0
+        CATransaction.commit()
+    }
+
+    func animateIn(duration: CFTimeInterval, timing: CAMediaTimingFunction) {
+        contentContainer.removeAllAnimations()
+        blackoutLayer.removeAllAnimations()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        contentContainer.opacity = 1
+        blackoutLayer.opacity = 0
+        CATransaction.commit()
+
+        let anim = CABasicAnimation(keyPath: "opacity")
+        anim.fromValue = Float(0)
+        anim.toValue = Float(1)
+        anim.duration = duration
+        anim.timingFunction = timing
+        contentContainer.add(anim, forKey: "opacity")
+    }
+
+    func animateOut(duration: CFTimeInterval, timing: CAMediaTimingFunction) {
+        let currentOpacity = contentContainer.presentation()?.opacity ?? contentContainer.opacity
+        contentContainer.removeAllAnimations()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        contentContainer.opacity = 0
+        CATransaction.commit()
+
+        let anim = CABasicAnimation(keyPath: "opacity")
+        anim.fromValue = currentOpacity
+        anim.toValue = Float(0)
+        anim.duration = duration
+        anim.timingFunction = timing
+        contentContainer.add(anim, forKey: "opacity")
+    }
+
+    func fadeToBlack(duration: CFTimeInterval, timing: CAMediaTimingFunction) {
+        let currentOpacity = blackoutLayer.presentation()?.opacity ?? blackoutLayer.opacity
+        blackoutLayer.removeAllAnimations()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        blackoutLayer.opacity = 1
+        CATransaction.commit()
+
+        let anim = CABasicAnimation(keyPath: "opacity")
+        anim.fromValue = currentOpacity
+        anim.toValue = Float(1)
+        anim.duration = duration
+        anim.timingFunction = timing
+        blackoutLayer.add(anim, forKey: "opacity")
+    }
+
+    func resetState() {
+        layer?.removeAllAnimations()
+        contentContainer.removeAllAnimations()
+        blackoutLayer.removeAllAnimations()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        contentContainer.opacity = 1
+        blackoutLayer.opacity = 0
+        CATransaction.commit()
+    }
+}
+
 final class LauncherView: NSView {
     private let ambientGradient = CAGradientLayer()
     private let heroBackdropA = CALayer()
@@ -2340,11 +2614,11 @@ final class LauncherView: NSView {
     private let toastIconView = NSImageView()
     private let toastLabel = NSTextField(labelWithString: "")
     private var toastDismissTask: Task<Void, Never>?
-    private let launchScrim = NSView()
+    private let launchScrim = LaunchScrimView()
     private let launchIconView = NSImageView()
     private let launchTitleLabel = NSTextField(wrappingLabelWithString: "")
     private let launchStatusStack = NSStackView()
-    private let launchSpinner = NSProgressIndicator()
+    private let launchSweepBar = LaunchSweepBarView()
     private let launchStatusLabel = NSTextField(labelWithString: "Launching")
     private var isReturningFromLaunch = false
     private let quitScrim = BackdropDismissView()
@@ -2788,8 +3062,6 @@ final class LauncherView: NSView {
     }
 
     private func setupLaunchOverlay() {
-        launchScrim.wantsLayer = true
-        launchScrim.layer?.backgroundColor = NSColor(white: 0.03, alpha: 0.86).cgColor
         launchScrim.translatesAutoresizingMaskIntoConstraints = false
         launchScrim.isHidden = true
         addSubview(launchScrim)
@@ -2808,22 +3080,18 @@ final class LauncherView: NSView {
         launchTitleLabel.lineBreakMode = .byTruncatingTail
         launchTitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        launchSpinner.style = .spinning
-        launchSpinner.controlSize = .regular
-        launchSpinner.isIndeterminate = true
-        launchSpinner.appearance = NSAppearance(named: .darkAqua)
-        launchSpinner.translatesAutoresizingMaskIntoConstraints = false
-
         launchStatusLabel.font = .systemFont(ofSize: 22, weight: .medium)
         launchStatusLabel.textColor = Theme.mutedText
         launchStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        launchStatusStack.orientation = .horizontal
-        launchStatusStack.spacing = 10
-        launchStatusStack.alignment = .centerY
+        launchSweepBar.translatesAutoresizingMaskIntoConstraints = false
+
+        launchStatusStack.orientation = .vertical
+        launchStatusStack.spacing = 12
+        launchStatusStack.alignment = .centerX
         launchStatusStack.translatesAutoresizingMaskIntoConstraints = false
-        launchStatusStack.addArrangedSubview(launchSpinner)
         launchStatusStack.addArrangedSubview(launchStatusLabel)
+        launchStatusStack.addArrangedSubview(launchSweepBar)
 
         launchScrim.addSubview(launchIconView)
         launchScrim.addSubview(launchTitleLabel)
@@ -2845,6 +3113,9 @@ final class LauncherView: NSView {
             launchTitleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: launchScrim.leadingAnchor, constant: 80),
             launchTitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: launchScrim.trailingAnchor, constant: -80),
             launchTitleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 960),
+
+            launchSweepBar.widthAnchor.constraint(equalToConstant: 220),
+            launchSweepBar.heightAnchor.constraint(equalToConstant: 4),
 
             launchStatusStack.topAnchor.constraint(equalTo: launchTitleLabel.bottomAnchor, constant: 14),
             launchStatusStack.centerXAnchor.constraint(equalTo: launchScrim.centerXAnchor),
@@ -3909,15 +4180,19 @@ final class LauncherView: NSView {
         collapseHeroDeepDive(animated: false)
         activeHeroScreenshots = []
         activeHeroTotalScreenshotCount = 0
-        heroDetailsView.clearImages()
         heroArtworkTask?.cancel()
         let allowNet = onlineMetadataEnabled
         heroArtworkTask = Task { [weak self] in
-            if animated {
-                try? await Task.sleep(nanoseconds: 35_000_000)
+            let artwork: (banner: NSImage?, screenshots: [NSImage])
+            if let cached = await MetadataService.shared.cachedArtwork(for: titleID) {
+                artwork = cached
+            } else {
+                if animated {
+                    try? await Task.sleep(nanoseconds: 35_000_000)
+                }
+                guard !Task.isCancelled else { return }
+                artwork = await MetadataService.shared.loadArtwork(for: titleID, allowNetwork: allowNet)
             }
-            guard !Task.isCancelled else { return }
-            let artwork = await MetadataService.shared.loadArtwork(for: titleID, allowNetwork: allowNet)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let self,
@@ -3988,7 +4263,6 @@ final class LauncherView: NSView {
             for (i, card) in self.cards.enumerated() {
                 card.alphaValue = (i == self.selectedIndex) ? 1.0 : 0.22
             }
-            self.layoutSubtreeIfNeeded()
         }
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
@@ -4014,7 +4288,6 @@ final class LauncherView: NSView {
             for card in self.cards {
                 card.alphaValue = 1.0
             }
-            self.layoutSubtreeIfNeeded()
         }
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
@@ -4109,12 +4382,15 @@ final class LauncherView: NSView {
                 nextLayer.add(drift, forKey: "heroDrift")
             }
 
+            let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            let duration: CFTimeInterval = 0.26
+
             if animated, direction != 0 {
                 let parallax = CABasicAnimation(keyPath: "transform.translation.x")
                 parallax.fromValue = direction * 6.0
                 parallax.toValue = 0.0
-                parallax.duration = 0.38
-                parallax.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                parallax.duration = duration
+                parallax.timingFunction = timing
                 nextLayer.add(parallax, forKey: "heroParallax")
             }
 
@@ -4126,8 +4402,16 @@ final class LauncherView: NSView {
             }
             if animated {
                 CATransaction.begin()
-                CATransaction.setAnimationDuration(0.35)
-                CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+                CATransaction.setAnimationDuration(duration)
+                CATransaction.setAnimationTimingFunction(timing)
+                CATransaction.setCompletionBlock { [weak self, weak prevLayer] in
+                    guard let self, let prevLayer else { return }
+                    let activeLayer = self.activeBackdropIndex == 0 ? self.heroBackdropA : self.heroBackdropB
+                    if prevLayer !== activeLayer, prevLayer.opacity == 0 {
+                        prevLayer.removeAnimation(forKey: "heroDrift")
+                        prevLayer.contents = nil
+                    }
+                }
                 apply()
                 CATransaction.commit()
             } else {
@@ -4135,9 +4419,9 @@ final class LauncherView: NSView {
                 CATransaction.setDisableActions(true)
                 apply()
                 CATransaction.commit()
+                prevLayer.removeAnimation(forKey: "heroDrift")
                 prevLayer.contents = nil
             }
-            prevLayer.removeAnimation(forKey: "heroDrift")
         } else {
             let apply = {
                 self.heroBackdropA.opacity = 0.0
@@ -4151,8 +4435,17 @@ final class LauncherView: NSView {
             }
             if animated {
                 CATransaction.begin()
-                CATransaction.setAnimationDuration(0.35)
-                CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+                CATransaction.setAnimationDuration(0.26)
+                CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0))
+                CATransaction.setCompletionBlock { [weak self] in
+                    guard let self else { return }
+                    if self.heroBackdropA.opacity == 0 {
+                        self.heroBackdropA.removeAnimation(forKey: "heroDrift")
+                    }
+                    if self.heroBackdropB.opacity == 0 {
+                        self.heroBackdropB.removeAnimation(forKey: "heroDrift")
+                    }
+                }
                 apply()
                 CATransaction.commit()
             } else {
@@ -4160,9 +4453,9 @@ final class LauncherView: NSView {
                 CATransaction.setDisableActions(true)
                 apply()
                 CATransaction.commit()
+                heroBackdropA.removeAnimation(forKey: "heroDrift")
+                heroBackdropB.removeAnimation(forKey: "heroDrift")
             }
-            heroBackdropA.removeAnimation(forKey: "heroDrift")
-            heroBackdropB.removeAnimation(forKey: "heroDrift")
         }
     }
 
@@ -4329,11 +4622,10 @@ final class LauncherView: NSView {
 
     private func resetLaunchOverlayState() {
         isReturningFromLaunch = false
-        launchSpinner.stopAnimation(nil)
+        launchSweepBar.stopAnimation()
         launchScrim.isHidden = true
         launchScrim.alphaValue = 1
-        launchScrim.layer?.removeAllAnimations()
-        launchScrim.layer?.backgroundColor = NSColor(white: 0.03, alpha: 0.88).cgColor
+        launchScrim.resetState()
         launchIconView.alphaValue = 1
         launchTitleLabel.alphaValue = 1
         launchStatusStack.alphaValue = 1
@@ -4349,18 +4641,22 @@ final class LauncherView: NSView {
         if let game {
             isReturningFromLaunch = false
             let card = cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil
+            let accentColor = card?.currentAccentColor ?? Theme.nxWhite
 
             launchTitleLabel.stringValue = game.title
             launchIconView.image = card?.currentIconImage
-            launchSpinner.startAnimation(nil)
+            launchScrim.configure(
+                style: backgroundStyle,
+                averageColor: card?.currentAverageColor,
+                accentColor: accentColor
+            )
+            launchSweepBar.configure(accentColor: accentColor)
 
             launchScrim.alphaValue = 1
-            launchScrim.layer?.removeAllAnimations()
-            launchScrim.layer?.backgroundColor = NSColor.clear.cgColor
             launchScrim.isHidden = false
             launchScrim.layoutSubtreeIfNeeded()
+            launchSweepBar.startAnimation()
 
-            let scrimTargetColor = NSColor(white: 0.03, alpha: 0.88).cgColor
             let timing = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
             let duration: CFTimeInterval = 0.28
             let startScale: CGFloat = 0.92
@@ -4374,20 +4670,12 @@ final class LauncherView: NSView {
             launchIconView.layer?.removeAllAnimations()
             launchIconView.layer?.setAffineTransform(.identity)
             launchIconView.layer?.cornerRadius = iconSize.width * 0.225
-            launchIconView.layer?.shadowColor = (card?.currentAccentColor ?? Theme.nxWhite).cgColor
+            launchIconView.layer?.shadowColor = accentColor.cgColor
             launchIconView.layer?.shadowRadius = 26
             launchIconView.layer?.shadowOffset = CGSize(width: 0, height: -4)
             launchIconView.layer?.shadowOpacity = 0.55
-            launchScrim.layer?.backgroundColor = scrimTargetColor
 
-            animateLayer(
-                launchScrim.layer,
-                keyPath: "backgroundColor",
-                from: NSColor.clear.cgColor,
-                to: scrimTargetColor,
-                duration: duration,
-                timing: timing
-            )
+            launchScrim.animateIn(duration: duration, timing: timing)
             animateLayer(
                 launchIconView.layer,
                 keyPath: "transform",
@@ -4422,7 +4710,6 @@ final class LauncherView: NSView {
             if launchIconView.image != nil {
                 let timing = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
                 let duration: CFTimeInterval = 0.26
-                let currentScrimColor = launchScrim.layer?.backgroundColor ?? NSColor.black.cgColor
                 let currentIconAlpha = Float(launchIconView.alphaValue)
                 let endScale: CGFloat = 0.94
                 let iconSize = launchIconView.bounds.size
@@ -4437,19 +4724,11 @@ final class LauncherView: NSView {
                     resetLaunchOverlayState()
                 }
 
-                launchScrim.layer?.backgroundColor = NSColor.clear.cgColor
                 launchIconView.alphaValue = 0
                 launchIconView.layer?.setAffineTransform(endTransform)
                 launchIconView.layer?.shadowOpacity = 0
 
-                animateLayer(
-                    launchScrim.layer,
-                    keyPath: "backgroundColor",
-                    from: currentScrimColor,
-                    to: NSColor.clear.cgColor,
-                    duration: duration,
-                    timing: timing
-                )
+                launchScrim.animateOut(duration: duration, timing: timing)
                 animateLayer(
                     launchIconView.layer,
                     keyPath: "transform",
@@ -4487,7 +4766,7 @@ final class LauncherView: NSView {
         }
     }
 
-    /// Dissolves the launch icon, title, and spinner into solid black so the launcher grid stays hidden during game startup.
+    /// Dissolves the launch icon, title, and progress bar into solid black so the launcher grid stays hidden during game startup.
     func fadeLaunchContentToBlack() {
         guard !launchScrim.isHidden else { return }
         let endScale: CGFloat = 1.06
@@ -4496,18 +4775,19 @@ final class LauncherView: NSView {
             translationX: size.width * (1 - endScale) / 2,
             y: size.height * (1 - endScale) / 2
         ).scaledBy(x: endScale, y: endScale)
+        let timing = CAMediaTimingFunction(name: .easeInEaseOut)
 
+        launchScrim.fadeToBlack(duration: 0.25, timing: timing)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.25
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            ctx.timingFunction = timing
             ctx.allowsImplicitAnimation = true
-            launchScrim.layer?.backgroundColor = NSColor.black.cgColor
             launchIconView.animator().alphaValue = 0
             launchTitleLabel.animator().alphaValue = 0
             launchStatusStack.animator().alphaValue = 0
             launchIconView.layer?.setAffineTransform(endTransform)
         } completionHandler: {
-            self.launchSpinner.stopAnimation(nil)
+            self.launchSweepBar.stopAnimation()
         }
     }
 

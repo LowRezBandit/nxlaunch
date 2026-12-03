@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingRescan = false
     private var pendingRescanFeedback = false
     private var isLaunchPending = false
+    private var pendingLaunchTask: Task<Void, Never>?
     private var activeGameKey: String?
     private var activeGameStartedAt: Date?
     private var lastGameExitAt: Date = .distantPast
@@ -92,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        pendingLaunchTask?.cancel()
+        pendingLaunchTask = nil
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         releaseSleepAssertion()
     }
@@ -252,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
-            guard !isQuitPromptOpen else { return }
+            guard !isQuitPromptOpen, !isLaunchPending else { return }
             launcherView.moveSelection(dir, isRepeat: isRepeat)
         }
         controller.onPlay = { [weak self] in
@@ -268,13 +271,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else if isQuitPromptOpen {
                 SoundFX.play(.stop)
                 NSApp.terminate(nil)
-            } else {
+            } else if !isLaunchPending {
                 launcherView.handlePrimaryConfirm()
             }
         }
         controller.onBack = { [weak self] in
             guard let self else { return }
-            if isFolderPickerOpen {
+            if isLaunchPending {
+                cancelPendingLaunch()
+            } else if isFolderPickerOpen {
                 folderPickerView.handleCancel()
             } else if isOnboardingOpen {
                 onboardingView.goBackOrSkip()
@@ -426,7 +431,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.onKeyAction = { [weak self] keyCode, chars, isRepeat in
             guard let self else { return }
             if isFolderPickerOpen {
-                switch keyCode {
+                if isLaunchPending {
+                if keyCode == 53 {
+                    cancelPendingLaunch()
+                }
+                return
+            }
+            switch keyCode {
                 case 126: folderPickerView.moveSelection(-1)
                 case 125: folderPickerView.moveSelection(1)
                 case 123, 51: folderPickerView.goUp()
@@ -440,7 +451,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if isOnboardingOpen {
-                switch keyCode {
+                if isLaunchPending {
+                if keyCode == 53 {
+                    cancelPendingLaunch()
+                }
+                return
+            }
+            switch keyCode {
                 case 126: onboardingView.moveSelection(-1)
                 case 125: onboardingView.moveSelection(1)
                 case 123: onboardingView.cycleCurrentRow(step: -1)
@@ -452,7 +469,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if isSettingsOpen {
-                switch keyCode {
+                if isLaunchPending {
+                if keyCode == 53 {
+                    cancelPendingLaunch()
+                }
+                return
+            }
+            switch keyCode {
                 case 126: settingsView.moveSelection(-1)
                 case 125: settingsView.moveSelection(1)
                 case 123: settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
@@ -467,7 +490,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if isGameOptionsOpen {
-                switch keyCode {
+                if isLaunchPending {
+                if keyCode == 53 {
+                    cancelPendingLaunch()
+                }
+                return
+            }
+            switch keyCode {
                 case 126: gameOptionsView.moveSelection(-1)
                 case 125: gameOptionsView.moveSelection(1)
                 case 123: gameOptionsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
@@ -499,6 +528,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
+            if isLaunchPending {
+                if keyCode == 53 {
+                    cancelPendingLaunch()
+                }
+                return
+            }
             switch keyCode {
             case 123: launcherView.moveSelection(.left, isRepeat: isRepeat) // Left Arrow
             case 124: launcherView.moveSelection(.right, isRepeat: isRepeat) // Right Arrow
@@ -513,7 +548,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if launcherView.isModalOpen {
                     return
                 }
-                switch keyCode {
+                if isLaunchPending {
+                if keyCode == 53 {
+                    cancelPendingLaunch()
+                }
+                return
+            }
+            switch keyCode {
                 case 116: launcherView.pageSelection(-1) // Page Up
                 case 121: launcherView.pageSelection(1) // Page Down
                 case 115: launcherView.jumpToEdge(top: true) // Home
@@ -999,15 +1040,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.lastPlayed[key] = Date().timeIntervalSince1970
         state.save()
         launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
-        Task { @MainActor [weak self] in
+        pendingLaunchTask?.cancel()
+        pendingLaunchTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 60_000_000)
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             launcherView.setLaunchingGame(game)
-            try? await Task.sleep(nanoseconds: 320_000_000)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            pendingLaunchTask = nil
             isLaunchPending = false
             window.level = .normal
             gameLauncher.launch(game, fullscreenDirect: fullscreenDirect)
         }
+    }
+
+    private func cancelPendingLaunch() {
+        guard isLaunchPending else { return }
+        pendingLaunchTask?.cancel()
+        pendingLaunchTask = nil
+        isLaunchPending = false
+        activeGameKey = nil
+        activeGameStartedAt = nil
+        SoundFX.play(.back)
+        Haptics.play(.tick)
+        launcherView.setLaunchingGame(nil)
     }
 
     private func acquireSleepAssertion() {
