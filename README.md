@@ -14,7 +14,7 @@ An ultra lightweight, controller-first, TV-mode macOS launcher for **[nxnative](
 <br />
 <br />
 
-<img src="docs/screenshots/shelf-hero.png" alt="nxLaunch Shelf Mode" width="100%" />
+<img src="docs/screenshots/grid-hero.jpg" alt="nxLaunch Grid Mode" width="100%" />
 
 </div>
 
@@ -54,18 +54,24 @@ Prefer a consistent look? Lock in any of the 9 preset color themes.
 
 ### Pure Console Feel.
 
-Everything is tactile with audio feedback and controller haptics. Launch straight into fullscreen gameplay and return to nxLaunch seamlessly when you quit.
+Everything feels great-tactile with audio feedback and controller haptics. Launch straight into fullscreen gameplay and return to nxLaunch seamlessly when you quit.
 
 <p align="center">
-  <img src="docs/screenshots/launch-spotlight.png" alt="Spotlight Launch" width="85%" />
+  <img src="docs/screenshots/launch-spotlight.jpg" alt="Spotlight Launch" width="85%" />
 </p>
 
 ### Controller-First Settings.
 
-Configure your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever you're at your desk.
+Configure your game settings before launch.
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" alt="Controller-First Settings" width="85%" />
+  <img src="docs/screenshots/game-settings.jpg" alt="Game Settings" width="85%" />
+</p>
+
+Also your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever you're at your desk.
+
+<p align="center">
+  <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="85%" />
 </p>
 
 ### Fast & Lightweight.
@@ -82,7 +88,7 @@ Written in pure native Swift. Launches in an instant and stays ultra light on me
 
 ### Standalone or with nxCompile.
 
-Point it at any folder—including removable drives with automatic plug-and-play detection—or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
+Point it at any folder—including removable drives with automatic plug-and-play, or let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** library out of the box.
 
 <br />
 
