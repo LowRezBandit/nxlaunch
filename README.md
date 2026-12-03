@@ -140,7 +140,14 @@ Requires **macOS 14.0+** (Apple Silicon) and **Xcode**.
 git clone https://github.com/LowRezBandit/nxlaunch.git
 cd nxlaunch
 make
-make install
+make install   # Or `make run` to launch directly from dist/
+```
+
+To build and run the test suite with Swift Package Manager:
+
+```bash
+swift build
+swift test
 ```
 
 Launch **nxLaunch** from `/Applications`, press **Menu (+)** or **`,`** to open **Settings**, and choose your games folder.
