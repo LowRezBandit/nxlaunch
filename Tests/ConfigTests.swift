@@ -1,0 +1,93 @@
+import Foundation
+import Testing
+@testable import nxLaunchCore
+
+@Suite("Config")
+struct ConfigTests {
+    @Test("Background style decodes known values and falls back to dynamic")
+    func backgroundStyleDecoding() throws {
+        let json = #"["dynamic", "black", "pink", "unknown_theme"]"#
+        let data = try #require(json.data(using: .utf8))
+        let decoded = try JSONDecoder().decode([LauncherBackgroundStyle].self, from: data)
+        #expect(decoded == [.dynamic, .black, .pink, .dynamic])
+    }
+
+    @Test("Background style neutral border and swatch tokens")
+    func backgroundStyleProperties() {
+        #expect(!LauncherBackgroundStyle.dynamic.usesNeutralBorder)
+        #expect(!LauncherBackgroundStyle.black.usesNeutralBorder)
+        #expect(!LauncherBackgroundStyle.slate.usesNeutralBorder)
+        #expect(LauncherBackgroundStyle.red.usesNeutralBorder)
+        #expect(LauncherBackgroundStyle.yellow.usesNeutralBorder)
+        #expect(LauncherBackgroundStyle.pink.usesNeutralBorder)
+
+        #expect(LauncherBackgroundStyle.dynamic.swatchColor == nil)
+        for style in LauncherBackgroundStyle.allCases where style != .dynamic {
+            #expect(style.swatchColor != nil)
+        }
+    }
+
+    @Test("LauncherConfig decodes partial JSON with defaults")
+    func configPartialDecode() throws {
+        let json = #"{"only_nxnative": false, "background_style": "blue"}"#
+        let data = try #require(json.data(using: .utf8))
+        let config = try JSONDecoder().decode(LauncherConfig.self, from: data)
+
+        #expect(config.gamesDir == ["~/Applications/nxnative"])
+        #expect(config.onlyNxnative == false)
+        #expect(config.soundsEnabled == true)
+        #expect(config.hapticsEnabled == true)
+        #expect(config.keepScreenAwake == true)
+        #expect(config.showBatteryPercentage == true)
+        #expect(config.fullscreen == true)
+        #expect(config.backgroundStyle == .blue)
+    }
+
+    @Test("LauncherConfig round-trips and expands tilde directories")
+    func configRoundTripAndExpand() throws {
+        let original = LauncherConfig(
+            gamesDir: ["~/Games", "/Applications/Games"],
+            onlyNxnative: false,
+            soundsEnabled: false,
+            hapticsEnabled: false,
+            keepScreenAwake: false,
+            showBatteryPercentage: false,
+            fullscreen: false,
+            backgroundStyle: .purple
+        )
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(LauncherConfig.self, from: data)
+
+        #expect(decoded.gamesDir == original.gamesDir)
+        #expect(decoded.onlyNxnative == false)
+        #expect(decoded.soundsEnabled == false)
+        #expect(decoded.hapticsEnabled == false)
+        #expect(decoded.keepScreenAwake == false)
+        #expect(decoded.showBatteryPercentage == false)
+        #expect(decoded.fullscreen == false)
+        #expect(decoded.backgroundStyle == .purple)
+
+        let expanded = decoded.expandedDirectories()
+        #expect(expanded.count == 2)
+        #expect(!expanded[0].path.contains("~"))
+        #expect(expanded[1].path == "/Applications/Games")
+    }
+
+    @Test("nxCompile bundle ID is com.nxcompile.app and resolves custom gamesRootPath")
+    func nxCompileDefaultsResolution() throws {
+        #expect(LauncherConfig.compileBundleID == "com.nxcompile.app")
+
+        let suiteName = "com.nxlaunch.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+
+        #expect(LauncherConfig.compileGamesDir(from: defaults) == "/Applications")
+
+        defaults.set("custom", forKey: "outputMode")
+        defaults.set("  /Volumes/Development/Games  ", forKey: "gamesRootPath")
+        #expect(LauncherConfig.compileGamesDir(from: defaults) == "/Volumes/Development/Games")
+
+        defaults.set("applications", forKey: "outputMode")
+        #expect(LauncherConfig.compileGamesDir(from: defaults) == "/Applications")
+    }
+}

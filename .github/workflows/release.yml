@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build app bundle
+        run: make
+
+      - name: Package app bundle
+        run: |
+          mkdir -p release-assets
+          ditto -c -k --sequesterRsrc --keepParent \
+            "dist/nxLaunch.app" \
+            "release-assets/nxLaunch-${GITHUB_REF_NAME}-macOS.zip"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: nxLaunch ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            > **Note (Unsigned macOS App):** If macOS Gatekeeper blocks opening the app on first launch, right-click **nxLaunch.app → Open**, or run:
+            > ```bash
+            > xattr -cr "/Applications/nxLaunch.app"
+            > ```
+          files: |
+            release-assets/nxLaunch-${{ github.ref_name }}-macOS.zip

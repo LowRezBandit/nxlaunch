@@ -15,8 +15,8 @@ Thanks for your interest in contributing to **nxLaunch**!
 Useful commands:
 
 ```bash
-make          # Build build/nxLaunch.app (icons, Assets.car, Swift binary, ad-hoc codesign)
-make run      # Build and launch build/nxLaunch.app
+make          # Build dist/nxLaunch.app (icons, Assets.car, Swift binary, ad-hoc codesign)
+make run      # Build and launch dist/nxLaunch.app
 make install  # Install to /Applications/nxLaunch.app
 make clean    # Remove build/
 ```

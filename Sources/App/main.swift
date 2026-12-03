@@ -2,7 +2,7 @@ import AppKit
 
 @main
 @MainActor
-struct NXLauncherMain {
+struct NXLaunchMain {
     static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()

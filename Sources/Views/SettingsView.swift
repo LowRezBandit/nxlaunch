@@ -268,8 +268,8 @@ final class SettingsView: NSView {
 
   private func availablePresets() -> [String] {
     var presets = presetDirs
-    if LauncherConfig.nxnativeBuilderGamesDir() != nil {
-      presets.append(LauncherConfig.builderSentinel)
+    if LauncherConfig.nxCompileGamesDir() != nil {
+      presets.append(LauncherConfig.compileSentinel)
     }
     if let current = config.gamesDir.first, !presets.contains(current) {
       lastCustomGamesDir = current
@@ -395,8 +395,8 @@ final class SettingsView: NSView {
   }
 
   private func displayLabel(for rawDir: String) -> String {
-    if rawDir == LauncherConfig.builderSentinel {
-      let resolved = LauncherConfig.nxnativeBuilderGamesDir() ?? "/Applications"
+    if rawDir == LauncherConfig.compileSentinel {
+      let resolved = LauncherConfig.nxCompileGamesDir() ?? "/Applications"
       return "nxCompile (\(resolved))"
     }
     switch rawDir {

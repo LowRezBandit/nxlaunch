@@ -41,9 +41,9 @@ enum LauncherBackgroundStyle: String, Codable, CaseIterable {
 }
 
 struct LauncherConfig: Codable {
-    static let builderSentinel = "@nxnative_builder"
-    static let compileBundleIDs = ["com.nxnative.compile", "com.nxnative.builder"]
-    static let compileAppNames = ["nxCompile.app", "NX.Compile.app", "NXNative Builder.app"]
+    static let compileSentinel = "@nxcompile"
+    static let compileBundleID = "com.nxcompile.app"
+    static let compileAppName = "nxCompile.app"
 
     var gamesDir: [String]
     var onlyNxnative: Bool
@@ -116,29 +116,14 @@ struct LauncherConfig: Codable {
             .appendingPathComponent("config.json", isDirectory: false)
     }
 
-    private static var legacyConfigURLs: [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return [
-            home.appendingPathComponent(".config/nx.launch/config.json", isDirectory: false),
-            home.appendingPathComponent(".config/nxlauncher/config.json", isDirectory: false),
-        ]
-    }
-
     static func loadOrCreate() -> LauncherConfig {
         let url = configURL
         let fm = FileManager.default
 
         if !fm.fileExists(atPath: url.path) {
-            for legacyURL in legacyConfigURLs where fm.fileExists(atPath: legacyURL.path) {
-                if let legacyData = try? Data(contentsOf: legacyURL),
-                   let decoded = try? JSONDecoder().decode(LauncherConfig.self, from: legacyData) {
-                    decoded.save()
-                    return decoded
-                }
-            }
-            let initialConfig = nxnativeBuilderGamesDir() != nil
+            let initialConfig = nxCompileGamesDir() != nil
                 ? LauncherConfig(
-                    gamesDir: [builderSentinel],
+                    gamesDir: [compileSentinel],
                     onlyNxnative: defaultConfig.onlyNxnative,
                     soundsEnabled: defaultConfig.soundsEnabled,
                     hapticsEnabled: defaultConfig.hapticsEnabled,
@@ -175,31 +160,22 @@ struct LauncherConfig: Codable {
         }
     }
 
-    /// Returns the NX.Compile (or legacy NXNative Builder) output directory if installed, or nil otherwise.
-    static func nxnativeBuilderGamesDir() -> String? {
+    /// Returns the nxCompile output directory if installed, or nil otherwise.
+    static func nxCompileGamesDir() -> String? {
         let fm = FileManager.default
         let homeApps = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        let systemPath = "/Applications/\(compileAppName)"
+        let userPath = homeApps.appendingPathComponent(compileAppName).path
 
-        var matchedBundleID: String?
-        for bundleID in compileBundleIDs {
-            if NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil {
-                matchedBundleID = bundleID
-                break
-            }
-        }
-        if matchedBundleID == nil {
-            for appName in compileAppNames {
-                let systemPath = "/Applications/\(appName)"
-                let userPath = homeApps.appendingPathComponent(appName).path
-                if fm.fileExists(atPath: systemPath) || fm.fileExists(atPath: userPath) {
-                    matchedBundleID = appName == "NXNative Builder.app" ? "com.nxnative.builder" : "com.nxnative.compile"
-                    break
-                }
-            }
-        }
-        guard let suiteID = matchedBundleID else { return nil }
+        let isInstalled = NSWorkspace.shared.urlForApplication(withBundleIdentifier: compileBundleID) != nil
+            || fm.fileExists(atPath: systemPath)
+            || fm.fileExists(atPath: userPath)
+        guard isInstalled else { return nil }
 
-        let defaults = UserDefaults(suiteName: suiteID)
+        return compileGamesDir(from: UserDefaults(suiteName: compileBundleID))
+    }
+
+    static func compileGamesDir(from defaults: UserDefaults?) -> String {
         let outputMode = defaults?.string(forKey: "outputMode") ?? "applications"
         let customPath = defaults?.string(forKey: "gamesRootPath")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if outputMode == "custom", !customPath.isEmpty {
@@ -210,8 +186,8 @@ struct LauncherConfig: Codable {
 
     func expandedDirectories() -> [URL] {
         gamesDir.map { raw in
-            let resolved = raw == Self.builderSentinel
-                ? (Self.nxnativeBuilderGamesDir() ?? "/Applications")
+            let resolved = raw == Self.compileSentinel
+                ? (Self.nxCompileGamesDir() ?? "/Applications")
                 : raw
             let expanded = (resolved as NSString).expandingTildeInPath
             return URL(fileURLWithPath: expanded, isDirectory: true)

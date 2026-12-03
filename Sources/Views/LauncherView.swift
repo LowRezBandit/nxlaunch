@@ -974,6 +974,8 @@ final class LauncherView: NSView {
   private var isShowingScanToast = false
   private let clockLabel = NSTextField(labelWithString: "")
   private let scrollView = LauncherScrollView()
+  private var scrollLeadingConstraint: NSLayoutConstraint?
+  private var scrollTrailingConstraint: NSLayoutConstraint?
   private let gridContainer = FlippedView()
   private let scrollFadeMask = CAGradientLayer()
   private let scrollTrack = NSView()
@@ -1292,6 +1294,13 @@ final class LauncherView: NSView {
     toastContainer.addSubview(toastStack)
     addSubview(toastContainer)
 
+    let scrollLeading = scrollView.leadingAnchor.constraint(
+      equalTo: leadingAnchor, constant: gridLayout.isShelf ? 0 : 20)
+    let scrollTrailing = scrollView.trailingAnchor.constraint(
+      equalTo: trailingAnchor, constant: gridLayout.isShelf ? 0 : -20)
+    scrollLeadingConstraint = scrollLeading
+    scrollTrailingConstraint = scrollTrailing
+
     NSLayoutConstraint.activate([
       headerBar.leadingAnchor.constraint(equalTo: leadingAnchor),
       headerBar.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -1301,8 +1310,8 @@ final class LauncherView: NSView {
       headerStatusStack.trailingAnchor.constraint(equalTo: headerBar.trailingAnchor, constant: -48),
       headerStatusStack.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor, constant: 2),
 
-      scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
-      scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+      scrollLeading,
+      scrollTrailing,
       scrollView.topAnchor.constraint(equalTo: headerBar.bottomAnchor, constant: -28),
       scrollView.bottomAnchor.constraint(equalTo: footerStack.topAnchor, constant: -14),
 
@@ -1507,7 +1516,27 @@ final class LauncherView: NSView {
     }
   }
 
+  private var shelfPadX: CGFloat { gridPadX + 20 }
+  private var shelfRightPeek: CGFloat { cards.count > columns ? 72 : 0 }
+
+  private func updateScrollViewInsets() {
+    let inset: CGFloat = gridLayout.isShelf ? 0 : 20
+    var changed = false
+    if scrollLeadingConstraint?.constant != inset {
+      scrollLeadingConstraint?.constant = inset
+      changed = true
+    }
+    if scrollTrailingConstraint?.constant != -inset {
+      scrollTrailingConstraint?.constant = -inset
+      changed = true
+    }
+    if changed {
+      layoutSubtreeIfNeeded()
+    }
+  }
+
   override func layout() {
+    updateScrollViewInsets()
     super.layout()
     CATransaction.begin()
     CATransaction.setDisableActions(true)
@@ -1518,6 +1547,7 @@ final class LauncherView: NSView {
 
   private func layoutGrid() {
     guard !cards.isEmpty else { return }
+    updateScrollViewInsets()
     let area = scrollView.bounds.size
     guard area.width > 100, area.height > 100 else { return }
     guard area != lastGridSize || cards.count != lastGridCardCount || gridLayout != lastGridLayout
@@ -1534,18 +1564,19 @@ final class LauncherView: NSView {
     let padX: CGFloat = gridPadX
 
     if gridLayout.isShelf {
-      let peekW: CGFloat = cards.count > columns ? 52 : 0
-      let availW = area.width - padX * 2 - hGap * CGFloat(columns - 1) - peekW
+      let sPadX = shelfPadX
+      let peekW = shelfRightPeek
+      let availW = area.width - sPadX * 2 - hGap * CGFloat(columns - 1) - peekW
       let cellW = floor(availW / CGFloat(columns))
       let cellH = min(floor(area.height - padY * 2), floor(cellW * 1.18))
       let y = max(padY, floor((area.height - cellH) * 0.42))
       let totalWidth =
-        padX * 2 + CGFloat(cards.count) * cellW + CGFloat(max(0, cards.count - 1)) * hGap
+        sPadX * 2 + CGFloat(cards.count) * cellW + CGFloat(max(0, cards.count - 1)) * hGap
       gridContainer.frame = NSRect(
         x: 0, y: 0, width: max(area.width, totalWidth), height: area.height)
 
       for (i, card) in cards.enumerated() {
-        let x = padX + CGFloat(i) * (cellW + hGap)
+        let x = sPadX + CGFloat(i) * (cellW + hGap)
         card.frame = NSRect(x: x, y: y, width: cellW, height: cellH)
       }
 
@@ -1633,8 +1664,8 @@ final class LauncherView: NSView {
 
     if games.isEmpty {
       let dirs = config.gamesDir.map { raw -> String in
-        if raw == LauncherConfig.builderSentinel {
-          let resolved = LauncherConfig.nxnativeBuilderGamesDir() ?? "/Applications"
+        if raw == LauncherConfig.compileSentinel {
+          let resolved = LauncherConfig.nxCompileGamesDir() ?? "/Applications"
           return "nxCompile (\(resolved))"
         }
         return raw
@@ -1910,16 +1941,24 @@ final class LauncherView: NSView {
       let viewW = scrollView.bounds.width
       let totalW = gridContainer.frame.width
       let maxScrollX = max(0, totalW - viewW)
-      let padX: CGFloat = gridPadX
-      let rightPeek: CGFloat = cards.count > columns ? 52 : 0
+      let padX = shelfPadX
+      let rightPeek = shelfRightPeek
+      let hGap: CGFloat = 20
       var targetX = animated ? targetScrollOrigin.x : curOrigin.x
       if !animated {
         targetX = curOrigin.x
       }
-      if cardFrame.minX - padX < targetX {
-        targetX = max(0, cardFrame.minX - padX)
+      if maxScrollX <= 1 {
+        targetX = 0
+      } else if selectedIndex == cards.count - 1 {
+        targetX = maxScrollX
+      } else if selectedIndex == 0 {
+        targetX = 0
+      } else if cardFrame.minX - hGap < targetX {
+        targetX = max(0, cardFrame.minX - hGap)
       } else if cardFrame.maxX + padX > targetX + viewW - rightPeek {
-        targetX = min(maxScrollX, cardFrame.maxX + padX - (viewW - rightPeek))
+        let leftIdx = max(0, selectedIndex - columns + 1)
+        targetX = min(maxScrollX, max(0, cards[leftIdx].frame.minX - hGap))
       }
       targetX = min(maxScrollX, max(0, targetX))
 
@@ -2110,42 +2149,7 @@ final class LauncherView: NSView {
   }
 
   private func updateShelfScrollMask(targetX: CGFloat, maxScrollX: CGFloat, selectedCardMinX: CGFloat) {
-    let bounds = scrollView.bounds
-    guard maxScrollX > 1, bounds.width > 0 else {
-      scrollView.layer?.mask = nil
-      return
-    }
-    let leftVisibleSelected = (selectedCardMinX - targetX) <= gridPadX + 4
-    let hasMoreLeft = targetX > 2 && !leftVisibleSelected
-    let hasMoreRight = targetX < maxScrollX - 2
-    guard hasMoreLeft || hasMoreRight else {
-      scrollView.layer?.mask = nil
-      return
-    }
-
-    let leftFrac = min(0.06, (gridPadX - 2) / bounds.width)
-    let rightFrac = min(0.08, 44.0 / bounds.width)
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    scrollFadeMask.frame = bounds
-    scrollFadeMask.startPoint = CGPoint(x: 0.0, y: 0.5)
-    scrollFadeMask.endPoint = CGPoint(x: 1.0, y: 0.5)
-    scrollFadeMask.colors = [
-      (hasMoreLeft ? NSColor.clear : NSColor.white).cgColor,
-      NSColor.white.cgColor,
-      NSColor.white.cgColor,
-      (hasMoreRight ? NSColor.clear : NSColor.white).cgColor,
-    ]
-    scrollFadeMask.locations = [
-      0,
-      NSNumber(value: leftFrac),
-      NSNumber(value: 1 - rightFrac),
-      1,
-    ]
-    if scrollView.layer?.mask !== scrollFadeMask {
-      scrollView.layer?.mask = scrollFadeMask
-    }
-    CATransaction.commit()
+    scrollView.layer?.mask = nil
   }
 
   func setGridLayout(_ layout: GridLayout) {

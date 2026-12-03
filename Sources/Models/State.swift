@@ -127,20 +127,8 @@ struct LauncherState: Codable {
             .appendingPathComponent("state.json", isDirectory: false)
     }
 
-    private static var legacyStateURLs: [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return [
-            home.appendingPathComponent(".config/nx.launch/state.json", isDirectory: false),
-            home.appendingPathComponent(".config/nxlauncher/state.json", isDirectory: false),
-        ]
-    }
-
     static func load() -> LauncherState {
-        let fm = FileManager.default
-        let url = fm.fileExists(atPath: stateURL.path)
-            ? stateURL
-            : (legacyStateURLs.first(where: { fm.fileExists(atPath: $0.path) }) ?? stateURL)
-        guard let data = try? Data(contentsOf: url),
+        guard let data = try? Data(contentsOf: stateURL),
               let decoded = try? JSONDecoder().decode(LauncherState.self, from: data) else {
             return .empty
         }

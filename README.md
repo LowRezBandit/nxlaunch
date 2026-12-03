@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/nxLaunch.svg" alt="nxLaunch Icon" width="128" height="128" />
+<img src="Resources/nxLaunch.svg" alt="nxLaunch Icon" width="128" height="128" />
 
 # nxLaunch
 
@@ -14,7 +14,7 @@ An ultra lightweight, controller-first, TV-mode macOS launcher for **[nxnative](
 <br />
 <br />
 
-<img src="assets/screenshots/shelf-hero.png" alt="nxLaunch Shelf Mode" width="100%" />
+<img src="docs/screenshots/shelf-hero.png" alt="nxLaunch Shelf Mode" width="100%" />
 
 </div>
 
@@ -31,7 +31,7 @@ Lean back with your favorite controller—Xbox, PlayStation, or Switch—and but
 Switch between five layouts seamlessly.
 
 <p align="center">
-  <img src="assets/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" />
+  <img src="docs/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" />
 </p>
 
 ### Themes & Backdrops.
@@ -41,7 +41,7 @@ Switch between five layouts seamlessly.
 Let the UI adapt automatically to each game you highlight.
 
 <p align="center">
-  <img src="assets/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" width="100%" />
+  <img src="docs/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" width="100%" />
 </p>
 
 #### Static Color Themes
@@ -49,7 +49,7 @@ Let the UI adapt automatically to each game you highlight.
 Prefer a consistent look? Lock in any of the 9 preset color themes.
 
 <p align="center">
-  <img src="assets/screenshots/static-themes.gif" alt="Custom Static Themes" width="100%" />
+  <img src="docs/screenshots/static-themes.gif" alt="Custom Static Themes" width="100%" />
 </p>
 
 ### Pure Console Feel.
@@ -57,7 +57,7 @@ Prefer a consistent look? Lock in any of the 9 preset color themes.
 Everything is tactile with audio feedback and controller haptics. Launch straight into fullscreen gameplay and return to nxLaunch seamlessly when you quit.
 
 <p align="center">
-  <img src="assets/screenshots/launch-spotlight.png" alt="Spotlight Launch" width="85%" />
+  <img src="docs/screenshots/launch-spotlight.png" alt="Spotlight Launch" width="85%" />
 </p>
 
 ### Controller-First Settings.
@@ -65,7 +65,7 @@ Everything is tactile with audio feedback and controller haptics. Launch straigh
 Configure your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever you're at your desk.
 
 <p align="center">
-  <img src="assets/screenshots/settings.png" alt="Controller-First Settings" width="85%" />
+  <img src="docs/screenshots/settings.png" alt="Controller-First Settings" width="85%" />
 </p>
 
 ### Fast & Lightweight.
@@ -75,7 +75,7 @@ Written in pure native Swift. Launches in an instant and stays ultra light on me
 <br />
 
 <p align="center">
-  <img src="assets/perf-banner.svg" alt="nxLaunch Performance — Less than 15 MB Idle Memory, 0% CPU While Gaming, 100% Native Swift & AppKit" width="100%" />
+  <img src="docs/perf-banner.svg" alt="nxLaunch Performance — Less than 15 MB Idle Memory, 0% CPU While Gaming, 100% Native Swift & AppKit" width="100%" />
 </p>
 
 <br />

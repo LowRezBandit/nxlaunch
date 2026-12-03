@@ -1,11 +1,33 @@
-# Build artifacts
-build/
-
-# Generated icon binaries (built from assets/nxLaunch*.svg by Makefile)
-assets/nxLaunch.icns
-assets/Assets.xcassets/AppIcon.appiconset/*.png
-
-# macOS & Xcode
+# macOS
 .DS_Store
-*.xcuserstate
+.AppleDouble
+.LSOverride
+Icon
+
+# Swift Package Manager / Xcode
+.build/
+.swiftpm/
+DerivedData/
 xcuserdata/
+*.xcuserstate
+*.xcworkspace/xcshareddata/swiftpm/
+
+# Build outputs
+*.app/
+build/
+dist/
+release-assets/
+
+# Generated icon binaries (built from Resources/nxLaunch*.svg by Makefile)
+Resources/AppIcon.icns
+Resources/Assets.xcassets/AppIcon.appiconset/*.png
+
+# Internal dev reports, plans & AI tooling
+dev-docs/
+GEMINI.md
+.impeccable/
+.agents/
+skills-lock.json
+.github/agents/
+.github/hooks/
+.github/skills/
