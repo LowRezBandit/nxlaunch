@@ -141,7 +141,7 @@ Turn your Switch library into native macOS games.
     </tr>
     <tr>
       <td><strong>Game Options</strong></td>
-      <td>Ⓧ</td>
+      <td><kbd>Ⓧ</kbd></td>
       <td>Right-Click</td>
     </tr>
     <tr>
@@ -161,17 +161,17 @@ Turn your Switch library into native macOS games.
     </tr>
     <tr>
       <td><strong>View</strong> (<code>Grid S/M</code> · <code>Shelf M/Hero</code>)</td>
-      <td><kbd>☰ Options</kbd> / <kbd>Ⓡ3</kbd></td>
+      <td><kbd>⧉ Options</kbd> / <kbd>Ⓡ3</kbd></td>
       <td>Click View / <kbd>G</kbd></td>
     </tr>
     <tr>
       <td><strong>Rescan Library</strong></td>
-      <td><kbd>L3</kbd></td>
+      <td><kbd>Ⓛ3</kbd></td>
       <td>Click Rescan / <kbd>R</kbd></td>
     </tr>
     <tr>
       <td><strong>Settings</strong></td>
-      <td><kbd>⊕ Menu</kbd></td>
+      <td><kbd>☰ Menu</kbd></td>
       <td>Click Settings / <kbd>,</kbd></td>
     </tr>
     <tr>
