@@ -22,11 +22,25 @@ struct GameSetting: Codable, Identifiable, Equatable {
     let on: String?
     let off: String?
 
-    var id: String { env }
-    var sectionTitle: String { section ?? "Game" }
-    var isBasic: Bool { level == "basic" }
-    var onValue: String { on ?? "1" }
-    var offValue: String { off ?? "0" }
+    var id: String {
+        env
+    }
+
+    var sectionTitle: String {
+        section ?? "Game"
+    }
+
+    var isBasic: Bool {
+        level == "basic"
+    }
+
+    var onValue: String {
+        on ?? "1"
+    }
+
+    var offValue: String {
+        off ?? "0"
+    }
 
     enum CodingKeys: String, CodingKey {
         case env, kind, label, note
@@ -93,7 +107,7 @@ struct GameSetting: Codable, Identifiable, Equatable {
         guard step > 0, step < 1 else { return 1 }
         var scaled = step
         var places = 0
-        while places < 4 && abs(scaled - scaled.rounded()) > 1e-4 {
+        while places < 4, abs(scaled - scaled.rounded()) > 1e-4 {
             scaled *= 10
             places += 1
         }
@@ -138,8 +152,7 @@ struct EnvFileData: Equatable {
         var parsed: [(key: String, value: String)] = []
         for rawLine in content.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !line.isEmpty, !line.hasPrefix("#") else { continue }
-            guard let eqIndex = line.firstIndex(of: "=") else { continue }
+            guard !line.isEmpty, !line.hasPrefix("#"), let eqIndex = line.firstIndex(of: "=") else { continue }
             let key = String(line[..<eqIndex]).trimmingCharacters(in: .whitespaces)
             let value = String(line[line.index(after: eqIndex)...]).trimmingCharacters(in: .whitespaces)
             guard !key.isEmpty else { continue }
@@ -160,8 +173,8 @@ struct EnvFileData: Equatable {
                 .appendingPathComponent("nxnative", isDirectory: true)
                 .appendingPathComponent(titleID, isDirectory: true)
                 .appendingPathComponent("env.txt", isDirectory: false),
-                fm.fileExists(atPath: candidate.path),
-                let content = try? String(contentsOf: candidate, encoding: .utf8)
+               fm.fileExists(atPath: candidate.path),
+               let content = try? String(contentsOf: candidate, encoding: .utf8)
             {
                 playerURL = candidate
                 for pair in parse(content) where values[pair.key] == nil {
@@ -276,11 +289,11 @@ final class GameOptionsStore {
     private(set) var values: [String: String] = [:]
 
     init(loaded: LoadedGameOptions, defaults: UserDefaults? = nil) {
-        self.game = loaded.game
-        self.version = loaded.version
-        self.settings = loaded.settings
-        self.hasManifest = loaded.hasManifest
-        self.envData = loaded.envData
+        game = loaded.game
+        version = loaded.version
+        settings = loaded.settings
+        hasManifest = loaded.hasManifest
+        envData = loaded.envData
         if let defaults {
             self.defaults = defaults
         } else if !loaded.game.bundleID.isEmpty {
@@ -347,7 +360,9 @@ final class GameOptionsStore {
 
     func modifiedCount(basic: Bool? = nil) -> Int {
         settings.filter { setting in
-            if let basic, setting.isBasic != basic { return false }
+            if let basic, setting.isBasic != basic {
+                return false
+            }
             return isVisible(setting) && isModified(setting)
         }.count
     }

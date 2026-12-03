@@ -2,7 +2,9 @@ import AppKit
 import QuartzCore
 
 private final class FlippedDocumentView: NSView {
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
 }
 
 /// Controller-navigable modal overlay for per-game launch settings (`launcher.json` + `env.txt`).
@@ -275,33 +277,33 @@ final class GameOptionsView: NSView {
             let loaded = await Task.detached(priority: .userInitiated) {
                 GameOptionsLoader.load(for: game)
             }.value
-            guard let self, self.loadToken == token, !self.isHidden else { return }
+            guard let self, loadToken == token, !self.isHidden else { return }
             let optionsStore = GameOptionsStore(loaded: loaded)
-            self.store = optionsStore
-            self.updateSubtitle(with: optionsStore)
-            self.rebuildRows(preserveSelectionEnv: nil)
-            self.selectedIndex = 0
-            self.updateHints()
-            self.refreshSelectionStates()
-            self.scrollSelectedRowIntoView()
+            store = optionsStore
+            updateSubtitle(with: optionsStore)
+            rebuildRows(preserveSelectionEnv: nil)
+            selectedIndex = 0
+            updateHints()
+            refreshSelectionStates()
+            scrollSelectedRowIntoView()
         }
     }
 
     func dismiss() {
         guard !isHidden else { return }
         loadToken = UUID()
-        NSAnimationContext.runAnimationGroup({ ctx in
+        NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.16
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
+        } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 isHidden = true
                 alphaValue = 1
                 store = nil
             }
-        })
+        }
     }
 
     func updateControllerStatus(_ status: ControllerStatus) {
@@ -321,8 +323,7 @@ final class GameOptionsView: NSView {
     }
 
     func cycleCurrentRow(step: Int, isRepeat: Bool) {
-        guard let store, selectedIndex < navItems.count else { return }
-        guard case let .setting(setting) = navItems[selectedIndex] else { return }
+        guard let store, selectedIndex < navItems.count, case let .setting(setting) = navItems[selectedIndex] else { return }
         guard !store.isLockedByEnv(setting) else {
             if !isRepeat {
                 SoundFX.play(.blocked)
@@ -332,7 +333,9 @@ final class GameOptionsView: NSView {
         }
         if store.step(setting, direction: step) {
             SoundFX.play(.check)
-            if !isRepeat { Haptics.play(.tick) }
+            if !isRepeat {
+                Haptics.play(.tick)
+            }
             rebuildRows(preserveSelectionEnv: setting.env)
         } else if !isRepeat {
             SoundFX.play(.blocked)
@@ -350,12 +353,10 @@ final class GameOptionsView: NSView {
                 Haptics.play(.bump)
                 return
             }
-            if setting.kind == "toggle" || setting.kind == "choice" {
-                if store.step(setting, direction: 0) {
-                    SoundFX.play(.check)
-                    Haptics.play(.tick)
-                    rebuildRows(preserveSelectionEnv: setting.env)
-                }
+            if setting.kind == "toggle" || setting.kind == "choice", store.step(setting, direction: 0) {
+                SoundFX.play(.check)
+                Haptics.play(.tick)
+                rebuildRows(preserveSelectionEnv: setting.env)
             }
         case .advancedToggle:
             isAdvancedExpanded.toggle()
@@ -373,13 +374,11 @@ final class GameOptionsView: NSView {
 
     func resetFocusedOrAll() {
         guard let store else { return }
-        if selectedIndex < navItems.count, case let .setting(setting) = navItems[selectedIndex] {
-            if store.reset(setting) {
-                SoundFX.play(.check)
-                Haptics.play(.tick)
-                rebuildRows(preserveSelectionEnv: setting.env)
-                return
-            }
+        if selectedIndex < navItems.count, case let .setting(setting) = navItems[selectedIndex], store.reset(setting) {
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            rebuildRows(preserveSelectionEnv: setting.env)
+            return
         }
         if store.resetAllToDefaults() {
             SoundFX.play(.check)
@@ -526,14 +525,20 @@ final class GameOptionsView: NSView {
 
     private func restoreSelection(preserveSelectionEnv: String?) {
         if preserveSelectionEnv == "__advanced__",
-           let advIdx = navItems.firstIndex(where: { if case .advancedToggle = $0 { return true }; return false })
+           let advIdx = navItems.firstIndex(where: {
+               if case .advancedToggle = $0 {
+                   return true
+               }; return false
+           })
         {
             selectedIndex = advIdx
             return
         }
         if let env = preserveSelectionEnv,
            let idx = navItems.firstIndex(where: {
-               if case let .setting(s) = $0 { return s.env == env }
+               if case let .setting(s) = $0 {
+                   return s.env == env
+               }
                return false
            })
         {
@@ -643,7 +648,9 @@ final class GameOptionsView: NSView {
     private func selectNavIndex(_ index: Int, playSound: Bool) {
         guard index >= 0, index < navItems.count, selectedIndex != index else { return }
         selectedIndex = index
-        if playSound { SoundFX.play(.focus) }
+        if playSound {
+            SoundFX.play(.focus)
+        }
         refreshSelectionStates()
     }
 
@@ -765,7 +772,9 @@ private final class OptionActionPill: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let existing = trackingAreaRef { removeTrackingArea(existing) }
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
         let area = NSTrackingArea(
             rect: bounds,
             options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
@@ -956,7 +965,9 @@ private final class OptionRowView: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let existing = trackingAreaRef { removeTrackingArea(existing) }
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
         let area = NSTrackingArea(
             rect: bounds,
             options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
@@ -986,8 +997,13 @@ private final class OptionRowView: NSView {
         onActivate?()
     }
 
-    @objc private func handlePrev() { onStep?(-1) }
-    @objc private func handleNext() { onStep?(1) }
+    @objc private func handlePrev() {
+        onStep?(-1)
+    }
+
+    @objc private func handleNext() {
+        onStep?(1)
+    }
 
     func configureToggle(isOn: Bool, modified: Bool) {
         modifiedDot.isHidden = !modified
