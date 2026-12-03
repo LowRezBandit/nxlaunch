@@ -4,8 +4,13 @@ import IOKit.pwr_mgt
 final class LauncherWindow: NSWindow {
     var onKeyAction: ((UInt16, String?, Bool) -> Void)?
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    override var canBecomeMain: Bool {
+        true
+    }
 
     override func keyDown(with event: NSEvent) {
         onKeyAction?(event.keyCode, event.charactersIgnoringModifiers?.lowercased(), event.isARepeat)
@@ -202,135 +207,135 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onNavigate = { [weak self] dir, isRepeat in
             guard let self else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
-            if self.isFolderPickerOpen {
+            if isFolderPickerOpen {
                 switch dir {
-                case .up: self.folderPickerView.moveSelection(-1)
-                case .down: self.folderPickerView.moveSelection(1)
-                case .left: self.folderPickerView.goUp()
-                case .right: self.folderPickerView.confirmCurrentRow()
+                case .up: folderPickerView.moveSelection(-1)
+                case .down: folderPickerView.moveSelection(1)
+                case .left: folderPickerView.goUp()
+                case .right: folderPickerView.confirmCurrentRow()
                 }
                 return
             }
-            if self.isOnboardingOpen {
+            if isOnboardingOpen {
                 switch dir {
-                case .up: self.onboardingView.moveSelection(-1)
-                case .down: self.onboardingView.moveSelection(1)
-                case .left: self.onboardingView.cycleCurrentRow(step: -1)
-                case .right: self.onboardingView.cycleCurrentRow(step: 1)
+                case .up: onboardingView.moveSelection(-1)
+                case .down: onboardingView.moveSelection(1)
+                case .left: onboardingView.cycleCurrentRow(step: -1)
+                case .right: onboardingView.cycleCurrentRow(step: 1)
                 }
                 return
             }
-            if self.isSettingsOpen {
+            if isSettingsOpen {
                 switch dir {
-                case .up: self.settingsView.moveSelection(-1)
-                case .down: self.settingsView.moveSelection(1)
-                case .left: self.settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
-                case .right: self.settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
+                case .up: settingsView.moveSelection(-1)
+                case .down: settingsView.moveSelection(1)
+                case .left: settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
+                case .right: settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
                 }
                 return
             }
-            guard !self.isQuitPromptOpen else { return }
-            self.launcherView.moveSelection(dir, isRepeat: isRepeat)
+            guard !isQuitPromptOpen else { return }
+            launcherView.moveSelection(dir, isRepeat: isRepeat)
         }
         controller.onPlay = { [weak self] in
             guard let self else { return }
-            if self.isFolderPickerOpen {
-                self.folderPickerView.confirmCurrentRow()
-            } else if self.isOnboardingOpen {
-                self.onboardingView.confirmCurrentRow()
-            } else if self.isSettingsOpen {
-                self.settingsView.confirmCurrentRow()
-            } else if self.isQuitPromptOpen {
+            if isFolderPickerOpen {
+                folderPickerView.confirmCurrentRow()
+            } else if isOnboardingOpen {
+                onboardingView.confirmCurrentRow()
+            } else if isSettingsOpen {
+                settingsView.confirmCurrentRow()
+            } else if isQuitPromptOpen {
                 SoundFX.play(.stop)
                 NSApp.terminate(nil)
             } else {
-                self.launchSelected(fullscreenDirect: true)
+                launchSelected(fullscreenDirect: true)
             }
         }
         controller.onBack = { [weak self] in
             guard let self else { return }
-            if self.isFolderPickerOpen {
-                self.folderPickerView.handleCancel()
-            } else if self.isOnboardingOpen {
-                self.onboardingView.goBackOrSkip()
-            } else if self.isSettingsOpen {
-                self.setSettingsOpen(false)
+            if isFolderPickerOpen {
+                folderPickerView.handleCancel()
+            } else if isOnboardingOpen {
+                onboardingView.goBackOrSkip()
+            } else if isSettingsOpen {
+                setSettingsOpen(false)
             } else {
-                self.setQuitPrompt(!self.isQuitPromptOpen)
+                setQuitPrompt(!isQuitPromptOpen)
             }
         }
         controller.onMenu = { [weak self] in
             guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen else { return }
-            if self.isQuitPromptOpen {
-                self.setQuitPrompt(false)
+            if isQuitPromptOpen {
+                setQuitPrompt(false)
             }
-            self.setSettingsOpen(!self.isSettingsOpen)
+            setSettingsOpen(!isSettingsOpen)
         }
         controller.onRescan = { [weak self] in
             guard let self else { return }
-            if self.isFolderPickerOpen {
-                self.folderPickerView.goUp()
+            if isFolderPickerOpen {
+                folderPickerView.goUp()
                 return
             }
-            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
-            self.rescanGames(playFeedback: true)
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            rescanGames(playFeedback: true)
         }
         controller.onToggleSort = { [weak self] in
             guard let self else { return }
-            if self.isFolderPickerOpen {
-                self.folderPickerView.selectCurrentFolder()
+            if isFolderPickerOpen {
+                folderPickerView.selectCurrentFolder()
                 return
             }
-            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
-            self.toggleSortMode()
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            toggleSortMode()
         }
         controller.onToggleGrid = { [weak self] in
             guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
-            self.toggleGridLayout()
+            toggleGridLayout()
         }
         controller.onPageUp = { [weak self] in
             guard let self else { return }
-            if self.isFolderPickerOpen {
-                self.folderPickerView.pageSelection(-1)
+            if isFolderPickerOpen {
+                folderPickerView.pageSelection(-1)
                 return
             }
-            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
-            self.launcherView.pageSelection(-1)
+            launcherView.pageSelection(-1)
         }
         controller.onPageDown = { [weak self] in
             guard let self else { return }
-            if self.isFolderPickerOpen {
-                self.folderPickerView.pageSelection(1)
+            if isFolderPickerOpen {
+                folderPickerView.pageSelection(1)
                 return
             }
-            guard !self.isOnboardingOpen, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
-            self.launcherView.pageSelection(1)
+            launcherView.pageSelection(1)
         }
         controller.onStatusChanged = { [weak self] status in
             guard let self else { return }
-            self.launcherView.updateControllerStatus(status, sortMode: self.state.sortMode, gridLayout: self.state.gridLayout)
-            self.settingsView.updateHints(controllerStatus: status)
-            self.onboardingView.updateControllerStatus(status)
-            self.folderPickerView.updateControllerStatus(status)
+            launcherView.updateControllerStatus(status, sortMode: state.sortMode, gridLayout: state.gridLayout)
+            settingsView.updateHints(controllerStatus: status)
+            onboardingView.updateControllerStatus(status)
+            folderPickerView.updateControllerStatus(status)
         }
         controller.onConnectionEvent = { [weak self] connected in
             guard let self else { return }
             if connected {
-                self.launcherView.showToast("Controller connected", symbol: "gamecontroller.fill", style: .success)
+                launcherView.showToast("Controller connected", symbol: "gamecontroller.fill", style: .success)
             } else {
-                self.launcherView.showToast("Controller disconnected", symbol: "gamecontroller", style: .info)
+                launcherView.showToast("Controller disconnected", symbol: "gamecontroller", style: .info)
             }
         }
         launcherView.onSelectionChanged = { [weak self] game in
             guard let self else { return }
-            self.state.lastSelectedKey = LauncherState.key(for: game)
-            self.saveStateTask?.cancel()
-            self.saveStateTask = Task { @MainActor [weak self] in
+            state.lastSelectedKey = LauncherState.key(for: game)
+            saveStateTask?.cancel()
+            saveStateTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 guard let self, !Task.isCancelled else { return }
-                self.state.save()
+                state.save()
             }
         }
         launcherView.onCardActivated = { [weak self] in
@@ -338,23 +343,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         launcherView.onRescanAction = { [weak self] in
             guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
-            self.rescanGames(playFeedback: true)
+            rescanGames(playFeedback: true)
         }
         launcherView.onToggleSortAction = { [weak self] in
             guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
-            self.toggleSortMode()
+            toggleSortMode()
         }
         launcherView.onToggleViewAction = { [weak self] in
             guard let self, !self.isQuitPromptOpen, !self.isSettingsOpen else { return }
-            self.toggleGridLayout()
+            toggleGridLayout()
         }
         launcherView.onOpenSettingsAction = { [weak self] in
             guard let self, !self.isOnboardingOpen, !self.isQuitPromptOpen else { return }
-            self.setSettingsOpen(true)
+            setSettingsOpen(true)
         }
         launcherView.onQuitAction = { [weak self] in
             guard let self, !self.isOnboardingOpen, !self.isSettingsOpen else { return }
-            self.setQuitPrompt(true)
+            setQuitPrompt(true)
         }
         launcherView.onConfirmQuitAction = {
             SoundFX.play(.stop)
@@ -366,83 +371,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.onKeyAction = { [weak self] keyCode, chars, isRepeat in
             guard let self else { return }
-            if self.isFolderPickerOpen {
+            if isFolderPickerOpen {
                 switch keyCode {
-                case 126: self.folderPickerView.moveSelection(-1)
-                case 125: self.folderPickerView.moveSelection(1)
-                case 123, 51: self.folderPickerView.goUp()
-                case 124, 36, 76: self.folderPickerView.confirmCurrentRow()
-                case 48: self.folderPickerView.selectCurrentFolder()
-                case 53: self.folderPickerView.handleCancel()
-                case 116: self.folderPickerView.pageSelection(-1)
-                case 121: self.folderPickerView.pageSelection(1)
+                case 126: folderPickerView.moveSelection(-1)
+                case 125: folderPickerView.moveSelection(1)
+                case 123, 51: folderPickerView.goUp()
+                case 124, 36, 76: folderPickerView.confirmCurrentRow()
+                case 48: folderPickerView.selectCurrentFolder()
+                case 53: folderPickerView.handleCancel()
+                case 116: folderPickerView.pageSelection(-1)
+                case 121: folderPickerView.pageSelection(1)
                 default: break
                 }
                 return
             }
-            if self.isOnboardingOpen {
+            if isOnboardingOpen {
                 switch keyCode {
-                case 126: self.onboardingView.moveSelection(-1)
-                case 125: self.onboardingView.moveSelection(1)
-                case 123: self.onboardingView.cycleCurrentRow(step: -1)
-                case 124: self.onboardingView.cycleCurrentRow(step: 1)
-                case 36, 76: self.onboardingView.confirmCurrentRow()
-                case 53: self.onboardingView.goBackOrSkip()
+                case 126: onboardingView.moveSelection(-1)
+                case 125: onboardingView.moveSelection(1)
+                case 123: onboardingView.cycleCurrentRow(step: -1)
+                case 124: onboardingView.cycleCurrentRow(step: 1)
+                case 36, 76: onboardingView.confirmCurrentRow()
+                case 53: onboardingView.goBackOrSkip()
                 default: break
                 }
                 return
             }
-            if self.isSettingsOpen {
+            if isSettingsOpen {
                 switch keyCode {
-                case 126: self.settingsView.moveSelection(-1)
-                case 125: self.settingsView.moveSelection(1)
-                case 123: self.settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
-                case 124: self.settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
-                case 36, 76: self.settingsView.confirmCurrentRow()
-                case 53: self.setSettingsOpen(false)
+                case 126: settingsView.moveSelection(-1)
+                case 125: settingsView.moveSelection(1)
+                case 123: settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
+                case 124: settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
+                case 36, 76: settingsView.confirmCurrentRow()
+                case 53: setSettingsOpen(false)
                 default:
-                    if chars == "," { self.setSettingsOpen(false) }
+                    if chars == "," {
+                        setSettingsOpen(false)
+                    }
                 }
                 return
             }
-            if self.isQuitPromptOpen {
+            if isQuitPromptOpen {
                 if keyCode == 36 || keyCode == 76 {
                     SoundFX.play(.stop)
                     NSApp.terminate(nil)
                 } else if keyCode == 53 {
-                    self.setQuitPrompt(false)
+                    setQuitPrompt(false)
                 }
                 return
             }
             switch keyCode {
-            case 123: self.launcherView.moveSelection(.left, isRepeat: isRepeat)      // Left Arrow
-            case 124: self.launcherView.moveSelection(.right, isRepeat: isRepeat)     // Right Arrow
-            case 125: self.launcherView.moveSelection(.down, isRepeat: isRepeat)      // Down Arrow
-            case 126: self.launcherView.moveSelection(.up, isRepeat: isRepeat)        // Up Arrow
-            case 116: self.launcherView.pageSelection(-1)         // Page Up
-            case 121: self.launcherView.pageSelection(1)          // Page Down
-            case 115: self.launcherView.jumpToEdge(top: true)     // Home
-            case 119: self.launcherView.jumpToEdge(top: false)    // End
-            case 48:                                              // Tab
-                self.toggleSortMode()
-            case 36, 76: self.launchSelected(fullscreenDirect: true) // Return / Enter
-            case 53: self.setQuitPrompt(true)                     // Escape
+            case 123: launcherView.moveSelection(.left, isRepeat: isRepeat) // Left Arrow
+            case 124: launcherView.moveSelection(.right, isRepeat: isRepeat) // Right Arrow
+            case 125: launcherView.moveSelection(.down, isRepeat: isRepeat) // Down Arrow
+            case 126: launcherView.moveSelection(.up, isRepeat: isRepeat) // Up Arrow
+            case 116: launcherView.pageSelection(-1) // Page Up
+            case 121: launcherView.pageSelection(1) // Page Down
+            case 115: launcherView.jumpToEdge(top: true) // Home
+            case 119: launcherView.jumpToEdge(top: false) // End
+            case 48: // Tab
+                toggleSortMode()
+            case 36, 76: launchSelected(fullscreenDirect: true) // Return / Enter
+            case 53: setQuitPrompt(true) // Escape
             default:
-                if chars == "r" { self.rescanGames(playFeedback: true) }
-                else if chars == "g" { self.toggleGridLayout() }
-                else if chars == "[" { self.launcherView.pageSelection(-1) }
-                else if chars == "]" { self.launcherView.pageSelection(1) }
-                else if chars == "," { self.setSettingsOpen(true) }
+                if chars == "r" {
+                    rescanGames(playFeedback: true)
+                } else if chars == "g" {
+                    toggleGridLayout()
+                } else if chars == "[" {
+                    launcherView.pageSelection(-1)
+                } else if chars == "]" {
+                    launcherView.pageSelection(1)
+                } else if chars == "," {
+                    setSettingsOpen(true)
+                }
             }
         }
 
         settingsView.onConfigChanged = { [weak self] updated, needsRescan in
             guard let self else { return }
-            self.config = updated
-            self.config.save()
-            self.applyConfigSideEffects()
+            config = updated
+            config.save()
+            applyConfigSideEffects()
             if needsRescan {
-                self.rescanGames()
+                rescanGames()
             }
         }
         settingsView.onChooseCustomFolder = { [weak self] in
@@ -454,11 +467,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         onboardingView.onConfigChanged = { [weak self] updated, needsRescan in
             guard let self else { return }
-            self.config = updated
-            self.config.save()
-            self.applyConfigSideEffects()
+            config = updated
+            config.save()
+            applyConfigSideEffects()
             if needsRescan {
-                self.rescanGames()
+                rescanGames()
             }
         }
         onboardingView.onChooseCustomFolder = { [weak self] in
@@ -466,26 +479,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         onboardingView.onComplete = { [weak self] updated in
             guard let self else { return }
-            self.config = updated
-            self.config.save()
-            self.state.hasCompletedOnboarding = true
-            self.state.save()
-            self.applyConfigSideEffects()
-            self.setOnboardingOpen(false)
-            self.rescanGames(playFeedback: true)
+            config = updated
+            config.save()
+            state.hasCompletedOnboarding = true
+            state.save()
+            applyConfigSideEffects()
+            setOnboardingOpen(false)
+            rescanGames(playFeedback: true)
         }
 
         folderPickerView.onSelectFolder = { [weak self] url in
             guard let self else { return }
-            self.setFolderPickerOpen(false)
+            setFolderPickerOpen(false)
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             let path = url.path.hasPrefix(home)
                 ? "~" + String(url.path.dropFirst(home.count))
                 : url.path
-            if self.isOnboardingOpen {
-                self.onboardingView.updateCustomFolder(path)
+            if isOnboardingOpen {
+                onboardingView.updateCustomFolder(path)
             } else {
-                self.settingsView.updateGamesDir(path)
+                settingsView.updateGamesDir(path)
             }
         }
         folderPickerView.onCancel = { [weak self] in
@@ -498,19 +511,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         gameLauncher.onGameExited = { [weak self] in
             guard let self else { return }
-            self.lastGameExitAt = Date()
+            lastGameExitAt = Date()
             SoundFX.play(.wake)
-            self.applyLauncherPresentation()
-            self.activateLauncher()
+            applyLauncherPresentation()
+            activateLauncher()
             // Re-assert presentation after macOS finishes any fullscreen Space teardown animation
             Task { @MainActor [weak self] in
                 for delayNs in [250_000_000 as UInt64, 350_000_000 as UInt64, 600_000_000 as UInt64] {
                     try? await Task.sleep(nanoseconds: delayNs)
                     guard let self, !self.gameLauncher.isGameRunning, !self.isLaunchPending else { return }
                     if NSApp.isActive {
-                        self.applyLauncherPresentation()
+                        applyLauncherPresentation()
                     } else {
-                        self.activateLauncher()
+                        activateLauncher()
                     }
                 }
             }
@@ -623,19 +636,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func otherAppDidActivate(_ notification: Notification) {
-        guard !gameLauncher.isGameRunning, !isLaunchPending else { return }
-        guard let activated = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+        guard !gameLauncher.isGameRunning, !isLaunchPending, let activated = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
             return
         }
         if activated.bundleIdentifier != Bundle.main.bundleIdentifier,
-           Date().timeIntervalSince(lastGameExitAt) > 0.5 {
+           Date().timeIntervalSince(lastGameExitAt) > 0.5
+        {
             window.level = .normal
         }
     }
 
     private func applyLauncherPresentation() {
         if config.fullscreen {
-            if !gameLauncher.isGameRunning && !isLaunchPending {
+            if !gameLauncher.isGameRunning, !isLaunchPending {
                 window.level = launcherWindowLevel
             }
             if NSApp.isActive, NSApp.presentationOptions != [.hideDock, .hideMenuBar] {
@@ -665,11 +678,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             NSRunningApplication.current.activate(options: .activateAllWindows)
             NSApp.activate()
-            self.applyLauncherPresentation()
-            self.launcherView.setLaunchingGame(nil)
-            self.launcherView.reloadIconCaches()
-            self.launcherView.updateControllerStatus(self.controller.currentStatus(), sortMode: self.state.sortMode, gridLayout: self.state.gridLayout)
-            self.controller.resume()
+            applyLauncherPresentation()
+            launcherView.setLaunchingGame(nil)
+            launcherView.reloadIconCaches()
+            launcherView.updateControllerStatus(controller.currentStatus(), sortMode: state.sortMode, gridLayout: state.gridLayout)
+            controller.resume()
         }
     }
 
@@ -711,7 +724,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     games.sort { a, b in
                         let ta = state.lastPlayed[LauncherState.key(for: a)] ?? 0
                         let tb = state.lastPlayed[LauncherState.key(for: b)] ?? 0
-                        if ta != tb { return ta > tb }
+                        if ta != tb {
+                            return ta > tb
+                        }
                         return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
                     }
                 case .alphabetical:
@@ -789,11 +804,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 60_000_000)
             guard let self else { return }
-            self.launcherView.setLaunchingGame(game)
+            launcherView.setLaunchingGame(game)
             try? await Task.sleep(nanoseconds: 320_000_000)
-            self.isLaunchPending = false
-            self.window.level = .normal
-            self.gameLauncher.launch(game, fullscreenDirect: fullscreenDirect)
+            isLaunchPending = false
+            window.level = .normal
+            gameLauncher.launch(game, fullscreenDirect: fullscreenDirect)
         }
     }
 

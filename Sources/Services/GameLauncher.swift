@@ -4,7 +4,7 @@ import AppKit
 final class GameLauncher {
     private var activeApp: NSRunningApplication?
     private var activeAppURL: URL?
-    nonisolated(unsafe) private var procSource: DispatchSourceProcess?
+    private nonisolated(unsafe) var procSource: DispatchSourceProcess?
     private var isLaunching = false
 
     var onGameStarted: (() -> Void)?
@@ -48,16 +48,16 @@ final class GameLauncher {
             guard let self else { return }
             do {
                 let app = try await NSWorkspace.shared.openApplication(at: game.appURL, configuration: config)
-                self.isLaunching = false
-                self.activeApp = app
-                self.watchProcessExit(pid: app.processIdentifier)
+                isLaunching = false
+                activeApp = app
+                watchProcessExit(pid: app.processIdentifier)
                 app.activate()
-                self.onGameStarted?()
+                onGameStarted?()
             } catch {
-                self.isLaunching = false
-                self.activeApp = nil
-                self.activeAppURL = nil
-                self.onLaunchFailed?(error.localizedDescription)
+                isLaunching = false
+                activeApp = nil
+                activeAppURL = nil
+                onLaunchFailed?(error.localizedDescription)
             }
         }
     }

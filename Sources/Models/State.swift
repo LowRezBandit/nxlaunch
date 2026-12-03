@@ -7,17 +7,17 @@ enum SortMode: String, Codable {
 
     var label: String {
         switch self {
-        case .recent: return "Recent"
-        case .alphabetical: return "A–Z"
-        case .reverseAlphabetical: return "Z–A"
+        case .recent: "Recent"
+        case .alphabetical: "A–Z"
+        case .reverseAlphabetical: "Z–A"
         }
     }
 
     func toggled() -> SortMode {
         switch self {
-        case .recent: return .alphabetical
-        case .alphabetical: return .reverseAlphabetical
-        case .reverseAlphabetical: return .recent
+        case .recent: .alphabetical
+        case .alphabetical: .reverseAlphabetical
+        case .reverseAlphabetical: .recent
         }
     }
 }
@@ -27,7 +27,7 @@ enum GridLayout: String, Codable {
     case cozy = "4x3"
     case showcase = "3x2"
     case shelfMedium = "shelf_m"
-    case shelf = "shelf"
+    case shelf
 
     var isShelf: Bool {
         self == .shelf || self == .shelfMedium
@@ -35,40 +35,40 @@ enum GridLayout: String, Codable {
 
     var columns: Int {
         switch self {
-        case .compact: return 5
-        case .cozy: return 4
-        case .showcase: return 3
-        case .shelfMedium: return 6
-        case .shelf: return 4
+        case .compact: 5
+        case .cozy: 4
+        case .showcase: 3
+        case .shelfMedium: 6
+        case .shelf: 4
         }
     }
 
     var visibleRows: Int {
         switch self {
-        case .compact: return 4
-        case .cozy: return 3
-        case .showcase: return 2
-        case .shelfMedium, .shelf: return 1
+        case .compact: 4
+        case .cozy: 3
+        case .showcase: 2
+        case .shelfMedium, .shelf: 1
         }
     }
 
     var label: String {
         switch self {
-        case .compact: return "Grid S"
-        case .cozy: return "Grid M"
-        case .showcase: return "Grid L"
-        case .shelfMedium: return "Shelf M"
-        case .shelf: return "Shelf L"
+        case .compact: "Grid S"
+        case .cozy: "Grid M"
+        case .showcase: "Grid L"
+        case .shelfMedium: "Shelf M"
+        case .shelf: "Shelf L"
         }
     }
 
     func toggled() -> GridLayout {
         switch self {
-        case .compact: return .cozy
-        case .cozy: return .showcase
-        case .showcase: return .shelfMedium
-        case .shelfMedium: return .shelf
-        case .shelf: return .compact
+        case .compact: .cozy
+        case .cozy: .showcase
+        case .showcase: .shelfMedium
+        case .shelfMedium: .shelf
+        case .shelf: .compact
         }
     }
 }
@@ -129,7 +129,8 @@ struct LauncherState: Codable {
 
     static func load() -> LauncherState {
         guard let data = try? Data(contentsOf: stateURL),
-              let decoded = try? JSONDecoder().decode(LauncherState.self, from: data) else {
+              let decoded = try? JSONDecoder().decode(LauncherState.self, from: data)
+        else {
             return .empty
         }
         return decoded

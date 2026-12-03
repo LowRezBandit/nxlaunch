@@ -46,7 +46,8 @@ enum GameScanner {
                   at: dir,
                   includingPropertiesForKeys: [.isAliasFileKey, .isSymbolicLinkKey, .isDirectoryKey],
                   options: [.skipsHiddenFiles]
-              ) else {
+              )
+        else {
             return
         }
 
@@ -54,7 +55,8 @@ enum GameScanner {
             if let resolved = resolveAppBundle(at: item) {
                 let canonical = resolved.standardizedFileURL.path
                 if !seenResolvedPaths.contains(canonical),
-                   let entry = readEntry(appURL: resolved, onlyNxnative: onlyNxnative) {
+                   let entry = readEntry(appURL: resolved, onlyNxnative: onlyNxnative)
+                {
                     seenResolvedPaths.insert(canonical)
                     results.append(entry)
                 }
@@ -99,7 +101,8 @@ enum GameScanner {
             .appendingPathComponent("Info.plist", isDirectory: false)
 
         guard let data = try? Data(contentsOf: infoURL),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else {
             return nil
         }
 

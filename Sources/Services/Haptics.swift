@@ -19,7 +19,8 @@ enum Haptics {
     static func play(_ cue: HapticCue) {
         guard isEnabled,
               let controller = GCController.controllers().first(where: { $0.haptics != nil }),
-              let haptics = controller.haptics else {
+              let haptics = controller.haptics
+        else {
             return
         }
         if cue == .tick {
@@ -53,37 +54,36 @@ enum Haptics {
     }
 
     private static func makePattern(for cue: HapticCue) throws -> CHHapticPattern {
-        let events: [CHHapticEvent]
-        switch cue {
+        let events: [CHHapticEvent] = switch cue {
         case .tick:
-            events = [
+            [
                 CHHapticEvent(
                     eventType: .hapticTransient,
                     parameters: [
                         CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.32),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.65)
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.65),
                     ],
                     relativeTime: 0
-                )
+                ),
             ]
         case .bump:
-            events = [
+            [
                 CHHapticEvent(
                     eventType: .hapticTransient,
                     parameters: [
                         CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.65),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.25)
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.25),
                     ],
                     relativeTime: 0
-                )
+                ),
             ]
         case .launch:
-            events = [
+            [
                 CHHapticEvent(
                     eventType: .hapticContinuous,
                     parameters: [
                         CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.45),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.4)
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.4),
                     ],
                     relativeTime: 0,
                     duration: 0.16
@@ -92,10 +92,10 @@ enum Haptics {
                     eventType: .hapticTransient,
                     parameters: [
                         CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.8),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.75)
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.75),
                     ],
                     relativeTime: 0.16
-                )
+                ),
             ]
         }
         return try CHHapticPattern(events: events, parameters: [])

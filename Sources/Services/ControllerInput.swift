@@ -182,12 +182,17 @@ final class ControllerInput {
         let up = gp.dpad.up.isPressed || gp.leftThumbstick.yAxis.value > stickDeadzone
         let down = gp.dpad.down.isPressed || gp.leftThumbstick.yAxis.value < -stickDeadzone
 
-        let newDir: NavDirection?
-        if left && !right { newDir = .left }
-        else if right && !left { newDir = .right }
-        else if up && !down { newDir = .up }
-        else if down && !up { newDir = .down }
-        else { newDir = nil }
+        let newDir: NavDirection? = if left, !right {
+            .left
+        } else if right, !left {
+            .right
+        } else if up, !down {
+            .up
+        } else if down, !up {
+            .down
+        } else {
+            nil
+        }
         if newDir != activeDirection {
             activeDirection = newDir
             stopRepeat()
@@ -198,43 +203,63 @@ final class ControllerInput {
         }
 
         let a = gp.buttonA.isPressed
-        if a && !wasAPressed { onPlay?() }
+        if a, !wasAPressed {
+            onPlay?()
+        }
         wasAPressed = a
 
         let b = gp.buttonB.isPressed
-        if b && !wasBPressed { onBack?() }
+        if b, !wasBPressed {
+            onBack?()
+        }
         wasBPressed = b
 
         let y = gp.buttonY.isPressed
-        if y && !wasYPressed { onToggleSort?() }
+        if y, !wasYPressed {
+            onToggleSort?()
+        }
         wasYPressed = y
 
         let x = gp.buttonX.isPressed
-        if x && !wasXPressed { onRescan?() }
+        if x, !wasXPressed {
+            onRescan?()
+        }
         wasXPressed = x
 
         let lb = gp.leftShoulder.isPressed
-        if lb && !wasLeftShoulderPressed { onPageUp?() }
+        if lb, !wasLeftShoulderPressed {
+            onPageUp?()
+        }
         wasLeftShoulderPressed = lb
 
         let rb = gp.rightShoulder.isPressed
-        if rb && !wasRightShoulderPressed { onPageDown?() }
+        if rb, !wasRightShoulderPressed {
+            onPageDown?()
+        }
         wasRightShoulderPressed = rb
 
         let lt = gp.leftTrigger.isPressed
-        if lt && !wasLeftTriggerPressed { onPageUp?() }
+        if lt, !wasLeftTriggerPressed {
+            onPageUp?()
+        }
         wasLeftTriggerPressed = lt
 
         let rt = gp.rightTrigger.isPressed
-        if rt && !wasRightTriggerPressed { onPageDown?() }
+        if rt, !wasRightTriggerPressed {
+            onPageDown?()
+        }
         wasRightTriggerPressed = rt
 
         let grid = (gp.buttonOptions?.isPressed ?? false) || (gp.rightThumbstickButton?.isPressed ?? false)
-        if grid && !wasGridPressed { onToggleGrid?() }
+        if grid, !wasGridPressed {
+            onToggleGrid?()
+        }
         wasGridPressed = grid
 
         let menu = gp.buttonMenu.isPressed
-        if menu && !wasMenuPressed { onMenu?() }
+        if menu, !wasMenuPressed {
+            onMenu?()
+        }
         wasMenuPressed = menu
     }
 
@@ -243,9 +268,9 @@ final class ControllerInput {
         repeatTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 240_000_000)
             var ticks = 0
-            while let self, !Task.isCancelled, !self.isPaused, self.activeDirection == dir {
+            while let self, !Task.isCancelled, !self.isPaused, activeDirection == dir {
                 ticks += 1
-                self.onNavigate?(dir, true)
+                onNavigate?(dir, true)
                 let intervalNs: UInt64 = ticks >= 4 ? 65_000_000 : 100_000_000
                 try? await Task.sleep(nanoseconds: intervalNs)
             }

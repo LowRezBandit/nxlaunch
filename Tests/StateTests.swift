@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 @testable import nxLaunchCore
+import Testing
 
 @Suite("State")
 struct StateTests {
@@ -35,12 +35,14 @@ struct StateTests {
     func legacyOnboardingInference() throws {
         let emptyJSON = #"{}"#
         let emptyState = try JSONDecoder().decode(
-            LauncherState.self, from: try #require(emptyJSON.data(using: .utf8)))
+            LauncherState.self, from: #require(emptyJSON.data(using: .utf8))
+        )
         #expect(emptyState.hasCompletedOnboarding == false)
 
         let playedJSON = #"{"last_played": {"0100000000010000": 1700000000}}"#
         let playedState = try JSONDecoder().decode(
-            LauncherState.self, from: try #require(playedJSON.data(using: .utf8)))
+            LauncherState.self, from: #require(playedJSON.data(using: .utf8))
+        )
         #expect(playedState.hasCompletedOnboarding == true)
         #expect(playedState.sortMode == .recent)
         #expect(playedState.gridLayout == .compact)

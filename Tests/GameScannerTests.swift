@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 @testable import nxLaunchCore
+import Testing
 
 @Suite("GameScanner")
 struct GameScannerTests {
@@ -24,7 +24,8 @@ struct GameScannerTests {
         try FileManager.default.createDirectory(at: resourcesURL, withIntermediateDirectories: true)
 
         let plistData = try PropertyListSerialization.data(
-            fromPropertyList: plist, format: .xml, options: 0)
+            fromPropertyList: plist, format: .xml, options: 0
+        )
         try plistData.write(to: contentsURL.appendingPathComponent("Info.plist"))
 
         if let iconFileName {
@@ -90,7 +91,8 @@ struct GameScannerTests {
         let hiddenUnderscore = root.appendingPathComponent("_cache", isDirectory: true)
         try FileManager.default.createDirectory(at: tooDeep, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(
-            at: hiddenUnderscore, withIntermediateDirectories: true)
+            at: hiddenUnderscore, withIntermediateDirectories: true
+        )
 
         let gameURL = try createAppBundle(
             in: sub2,

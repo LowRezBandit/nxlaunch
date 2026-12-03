@@ -19,23 +19,23 @@ enum LauncherBackgroundStyle: String, Codable, CaseIterable {
 
     var usesNeutralBorder: Bool {
         switch self {
-        case .dynamic, .black, .slate: return false
-        case .red, .blue, .green, .orange, .yellow, .purple, .pink: return true
+        case .dynamic, .black, .slate: false
+        case .red, .blue, .green, .orange, .yellow, .purple, .pink: true
         }
     }
 
     var swatchColor: NSColor? {
         switch self {
-        case .dynamic: return nil
-        case .black: return NSColor.black
-        case .slate: return NSColor(srgbRed: 0.32, green: 0.35, blue: 0.41, alpha: 1.0)
-        case .red: return NSColor(srgbRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0)
-        case .blue: return NSColor(srgbRed: 0.15, green: 0.42, blue: 0.94, alpha: 1.0)
-        case .green: return NSColor(srgbRed: 0.10, green: 0.66, blue: 0.32, alpha: 1.0)
-        case .orange: return NSColor(srgbRed: 0.94, green: 0.48, blue: 0.12, alpha: 1.0)
-        case .yellow: return NSColor(srgbRed: 0.93, green: 0.76, blue: 0.14, alpha: 1.0)
-        case .purple: return NSColor(srgbRed: 0.54, green: 0.25, blue: 0.92, alpha: 1.0)
-        case .pink: return NSColor(srgbRed: 0.92, green: 0.28, blue: 0.60, alpha: 1.0)
+        case .dynamic: nil
+        case .black: NSColor.black
+        case .slate: NSColor(srgbRed: 0.32, green: 0.35, blue: 0.41, alpha: 1.0)
+        case .red: NSColor(srgbRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0)
+        case .blue: NSColor(srgbRed: 0.15, green: 0.42, blue: 0.94, alpha: 1.0)
+        case .green: NSColor(srgbRed: 0.10, green: 0.66, blue: 0.32, alpha: 1.0)
+        case .orange: NSColor(srgbRed: 0.94, green: 0.48, blue: 0.12, alpha: 1.0)
+        case .yellow: NSColor(srgbRed: 0.93, green: 0.76, blue: 0.14, alpha: 1.0)
+        case .purple: NSColor(srgbRed: 0.54, green: 0.25, blue: 0.92, alpha: 1.0)
+        case .pink: NSColor(srgbRed: 0.92, green: 0.28, blue: 0.60, alpha: 1.0)
         }
     }
 }
@@ -61,7 +61,7 @@ struct LauncherConfig: Codable {
         case hapticsEnabled = "haptics_enabled"
         case keepScreenAwake = "keep_screen_awake"
         case showBatteryPercentage = "show_battery_percentage"
-        case fullscreen = "fullscreen"
+        case fullscreen
         case backgroundStyle = "background_style"
     }
 
@@ -144,7 +144,8 @@ struct LauncherConfig: Codable {
         }
 
         guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(LauncherConfig.self, from: data) else {
+              let decoded = try? JSONDecoder().decode(LauncherConfig.self, from: data)
+        else {
             return defaultConfig
         }
         return decoded

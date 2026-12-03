@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 @testable import nxLaunchCore
+import Testing
 
 @Suite("Config")
 struct ConfigTests {

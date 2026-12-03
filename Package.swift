@@ -4,10 +4,10 @@ import PackageDescription
 let package = Package(
     name: "nxLaunch",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v14),
     ],
     products: [
-        .library(name: "nxLaunchCore", targets: ["nxLaunchCore"])
+        .library(name: "nxLaunchCore", targets: ["nxLaunchCore"]),
     ],
     targets: [
         .target(
@@ -15,7 +15,7 @@ let package = Package(
             path: "Sources",
             exclude: ["App/main.swift"],
             swiftSettings: [
-                .swiftLanguageMode(.v5)
+                .swiftLanguageMode(.v5),
             ]
         ),
         .testTarget(
@@ -23,7 +23,7 @@ let package = Package(
             dependencies: ["nxLaunchCore"],
             path: "Tests",
             swiftSettings: [
-                .swiftLanguageMode(.v5)
+                .swiftLanguageMode(.v5),
             ]
         ),
     ]
