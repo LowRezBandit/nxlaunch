@@ -71,13 +71,13 @@ Everything feels snappy and responsive, complete with audio feedback and control
 Configure per-game settings before you launch.
 
 <p align="center">
-  <img src="docs/screenshots/game-settings.jpg" alt="Game Settings" width="85%" />
+  <img src="docs/screenshots/game-settings.jpg" alt="Game Settings" width="100%" />
 </p>
 
 Manage your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever you need it.
 
 <p align="center">
-  <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="85%" />
+  <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="100%" />
 </p>
 
 ### Fast & Lightweight
