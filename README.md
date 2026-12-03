@@ -4,7 +4,7 @@
 
 # nxLaunch
 
-The console-feeling, lightweight, TV-mode launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
+A sleek, controller-friendly TV launcher for your **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
 
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
@@ -22,21 +22,25 @@ The console-feeling, lightweight, TV-mode launcher for **[nxnative](https://gith
 
 ## Pick Up. Press Play.
 
-### Built for the Couch.
+### Built for the Couch
 
 Lean back with your favorite controller—Xbox, PlayStation, or Switch, they just work.
 
-Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
-
-### Your Games, Your Way.
-
-Switch between layouts seamlessly with a press of a button.
-
 <p align="center">
-  <img src="docs/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" />
+  <img src="docs/screenshots/hero-bg-blue.jpg" alt="Hero Mode" width="100%" />
 </p>
 
-### Themes & Backdrops.
+Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
+
+### Your Games, Your Way
+
+Switch between layouts seamlessly with the press of a button.
+
+<p align="center">
+  <img src="docs/screenshots/layout-modes.gif" alt="Layout Modes" width="100%" />
+</p>
+
+### Themes & Backdrops
 
 #### Dynamic Backdrop
 
@@ -54,31 +58,31 @@ Have a favorite color? Lock in any of the 9 presets.
   <img src="docs/screenshots/static-themes.gif" alt="Custom Static Themes" width="100%" />
 </p>
 
-### Native Console Feel.
+### That Native Console Feel
 
-Everything feels great-fast, responsive plus audio feedback and controller haptics. Launch straight into fullscreen and return to nxLaunch seamlessly when you quit.
+Everything feels snappy and responsive, complete with audio feedback and controller haptics. Launch straight into fullscreen and return to nxLaunch seamlessly when you quit.
 
 <p align="center">
   <img src="docs/screenshots/launch-spotlight.jpg" alt="Spotlight Launch" width="100%" />
 </p>
 
-### Controller-First Design.
+### Controller-First Design
 
-Configure your game settings before launch.
+Configure per-game settings before you launch.
 
 <p align="center">
   <img src="docs/screenshots/game-settings.jpg" alt="Game Settings" width="85%" />
 </p>
 
-Also your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever need.
+Manage your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever you need it.
 
 <p align="center">
   <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="85%" />
 </p>
 
-### Fast & Lightweight.
+### Fast & Lightweight
 
-Written in pure native Swift. Launches in an instant and stays ultra light on memory so every bit of performance goes to your games.
+Written in pure native Swift. Launches in an instant and stays ultra-light on memory so every bit of performance goes to your games.
 
 <!--<br />
 
