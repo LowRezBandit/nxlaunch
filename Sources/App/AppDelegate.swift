@@ -39,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingRescan = false
     private var pendingRescanFeedback = false
     private var isLaunchPending = false
+    private var activeGameKey: String?
+    private var activeGameStartedAt: Date?
     private var lastGameExitAt: Date = .distantPast
     private var knownGameCount: Int?
     private var saveStateTask: Task<Void, Never>?
@@ -46,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let launcherWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        state.gridLayout = state.gridLayout.normalized(onlineMetadataEnabled: config.onlineMetadataEnabled)
         applyConfigSideEffects()
         setupMenu()
         setupWindow()
@@ -266,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SoundFX.play(.stop)
                 NSApp.terminate(nil)
             } else {
-                launchSelected(fullscreenDirect: true)
+                launcherView.handlePrimaryConfirm()
             }
         }
         controller.onBack = { [weak self] in
@@ -279,12 +282,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 setSettingsOpen(false)
             } else if isGameOptionsOpen {
                 setGameOptionsOpen(false)
+            } else if !isQuitPromptOpen, launcherView.handleSecondaryBack() {
+                return
             } else {
                 setQuitPrompt(!isQuitPromptOpen)
             }
         }
         controller.onMenu = { [weak self] in
-            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isGameOptionsOpen else { return }
+            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isGameOptionsOpen,
+                  !self.launcherView.isModalOpen
+            else { return }
             if isQuitPromptOpen {
                 setQuitPrompt(false)
             }
@@ -296,7 +303,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 gameOptionsView.triggerPlay()
                 return
             }
-            guard !isFolderPickerOpen, !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            guard !isFolderPickerOpen, !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen,
+                  !launcherView.isModalOpen
+            else { return }
             setGameOptionsOpen(true)
         }
         controller.onRescan = { [weak self] in
@@ -305,7 +314,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 folderPickerView.goUp()
                 return
             }
-            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen,
+                  !launcherView.isModalOpen
+            else { return }
             rescanGames(playFeedback: true)
         }
         controller.onToggleSort = { [weak self] in
@@ -318,12 +329,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 gameOptionsView.resetFocusedOrAll()
                 return
             }
-            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !launcherView.isModalOpen else { return }
             toggleSortMode()
         }
         controller.onToggleGrid = { [weak self] in
             guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isQuitPromptOpen,
-                  !self.isSettingsOpen, !self.isGameOptionsOpen
+                  !self.isSettingsOpen, !self.isGameOptionsOpen, !self.launcherView.isModalOpen
             else { return }
             toggleGridLayout()
         }
@@ -333,7 +344,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 folderPickerView.pageSelection(-1)
                 return
             }
-            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen,
+                  !launcherView.isModalOpen
+            else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
             launcherView.pageSelection(-1)
         }
@@ -343,7 +356,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 folderPickerView.pageSelection(1)
                 return
             }
-            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen else { return }
+            guard !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen,
+                  !launcherView.isModalOpen
+            else { return }
             NSCursor.setHiddenUntilMouseMoves(true)
             launcherView.pageSelection(1)
         }
@@ -489,29 +504,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case 124: launcherView.moveSelection(.right, isRepeat: isRepeat) // Right Arrow
             case 125: launcherView.moveSelection(.down, isRepeat: isRepeat) // Down Arrow
             case 126: launcherView.moveSelection(.up, isRepeat: isRepeat) // Up Arrow
-            case 116: launcherView.pageSelection(-1) // Page Up
-            case 121: launcherView.pageSelection(1) // Page Down
-            case 115: launcherView.jumpToEdge(top: true) // Home
-            case 119: launcherView.jumpToEdge(top: false) // End
-            case 48: // Tab
-                toggleSortMode()
-            case 36, 76: launchSelected(fullscreenDirect: true) // Return / Enter
-            case 53: setQuitPrompt(true) // Escape
-            case 49: // Space
-                setGameOptionsOpen(true)
+            case 36, 76: launcherView.handlePrimaryConfirm() // Return / Enter
+            case 53: // Escape
+                if !launcherView.handleSecondaryBack() {
+                    setQuitPrompt(true)
+                }
             default:
-                if chars == "r" {
-                    rescanGames(playFeedback: true)
-                } else if chars == "o" {
+                if launcherView.isModalOpen {
+                    return
+                }
+                switch keyCode {
+                case 116: launcherView.pageSelection(-1) // Page Up
+                case 121: launcherView.pageSelection(1) // Page Down
+                case 115: launcherView.jumpToEdge(top: true) // Home
+                case 119: launcherView.jumpToEdge(top: false) // End
+                case 48: // Tab
+                    toggleSortMode()
+                case 49: // Space
                     setGameOptionsOpen(true)
-                } else if chars == "g" {
-                    toggleGridLayout()
-                } else if chars == "[" {
-                    launcherView.pageSelection(-1)
-                } else if chars == "]" {
-                    launcherView.pageSelection(1)
-                } else if chars == "," {
-                    setSettingsOpen(true)
+                default:
+                    if chars == "r" {
+                        rescanGames(playFeedback: true)
+                    } else if chars == "o" {
+                        setGameOptionsOpen(true)
+                    } else if chars == "g" {
+                        toggleGridLayout()
+                    } else if chars == "[" {
+                        launcherView.pageSelection(-1)
+                    } else if chars == "]" {
+                        launcherView.pageSelection(1)
+                    } else if chars == "," {
+                        setSettingsOpen(true)
+                    }
                 }
             }
         }
@@ -520,6 +544,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             config = updated
             config.save()
+            let normalizedLayout = state.gridLayout.normalized(onlineMetadataEnabled: config.onlineMetadataEnabled)
+            if normalizedLayout != state.gridLayout {
+                state.gridLayout = normalizedLayout
+                state.save()
+                launcherView?.setGridLayout(normalizedLayout)
+            }
             applyConfigSideEffects()
             if needsRescan {
                 rescanGames()
@@ -531,7 +561,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsView.onRescanLibrary = { [weak self] in
             guard let self else { return }
             setSettingsOpen(false)
-            rescanGames(playFeedback: true)
+            if config.onlineMetadataEnabled {
+                rescanGames(playFeedback: true, forceMetadataRefresh: true)
+            } else {
+                Task {
+                    await MetadataService.shared.clearCache()
+                    await MainActor.run {
+                        self.launcherView.clearMetadata()
+                        self.rescanGames(playFeedback: true)
+                    }
+                }
+            }
         }
         settingsView.onClose = { [weak self] in
             self?.setSettingsOpen(false)
@@ -590,12 +630,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         gameLauncher.onGameStarted = { [weak self] in
-            self?.launcherView.fadeLaunchContentToBlack()
-            self?.launcherView.setStatusMessage(nil)
+            guard let self else { return }
+            activeGameStartedAt = Date()
+            launcherView.fadeLaunchContentToBlack()
+            launcherView.setStatusMessage(nil)
         }
         gameLauncher.onGameExited = { [weak self] in
             guard let self else { return }
-            lastGameExitAt = Date()
+            let now = Date()
+            lastGameExitAt = now
+            if let key = activeGameKey, let startedAt = activeGameStartedAt {
+                let elapsed = max(0, now.timeIntervalSince(startedAt))
+                if elapsed > 0 {
+                    state.playTimeSeconds[key, default: 0] += elapsed
+                    state.save()
+                    launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
+                }
+            }
+            activeGameKey = nil
+            activeGameStartedAt = nil
             SoundFX.play(.wake)
             applyLauncherPresentation()
             activateLauncher()
@@ -614,6 +667,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         gameLauncher.onLaunchFailed = { [weak self] msg in
             SoundFX.play(.error)
+            self?.activeGameKey = nil
+            self?.activeGameStartedAt = nil
             self?.launcherView.setLaunchingGame(nil)
             self?.launcherView.showToast(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)
         }
@@ -685,6 +740,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Haptics.isEnabled = config.hapticsEnabled
         launcherView?.setBackgroundStyle(config.backgroundStyle, animated: true)
         launcherView?.setShowBatteryPercentage(config.showBatteryPercentage)
+        launcherView?.setOnlineMetadataEnabled(config.onlineMetadataEnabled)
+        launcherView?.setHeroBackdropEnabled(config.heroBackdropEnabled)
         applyWindowMode()
         if config.keepScreenAwake {
             acquireSleepAssertion()
@@ -794,7 +851,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func rescanGames(playFeedback: Bool = false) {
+    private func rescanGames(playFeedback: Bool = false, forceMetadataRefresh: Bool = false) {
         if isScanning {
             pendingRescan = true
             pendingRescanFeedback = pendingRescanFeedback || playFeedback
@@ -847,7 +904,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 isScanning = false
                 launcherView.setScanning(false)
                 launcherView.setGames(games, config: config, selectedKey: state.lastSelectedKey, sortMode: state.sortMode, gridLayout: state.gridLayout)
+                launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
                 launcherView.updateControllerStatus(controller.currentStatus(), sortMode: state.sortMode, gridLayout: state.gridLayout)
+
+                let titleIDs = games.map(\.titleID).filter { !$0.isEmpty }
+                if !titleIDs.isEmpty {
+                    let allowOnline = activeConfig.onlineMetadataEnabled
+                    let targetLauncherView = launcherView
+                    Task {
+                        if !forceMetadataRefresh {
+                            let cached = await MetadataService.shared.loadCachedMetadata(for: titleIDs)
+                            if !cached.isEmpty {
+                                await MainActor.run {
+                                    targetLauncherView?.updateMetadata(cached)
+                                }
+                            }
+                        }
+                        guard allowOnline else { return }
+                        let synced = await MetadataService.shared.syncMissingMetadata(
+                            for: titleIDs,
+                            forceRefresh: forceMetadataRefresh
+                        )
+                        guard !synced.isEmpty else { return }
+                        await MainActor.run {
+                            if forceMetadataRefresh {
+                                targetLauncherView?.applyRefreshedMetadata(synced)
+                            } else {
+                                targetLauncherView?.updateMetadata(synced)
+                            }
+                        }
+                    }
+                }
 
                 if playFeedback {
                     SoundFX.stop(.loading)
@@ -889,7 +976,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func toggleGridLayout() {
         SoundFX.play(.expand)
         Haptics.play(.tick)
-        state.gridLayout = state.gridLayout.toggled()
+        state.gridLayout = state.gridLayout.toggled(onlineMetadataEnabled: config.onlineMetadataEnabled)
         state.save()
         launcherView.setGridLayout(state.gridLayout)
     }
@@ -906,9 +993,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Haptics.play(.launch)
         launcherView.playLaunchPressIn()
         let key = LauncherState.key(for: game)
+        activeGameKey = key
+        activeGameStartedAt = Date()
         state.lastSelectedKey = key
         state.lastPlayed[key] = Date().timeIntervalSince1970
         state.save()
+        launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 60_000_000)
             guard let self else { return }

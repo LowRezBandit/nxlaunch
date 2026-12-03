@@ -6,12 +6,14 @@ final class SettingsView: NSView {
     enum Row: Int, CaseIterable {
         case gamesDir
         case onlyNxnative
+        case onlineMetadata
         case rescanLibrary
         case soundsEnabled
         case hapticsEnabled
         case keepScreenAwake
         case showBatteryPercentage
         case backgroundStyle
+        case heroBackdrop
         case fullscreen
     }
 
@@ -101,7 +103,8 @@ final class SettingsView: NSView {
                 [
                     "Games Folder",
                     "Scan only nxnative Games",
-                    "Rescan Library",
+                    "Game Info & Artwork",
+                    "Refresh Game Info & Art",
                 ]
             ),
             (
@@ -117,6 +120,7 @@ final class SettingsView: NSView {
                 "APPEARANCE",
                 [
                     "Background Theme",
+                    "Hero Backdrop Images",
                     "Fullscreen Toggle",
                 ]
             ),
@@ -134,18 +138,20 @@ final class SettingsView: NSView {
                 let rowIndex = rowViews.count
                 let row = SettingsRowView(title: title)
                 row.onSelect = { [weak self] in
-                    guard let self else { return }
+                    guard let self else { return false }
                     let currentMouse = NSEvent.mouseLocation
                     if let last = lastMouseLocation,
                        hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
                     {
-                        return
+                        return false
                     }
                     lastMouseLocation = currentMouse
-                    guard selectedRow != rowIndex else { return }
-                    selectedRow = rowIndex
-                    SoundFX.play(.focus)
-                    refreshRows()
+                    if selectedRow != rowIndex {
+                        selectedRow = rowIndex
+                        SoundFX.play(.focus)
+                        refreshRows()
+                    }
+                    return true
                 }
                 row.onActivate = { [weak self] in
                     guard let self else { return }
@@ -219,6 +225,7 @@ final class SettingsView: NSView {
         self.config = config
         selectedRow = 0
         lastMouseLocation = NSEvent.mouseLocation
+        rowViews.forEach { $0.clearHover() }
         refreshRows(animated: false)
         updateHints(controllerStatus: controllerStatus)
 
@@ -270,6 +277,8 @@ final class SettingsView: NSView {
             return
         }
         selectedRow = next
+        lastMouseLocation = NSEvent.mouseLocation
+        rowViews.forEach { $0.clearHover() }
         SoundFX.play(.focus)
         Haptics.play(.tick)
         refreshRows()
@@ -308,8 +317,8 @@ final class SettingsView: NSView {
             onConfigChanged?(config, true)
         case .rescanLibrary:
             break
-        case .onlyNxnative, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
-             .fullscreen:
+        case .onlyNxnative, .onlineMetadata, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
+             .heroBackdrop, .fullscreen:
             toggleRow(row)
         case .backgroundStyle:
             let options = LauncherBackgroundStyle.allCases
@@ -341,8 +350,8 @@ final class SettingsView: NSView {
             // Horizontal picker is changed with Left/Right; A confirms without advancing
             SoundFX.play(.check)
             Haptics.play(.tick)
-        case .onlyNxnative, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
-             .fullscreen:
+        case .onlyNxnative, .onlineMetadata, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
+             .heroBackdrop, .fullscreen:
             toggleRow(row)
         }
     }
@@ -355,6 +364,12 @@ final class SettingsView: NSView {
             Haptics.play(.tick)
             refreshRows()
             onConfigChanged?(config, true)
+        case .onlineMetadata:
+            config.onlineMetadataEnabled.toggle()
+            SoundFX.play(config.onlineMetadataEnabled ? .toggleOn : .toggleOff)
+            Haptics.play(.tick)
+            refreshRows()
+            onConfigChanged?(config, false)
         case .soundsEnabled:
             config.soundsEnabled.toggle()
             SoundFX.isEnabled = config.soundsEnabled
@@ -378,6 +393,12 @@ final class SettingsView: NSView {
         case .showBatteryPercentage:
             config.showBatteryPercentage.toggle()
             SoundFX.play(config.showBatteryPercentage ? .toggleOn : .toggleOff)
+            Haptics.play(.tick)
+            refreshRows()
+            onConfigChanged?(config, false)
+        case .heroBackdrop:
+            config.heroBackdropEnabled.toggle()
+            SoundFX.play(config.heroBackdropEnabled ? .toggleOn : .toggleOff)
             Haptics.play(.tick)
             refreshRows()
             onConfigChanged?(config, false)
@@ -450,8 +471,13 @@ final class SettingsView: NSView {
             selected: selectedRow == Row.onlyNxnative.rawValue,
             animated: animated
         )
+        rowViews[Row.onlineMetadata.rawValue].configure(
+            isOn: config.onlineMetadataEnabled,
+            selected: selectedRow == Row.onlineMetadata.rawValue,
+            animated: animated
+        )
         rowViews[Row.rescanLibrary.rawValue].configure(
-            text: "Rescan Now",
+            text: "Refresh Now",
             steppable: false,
             selected: selectedRow == Row.rescanLibrary.rawValue
         )
@@ -487,6 +513,11 @@ final class SettingsView: NSView {
                 refreshRows()
                 onConfigChanged?(config, false)
             }
+        )
+        rowViews[Row.heroBackdrop.rawValue].configure(
+            isOn: config.heroBackdropEnabled,
+            selected: selectedRow == Row.heroBackdrop.rawValue,
+            animated: animated
         )
         rowViews[Row.fullscreen.rawValue].configure(
             isOn: config.fullscreen,
@@ -679,7 +710,7 @@ private final class SettingsRowView: NSView {
     private var isRowSelected = false
     private var trackingAreaRef: NSTrackingArea?
 
-    var onSelect: (() -> Void)?
+    var onSelect: (() -> Bool)?
     var onActivate: (() -> Void)?
     private var onStep: ((Int) -> Void)?
     private var onBrowse: (() -> Void)?
@@ -793,9 +824,15 @@ private final class SettingsRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard onSelect?() == true else { return }
         isHovered = true
         applySelectionStyle(isRowSelected)
-        onSelect?()
+    }
+
+    func clearHover() {
+        guard isHovered else { return }
+        isHovered = false
+        applySelectionStyle(isRowSelected)
     }
 
     override func mouseExited(with event: NSEvent) {

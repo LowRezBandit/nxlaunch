@@ -4,7 +4,7 @@
 
 # nxLaunch
 
-An ultra lightweight, controller-first, TV-mode macOS launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
+The console-feeling, lightweight, TV-mode launcher for **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
 
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
@@ -14,7 +14,7 @@ An ultra lightweight, controller-first, TV-mode macOS launcher for **[nxnative](
 <br />
 <br />
 
-<img src="docs/screenshots/grid-hero.jpg" alt="nxLaunch Grid Mode" width="100%" />
+<img src="docs/screenshots/hero.jpg" alt="nxLaunch Hero Mode" width="100%" />
 
 </div>
 
@@ -24,11 +24,13 @@ An ultra lightweight, controller-first, TV-mode macOS launcher for **[nxnative](
 
 ### Built for the Couch.
 
-Lean back with your favorite controller—Xbox, PlayStation, or Switch—and button icons adapt automatically. Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
+Lean back with your favorite controller—Xbox, PlayStation, or Switch, they just work.
 
-### Your Library, Your Way.
+Prefer a desk? Full mouse, trackpad, and keyboard support are built right in.
 
-Switch between five layouts seamlessly.
+### Your Games, Your Way.
+
+Switch between layouts seamlessly with a press of a button.
 
 <p align="center">
   <img src="docs/screenshots/layout-modes.gif" alt="Five Layout Modes" width="100%" />
@@ -41,26 +43,26 @@ Switch between five layouts seamlessly.
 Let the UI adapt automatically to each game you highlight.
 
 <p align="center">
-  <img src="docs/screenshots/dynamic-selection.gif" alt="Dynamic Selection Backdrop" width="100%" />
+  <img src="docs/screenshots/grid-dynamic.gif" alt="Dynamic Selection Backdrop" width="100%" />
 </p>
 
 #### Static Color Themes
 
-Prefer a consistent look? Lock in any of the 9 preset color themes.
+Have a favorite color? Lock in any of the 9 presets.
 
 <p align="center">
   <img src="docs/screenshots/static-themes.gif" alt="Custom Static Themes" width="100%" />
 </p>
 
-### Pure Console Feel.
+### Native Console Feel.
 
-Everything feels great-tactile with audio feedback and controller haptics. Launch straight into fullscreen gameplay and return to nxLaunch seamlessly when you quit.
+Everything feels great-fast, responsive plus audio feedback and controller haptics. Launch straight into fullscreen and return to nxLaunch seamlessly when you quit.
 
 <p align="center">
-  <img src="docs/screenshots/launch-spotlight.jpg" alt="Spotlight Launch" width="85%" />
+  <img src="docs/screenshots/launch-spotlight.jpg" alt="Spotlight Launch" width="100%" />
 </p>
 
-### Controller-First Settings.
+### Controller-First Design.
 
 Configure your game settings before launch.
 
@@ -68,7 +70,7 @@ Configure your game settings before launch.
   <img src="docs/screenshots/game-settings.jpg" alt="Game Settings" width="85%" />
 </p>
 
-Also your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever you're at your desk.
+Also your games folder, filters, audio, haptics, and background themes straight from your controller—no mouse or keyboard required—with full pointer support whenever need.
 
 <p align="center">
   <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="85%" />
@@ -78,13 +80,13 @@ Also your games folder, filters, audio, haptics, and background themes straight 
 
 Written in pure native Swift. Launches in an instant and stays ultra light on memory so every bit of performance goes to your games.
 
-<br />
+<!--<br />
 
 <p align="center">
   <img src="docs/perf-banner.svg" alt="nxLaunch Performance — Less than 15 MB Idle Memory, 0% CPU While Gaming, 100% Native Swift & AppKit" width="100%" />
 </p>
 
-<br />
+<br />-->
 
 ### Standalone or with nxCompile.
 
@@ -99,6 +101,8 @@ Point it at any folder—including removable drives with automatic plug-and-play
 </a>
 
 #### Works best with [nxCompile](https://github.com/LowRezBandit/nxcompile)
+
+<img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/docs/screenshots/main-screen.png" alt="nxCompile Screenshot" width="75%" />
 
 Turn your Switch library into native macOS games.
 

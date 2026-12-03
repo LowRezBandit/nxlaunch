@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Hero Layout & Backdrop:** Added a new Hero layout with full-screen game artwork backdrops, along with a setting to turn the backdrop on or off.
+- **Game Details & Screenshot Gallery:** Added automatic online lookup for game descriptions, genres, release dates, publishers, and screenshots, with a full game details view and screenshot gallery.
+- **Play Time & Last Played:** Added automatic tracking for total play time and when each game was last played.
+
+### Changed
+
+- **Sound Effects & App Icon:** Switched UI sound effects to a cleaner minimal sound set and refreshed the app icon.
+
 ## [1.1.0] - 2026-12-03
 
 ### Added

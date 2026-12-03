@@ -245,6 +245,7 @@ final class GameCardView: NSView {
     private var isSelected = false
     private var isHovered = false
     private var shelfLift = false
+    private var heroZoom = false
     private var useNeutralBorder = false
     private var trackingAreaRef: NSTrackingArea?
     private var cachedBorderColor: NSColor?
@@ -322,12 +323,13 @@ final class GameCardView: NSView {
     }
 
     private var selectedScale: CGFloat {
-        shelfLift ? 1.12 : 1.07
+        if heroZoom { return 1.50 }
+        return shelfLift ? 1.12 : 1.07
     }
 
     override func layout() {
         super.layout()
-        let maxScale = selectedScale
+        let maxScale: CGFloat = heroZoom ? 1.12 : selectedScale
         let baseSize = max(48, min(bounds.width / maxScale, bounds.height / maxScale))
         let fontSize = min(24, max(15, round(baseSize * 0.115)))
         let titleH = ceil(fontSize * 1.35)
@@ -369,17 +371,24 @@ final class GameCardView: NSView {
         )
         CATransaction.commit()
 
+        titleClipView.isHidden = heroZoom
         titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
         updateTitleMarquee()
         applySelectionTransform(animated: false)
     }
 
-    func setSelected(_ selected: Bool, shelfLift: Bool = false, animated: Bool) {
-        guard selected != isSelected || shelfLift != self.shelfLift else { return }
-        let shelfChanged = shelfLift != self.shelfLift
+    func setSelected(_ selected: Bool, shelfLift: Bool = false, heroZoom: Bool = false, animated: Bool) {
+        guard selected != isSelected || shelfLift != self.shelfLift || heroZoom != self.heroZoom else { return }
+        let shelfChanged = shelfLift != self.shelfLift || heroZoom != self.heroZoom
         isSelected = selected
         self.shelfLift = shelfLift
+        self.heroZoom = heroZoom
+        layer?.zPosition = selected ? 10 : 0
+        if selected, let parent = superview {
+            parent.addSubview(self, positioned: .above, relativeTo: nil)
+        }
         if shelfChanged {
+            titleClipView.isHidden = heroZoom
             needsLayout = true
         }
         applySelectionTransform(animated: animated)
@@ -1007,8 +1016,1288 @@ private final class PageIndicatorView: NSView {
     }
 }
 
+private final class HeroScreenshotTileView: NSView {
+    private let imageView = NSImageView()
+    private let moreScrim = NSView()
+    private let moreLabel = NSTextField(labelWithString: "")
+    private var trackingAreaRef: NSTrackingArea?
+    private var isHovered = false
+    private var isFocused = false
+    var onActivate: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    private func setup() {
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
+        layer?.borderWidth = 1.25
+        layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
+        translatesAutoresizingMaskIntoConstraints = false
+
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(imageView)
+
+        moreScrim.wantsLayer = true
+        moreScrim.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.58).cgColor
+        moreScrim.translatesAutoresizingMaskIntoConstraints = false
+        moreScrim.isHidden = true
+        addSubview(moreScrim)
+
+        moreLabel.font = .systemFont(ofSize: 24, weight: .bold)
+        moreLabel.textColor = Theme.nxWhite
+        moreLabel.alignment = .center
+        moreLabel.translatesAutoresizingMaskIntoConstraints = false
+        moreScrim.addSubview(moreLabel)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 180),
+            heightAnchor.constraint(equalToConstant: 101),
+            imageView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            imageView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            imageView.topAnchor.constraint(equalTo: topAnchor),
+            imageView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            moreScrim.leadingAnchor.constraint(equalTo: leadingAnchor),
+            moreScrim.trailingAnchor.constraint(equalTo: trailingAnchor),
+            moreScrim.topAnchor.constraint(equalTo: topAnchor),
+            moreScrim.bottomAnchor.constraint(equalTo: bottomAnchor),
+            moreLabel.centerXAnchor.constraint(equalTo: moreScrim.centerXAnchor),
+            moreLabel.centerYAnchor.constraint(equalTo: moreScrim.centerYAnchor),
+        ])
+    }
+
+    func setImage(_ image: NSImage?) {
+        imageView.image = image
+    }
+
+    func setExtraCount(_ extra: Int) {
+        if extra > 0 {
+            moreLabel.stringValue = "+\(extra)"
+            moreScrim.isHidden = false
+        } else {
+            moreLabel.stringValue = ""
+            moreScrim.isHidden = true
+        }
+    }
+
+    func setFocused(_ focused: Bool) {
+        guard isFocused != focused else { return }
+        isFocused = focused
+        applyVisualState(animated: true)
+    }
+
+    private func applyVisualState(animated: Bool) {
+        let scale: CGFloat = isFocused ? 1.06 : (isHovered ? 1.03 : 1.0)
+        let borderColor: CGColor = isFocused
+            ? Theme.nxWhite.cgColor
+            : (isHovered ? Theme.nxWhite.withAlphaComponent(0.55).cgColor : NSColor(white: 1.0, alpha: 0.16).cgColor)
+        let borderWidth: CGFloat = isFocused ? 2.5 : 1.25
+
+        let apply = {
+            self.layer?.borderColor = borderColor
+            self.layer?.borderWidth = borderWidth
+            let size = self.bounds.size
+            if size.width > 0, size.height > 0 {
+                self.layer?.setAffineTransform(
+                    CGAffineTransform(
+                        translationX: size.width * (1 - scale) / 2,
+                        y: size.height * (1 - scale) / 2
+                    ).scaledBy(x: scale, y: scale)
+                )
+            }
+        }
+
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                ctx.allowsImplicitAnimation = true
+                apply()
+            }
+        } else {
+            apply()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        if !isFocused {
+            applyVisualState(animated: true)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if !isFocused {
+            applyVisualState(animated: true)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate?()
+    }
+}
+
+private final class HeroActionButton: NSView {
+    private let stack = NSStackView()
+    private let iconView = NSImageView()
+    private let label = NSTextField(labelWithString: "")
+    private var trackingAreaRef: NSTrackingArea?
+    private var isHovered = false
+    private var isFocused = false
+    private let iconOnly: Bool
+    var onActivate: (() -> Void)?
+
+    init(title: String?, symbol: String) {
+        self.iconOnly = (title == nil)
+        super.init(frame: .zero)
+        setup(title: title, symbol: symbol)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    private func setup(title: String?, symbol: String) {
+        wantsLayer = true
+        layer?.cornerRadius = 13
+        layer?.cornerCurve = .continuous
+        layer?.shadowColor = Theme.nxWhite.cgColor
+        layer?.shadowOffset = .zero
+        layer?.shadowRadius = 12
+        translatesAutoresizingMaskIntoConstraints = false
+
+        iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
+            .withSymbolConfiguration(.init(pointSize: iconOnly ? 19 : 18, weight: .semibold))
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 10
+        stack.setContentHuggingPriority(.required, for: .horizontal)
+        stack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(iconView)
+
+        if let title {
+            label.stringValue = title
+            label.font = .systemFont(ofSize: 19, weight: .semibold)
+            label.setContentHuggingPriority(.required, for: .horizontal)
+            label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            stack.addArrangedSubview(label)
+        }
+        addSubview(stack)
+
+        setContentHuggingPriority(.required, for: .vertical)
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .vertical)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        if iconOnly {
+            NSLayoutConstraint.activate([
+                widthAnchor.constraint(equalToConstant: 50),
+                heightAnchor.constraint(equalToConstant: 50),
+                stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+                stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        } else {
+            NSLayoutConstraint.activate([
+                heightAnchor.constraint(equalToConstant: 50),
+                widthAnchor.constraint(greaterThanOrEqualToConstant: 164),
+                widthAnchor.constraint(lessThanOrEqualToConstant: 260),
+                stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
+                stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -28),
+                stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
+
+        applyVisualState(animated: false)
+    }
+
+    func setFocused(_ focused: Bool) {
+        guard isFocused != focused else { return }
+        isFocused = focused
+        applyVisualState(animated: true)
+    }
+
+    private func applyVisualState(animated: Bool) {
+        let bgColor: CGColor
+        let borderColor: CGColor
+        let borderWidth: CGFloat
+        let textColor: NSColor
+        let shadowOpacity: Float
+
+        if isFocused {
+            bgColor = Theme.nxWhite.cgColor
+            borderColor = Theme.nxWhite.cgColor
+            borderWidth = 2.5
+            textColor = .black
+            shadowOpacity = 0.45
+        } else if !iconOnly {
+            // Primary Play CTA: inverted white pill at rest & hover
+            bgColor = Theme.nxWhite.withAlphaComponent(isHovered ? 1.0 : 0.92).cgColor
+            borderColor = Theme.nxWhite.withAlphaComponent(isHovered ? 1.0 : 0.92).cgColor
+            borderWidth = 1.0
+            textColor = .black
+            shadowOpacity = 0
+        } else if isHovered {
+            bgColor = Theme.surface.withAlphaComponent(0.96).cgColor
+            borderColor = Theme.nxWhite.withAlphaComponent(0.45).cgColor
+            borderWidth = 1.25
+            textColor = Theme.nxWhite
+            shadowOpacity = 0
+        } else {
+            bgColor = Theme.surface.withAlphaComponent(0.82).cgColor
+            borderColor = Theme.subtleBorder.cgColor
+            borderWidth = 1.0
+            textColor = Theme.nxWhite.withAlphaComponent(0.92)
+            shadowOpacity = 0
+        }
+
+        let scale: CGFloat = isFocused ? 1.05 : (isHovered ? 1.02 : 1.0)
+        let apply = {
+            self.layer?.backgroundColor = bgColor
+            self.layer?.borderColor = borderColor
+            self.layer?.borderWidth = borderWidth
+            self.layer?.shadowOpacity = shadowOpacity
+            self.label.textColor = textColor
+            self.iconView.contentTintColor = textColor
+            let size = self.bounds.size
+            if size.width > 0, size.height > 0 {
+                self.layer?.setAffineTransform(
+                    CGAffineTransform(
+                        translationX: size.width * (1 - scale) / 2,
+                        y: size.height * (1 - scale) / 2
+                    ).scaledBy(x: scale, y: scale)
+                )
+            }
+        }
+
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                ctx.allowsImplicitAnimation = true
+                apply()
+            }
+        } else {
+            apply()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        if !isFocused {
+            applyVisualState(animated: true)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if !isFocused {
+            applyVisualState(animated: true)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate?()
+    }
+}
+
+private final class HeroTextLinkButton: NSView {
+    private let label = NSTextField(labelWithString: "Read more ›")
+    private var trackingAreaRef: NSTrackingArea?
+    private var isHovered = false
+    private var isFocused = false
+    var onActivate: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    private func setup() {
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+
+        label.font = .systemFont(ofSize: 16, weight: .semibold)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentHuggingPriority(.required, for: .vertical)
+
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            label.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+        ])
+        applyVisualState(animated: false)
+    }
+
+    func setFocused(_ focused: Bool) {
+        guard isFocused != focused else { return }
+        isFocused = focused
+        applyVisualState(animated: true)
+    }
+
+    private func applyVisualState(animated: Bool) {
+        let bg: CGColor = isFocused ? Theme.nxWhite.cgColor : NSColor.clear.cgColor
+        let color: NSColor = isFocused
+            ? .black
+            : (isHovered ? Theme.nxWhite : Theme.nxWhite.withAlphaComponent(0.70))
+        let apply = {
+            self.layer?.backgroundColor = bg
+            self.label.textColor = color
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                ctx.allowsImplicitAnimation = true
+                apply()
+            }
+        } else {
+            apply()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        if !isFocused {
+            applyVisualState(animated: true)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if !isFocused {
+            applyVisualState(animated: true)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate?()
+    }
+}
+
+private final class HeroDetailsView: NSView {
+    private let mainStack = NSStackView()
+    private let titleLabel = NSTextField(wrappingLabelWithString: "")
+    private let chipsStack = NSStackView()
+    private let actionsStack = NSStackView()
+    private let playButton = HeroActionButton(title: "Play", symbol: "play.fill")
+    private let optionsButton = HeroActionButton(title: nil, symbol: "slider.horizontal.3")
+    private let descriptionContainer = NSView()
+    private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
+    private let moreButton = HeroTextLinkButton()
+    private let screenshotsStack = NSStackView()
+    private var screenshotTiles: [HeroScreenshotTileView] = []
+    private var currentScreenshotCount = 0
+    private(set) var hasReadMore = false
+    var onPlay: (() -> Void)?
+    var onOptions: (() -> Void)?
+    var onOpenDescription: (() -> Void)?
+    var onOpenScreenshot: ((Int) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    private static func makeTextShadow() -> NSShadow {
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.78)
+        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
+        shadow.shadowBlurRadius = 6
+        return shadow
+    }
+
+    private func setup() {
+        wantsLayer = true
+        translatesAutoresizingMaskIntoConstraints = false
+
+        titleLabel.font = .systemFont(ofSize: 42, weight: .bold)
+        titleLabel.textColor = Theme.nxWhite
+        titleLabel.maximumNumberOfLines = 1
+        titleLabel.usesSingleLineMode = true
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.shadow = Self.makeTextShadow()
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        chipsStack.orientation = .horizontal
+        chipsStack.alignment = .centerY
+        chipsStack.spacing = 10
+        chipsStack.translatesAutoresizingMaskIntoConstraints = false
+
+        playButton.onActivate = { [weak self] in
+            self?.onPlay?()
+        }
+        optionsButton.onActivate = { [weak self] in
+            self?.onOptions?()
+        }
+        moreButton.onActivate = { [weak self] in
+            self?.onOpenDescription?()
+        }
+        moreButton.isHidden = true
+
+        actionsStack.orientation = .horizontal
+        actionsStack.alignment = .centerY
+        actionsStack.spacing = 12
+        actionsStack.setContentHuggingPriority(.required, for: .vertical)
+        actionsStack.setContentHuggingPriority(.required, for: .horizontal)
+        actionsStack.setContentCompressionResistancePriority(.required, for: .vertical)
+        actionsStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        actionsStack.translatesAutoresizingMaskIntoConstraints = false
+        actionsStack.addArrangedSubview(playButton)
+        actionsStack.addArrangedSubview(optionsButton)
+
+        descriptionContainer.translatesAutoresizingMaskIntoConstraints = false
+
+        descriptionLabel.font = .systemFont(ofSize: 22, weight: .regular)
+        descriptionLabel.textColor = Theme.nxWhite.withAlphaComponent(0.92)
+        descriptionLabel.maximumNumberOfLines = 4
+        descriptionLabel.lineBreakMode = .byWordWrapping
+        descriptionLabel.usesSingleLineMode = false
+        descriptionLabel.cell?.wraps = true
+        descriptionLabel.cell?.truncatesLastVisibleLine = true
+        descriptionLabel.shadow = Self.makeTextShadow()
+        descriptionLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        descriptionContainer.addSubview(descriptionLabel)
+        descriptionContainer.addSubview(moreButton)
+
+        let descHeight = descriptionContainer.heightAnchor.constraint(equalToConstant: 184)
+        descHeight.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            descriptionContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 1080),
+            descriptionContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 88),
+            descHeight,
+
+            descriptionLabel.leadingAnchor.constraint(equalTo: descriptionContainer.leadingAnchor),
+            descriptionLabel.trailingAnchor.constraint(equalTo: descriptionContainer.trailingAnchor),
+            descriptionLabel.topAnchor.constraint(equalTo: descriptionContainer.topAnchor),
+            descriptionLabel.bottomAnchor.constraint(lessThanOrEqualTo: descriptionContainer.bottomAnchor, constant: -36),
+
+            moreButton.leadingAnchor.constraint(equalTo: descriptionContainer.leadingAnchor),
+            moreButton.bottomAnchor.constraint(equalTo: descriptionContainer.bottomAnchor),
+        ])
+
+        screenshotsStack.orientation = .horizontal
+        screenshotsStack.alignment = .centerY
+        screenshotsStack.spacing = 12
+        screenshotsStack.translatesAutoresizingMaskIntoConstraints = false
+
+        for idx in 0 ..< 5 {
+            let tile = HeroScreenshotTileView()
+            tile.isHidden = true
+            tile.onActivate = { [weak self] in
+                self?.onOpenScreenshot?(idx)
+            }
+            screenshotTiles.append(tile)
+            screenshotsStack.addArrangedSubview(tile)
+        }
+
+        mainStack.orientation = .vertical
+        mainStack.alignment = .leading
+        mainStack.spacing = 12
+        mainStack.translatesAutoresizingMaskIntoConstraints = false
+        mainStack.addArrangedSubview(titleLabel)
+        mainStack.addArrangedSubview(chipsStack)
+        mainStack.addArrangedSubview(actionsStack)
+        mainStack.addArrangedSubview(descriptionContainer)
+        mainStack.addArrangedSubview(screenshotsStack)
+        mainStack.setCustomSpacing(14, after: chipsStack)
+        mainStack.setCustomSpacing(16, after: actionsStack)
+        mainStack.setCustomSpacing(18, after: descriptionContainer)
+
+        addSubview(mainStack)
+
+        let descPrefWidth = descriptionContainer.widthAnchor.constraint(equalToConstant: 1080)
+        descPrefWidth.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            mainStack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            mainStack.topAnchor.constraint(equalTo: topAnchor),
+            mainStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            mainStack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
+
+            titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 1120),
+            descPrefWidth,
+        ])
+    }
+
+    func configure(
+        title: String,
+        metadata: GameMetadata?,
+        fallbackSubtitle: String?,
+        lastPlayedText: String?,
+        playTimeText: String? = nil,
+        transitionDirection: CGFloat = 0
+    ) {
+        let titleChanged = titleLabel.stringValue != title
+        titleLabel.stringValue = title
+
+        chipsStack.arrangedSubviews.forEach { view in
+            chipsStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        var chips = metadata?.metadataChips ?? (fallbackSubtitle.map { [$0] } ?? [])
+        if let lastPlayedText, !lastPlayedText.isEmpty {
+            chips.append(lastPlayedText)
+        }
+        if let playTimeText, !playTimeText.isEmpty {
+            chips.append(playTimeText)
+        }
+        for text in chips where !text.isEmpty {
+            chipsStack.addArrangedSubview(makeChip(text))
+        }
+        chipsStack.isHidden = chips.isEmpty
+
+        let desc = metadata?.cleanDescription ?? ""
+        if desc.isEmpty {
+            descriptionLabel.stringValue = ""
+            descriptionLabel.isHidden = true
+            hasReadMore = false
+            moreButton.isHidden = true
+        } else {
+            let style = NSMutableParagraphStyle()
+            style.lineSpacing = 5
+            style.paragraphSpacing = 10
+            style.lineBreakMode = .byWordWrapping
+            let font = NSFont.systemFont(ofSize: 22, weight: .regular)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: Theme.nxWhite.withAlphaComponent(0.92),
+                .paragraphStyle: style,
+                .shadow: Self.makeTextShadow(),
+            ]
+            let attrStr = NSAttributedString(string: desc, attributes: attrs)
+            descriptionLabel.attributedStringValue = attrStr
+            descriptionLabel.isHidden = false
+
+            let maxWidth = max(480, min(1080, bounds.width > 0 ? bounds.width : 1040))
+            let measuredHeight = attrStr.boundingRect(
+                with: NSSize(width: maxWidth, height: 2000),
+                options: [.usesLineFragmentOrigin, .usesFontLeading]
+            ).height
+            hasReadMore = measuredHeight > 136
+            moreButton.isHidden = !hasReadMore
+        }
+
+        if titleChanged, transitionDirection != 0 {
+            animateTextTransition(direction: transitionDirection)
+        }
+    }
+
+    private func animateTextTransition(direction: CGFloat) {
+        let offset = direction * 12
+        let layers = [titleLabel.layer, chipsStack.layer, descriptionContainer.layer].compactMap { $0 }
+        let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+        for layer in layers {
+            let slide = CABasicAnimation(keyPath: "transform.translation.x")
+            slide.fromValue = offset
+            slide.toValue = 0
+            slide.duration = 0.16
+            slide.timingFunction = timing
+            layer.add(slide, forKey: "heroSlide")
+
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.35
+            fade.toValue = 1.0
+            fade.duration = 0.16
+            fade.timingFunction = timing
+            layer.add(fade, forKey: "heroFade")
+        }
+    }
+
+    private func makeChip(_ text: String) -> NSView {
+        let pill = NSView()
+        pill.wantsLayer = true
+        pill.layer?.backgroundColor = Theme.surface.withAlphaComponent(0.82).cgColor
+        pill.layer?.cornerRadius = 9
+        pill.layer?.cornerCurve = .continuous
+        pill.layer?.borderWidth = 1
+        pill.layer?.borderColor = Theme.subtleBorder.cgColor
+        pill.translatesAutoresizingMaskIntoConstraints = false
+
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textColor = Theme.nxWhite.withAlphaComponent(0.94)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        pill.addSubview(label)
+
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 13),
+            label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -13),
+            label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 6),
+            label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -6),
+        ])
+        return pill
+    }
+
+    func setFocusedAction(_ index: Int?) {
+        playButton.setFocused(index == 0)
+        optionsButton.setFocused(index == 1)
+    }
+
+    func setFocusedReadMore(_ focused: Bool) {
+        moreButton.setFocused(focused && hasReadMore)
+    }
+
+    func setFocusedScreenshot(_ index: Int?) {
+        for (i, tile) in screenshotTiles.enumerated() {
+            tile.setFocused(index == i && i < currentScreenshotCount)
+        }
+    }
+
+    func setScreenshots(_ images: [NSImage], totalCount: Int) {
+        currentScreenshotCount = min(images.count, screenshotTiles.count)
+        for (i, tile) in screenshotTiles.enumerated() {
+            if i < currentScreenshotCount {
+                let wasHidden = tile.isHidden
+                tile.setImage(images[i])
+                tile.setExtraCount(i == screenshotTiles.count - 1 ? max(0, totalCount - screenshotTiles.count) : 0)
+                if wasHidden {
+                    tile.alphaValue = 0
+                    tile.isHidden = false
+                    let delayNs = UInt64(i) * 15_000_000
+                    Task { @MainActor [weak tile] in
+                        if delayNs > 0 {
+                            try? await Task.sleep(nanoseconds: delayNs)
+                        }
+                        guard let tile, !tile.isHidden else { return }
+                        await NSAnimationContext.runAnimationGroup { ctx in
+                            ctx.duration = 0.11
+                            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                            tile.animator().alphaValue = 1
+                        }
+                    }
+                } else {
+                    tile.alphaValue = 1
+                }
+            } else {
+                tile.alphaValue = 0
+                tile.setImage(nil)
+                tile.setExtraCount(0)
+                tile.setFocused(false)
+                tile.isHidden = true
+            }
+        }
+        screenshotsStack.isHidden = currentScreenshotCount == 0
+    }
+
+    func clearImages() {
+        currentScreenshotCount = 0
+        for tile in screenshotTiles {
+            tile.alphaValue = 0
+            tile.setImage(nil)
+            tile.setExtraCount(0)
+            tile.setFocused(false)
+            tile.isHidden = true
+        }
+        screenshotsStack.isHidden = true
+    }
+}
+
+private final class ScreenshotLightboxView: NSView {
+    private let imageView = NSImageView()
+    private let loadingSpinner = NSProgressIndicator()
+    private let counterPill = NSView()
+    private let counterLabel = NSTextField(labelWithString: "")
+    private let prevButton = NSButton()
+    private let nextButton = NSButton()
+    private let closeButton = NSButton()
+    private let hintsStack = NSStackView()
+    private var images: [NSImage] = []
+    private var totalCount = 0
+    private var titleID = ""
+    private var allowNetwork = true
+    private var fullResCache: [Int: NSImage] = [:]
+    private var fullResTask: Task<Void, Never>?
+    private var prefetchTask: Task<Void, Never>?
+    private(set) var currentIndex = 0
+    var onClose: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    private func setup() {
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.90).cgColor
+        translatesAutoresizingMaskIntoConstraints = false
+        isHidden = true
+
+        imageView.wantsLayer = true
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.layer?.backgroundColor = Theme.surface.cgColor
+        imageView.layer?.cornerRadius = 16
+        imageView.layer?.cornerCurve = .continuous
+        imageView.layer?.masksToBounds = true
+        imageView.layer?.borderWidth = 1
+        imageView.layer?.borderColor = Theme.subtleBorder.cgColor
+        imageView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        imageView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        imageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(imageView)
+
+        loadingSpinner.style = .spinning
+        loadingSpinner.controlSize = .regular
+        loadingSpinner.appearance = NSAppearance(named: .darkAqua)
+        loadingSpinner.isDisplayedWhenStopped = false
+        loadingSpinner.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(loadingSpinner)
+
+        counterPill.wantsLayer = true
+        counterPill.layer?.backgroundColor = Theme.surface.withAlphaComponent(0.88).cgColor
+        counterPill.layer?.cornerRadius = 14
+        counterPill.layer?.cornerCurve = .continuous
+        counterPill.layer?.borderWidth = 1
+        counterPill.layer?.borderColor = Theme.subtleBorder.cgColor
+        counterPill.translatesAutoresizingMaskIntoConstraints = false
+
+        counterLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+        counterLabel.textColor = Theme.nxWhite
+        counterLabel.translatesAutoresizingMaskIntoConstraints = false
+        counterPill.addSubview(counterLabel)
+        addSubview(counterPill)
+
+        configureNavButton(prevButton, symbol: "chevron.left.circle.fill", action: #selector(handlePrev))
+        configureNavButton(nextButton, symbol: "chevron.right.circle.fill", action: #selector(handleNext))
+        configureNavButton(closeButton, symbol: "xmark.circle.fill", action: #selector(handleClose))
+        addSubview(prevButton)
+        addSubview(nextButton)
+        addSubview(closeButton)
+
+        hintsStack.orientation = .horizontal
+        hintsStack.spacing = 24
+        hintsStack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(hintsStack)
+
+        let prefW = imageView.widthAnchor.constraint(equalTo: widthAnchor, constant: -180)
+        prefW.priority = .defaultLow
+
+        NSLayoutConstraint.activate([
+            imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            imageView.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -10),
+            imageView.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -180),
+            imageView.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -160),
+            prefW,
+            imageView.widthAnchor.constraint(equalTo: imageView.heightAnchor, multiplier: 16.0 / 9.0),
+
+            loadingSpinner.centerXAnchor.constraint(equalTo: imageView.centerXAnchor),
+            loadingSpinner.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
+
+            prevButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 32),
+            prevButton.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
+            prevButton.widthAnchor.constraint(equalToConstant: 44),
+            prevButton.heightAnchor.constraint(equalToConstant: 44),
+
+            nextButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -32),
+            nextButton.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
+            nextButton.widthAnchor.constraint(equalToConstant: 44),
+            nextButton.heightAnchor.constraint(equalToConstant: 44),
+
+            closeButton.topAnchor.constraint(equalTo: topAnchor, constant: 28),
+            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36),
+            closeButton.widthAnchor.constraint(equalToConstant: 36),
+            closeButton.heightAnchor.constraint(equalToConstant: 36),
+
+            counterLabel.leadingAnchor.constraint(equalTo: counterPill.leadingAnchor, constant: 14),
+            counterLabel.trailingAnchor.constraint(equalTo: counterPill.trailingAnchor, constant: -14),
+            counterLabel.topAnchor.constraint(equalTo: counterPill.topAnchor, constant: 6),
+            counterLabel.bottomAnchor.constraint(equalTo: counterPill.bottomAnchor, constant: -6),
+
+            counterPill.topAnchor.constraint(equalTo: topAnchor, constant: 28),
+            counterPill.centerXAnchor.constraint(equalTo: centerXAnchor),
+
+            hintsStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -24),
+            hintsStack.centerXAnchor.constraint(equalTo: centerXAnchor),
+        ])
+    }
+
+    private func configureNavButton(_ button: NSButton, symbol: String, action: Selector) {
+        button.bezelStyle = .regularSquare
+        button.isBordered = false
+        button.title = ""
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 28, weight: .medium))
+        button.contentTintColor = Theme.nxWhite.withAlphaComponent(0.85)
+        button.target = self
+        button.action = action
+        button.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    func present(
+        images: [NSImage],
+        totalCount: Int,
+        index: Int,
+        titleID: String,
+        allowNetwork: Bool,
+        status: ControllerStatus?
+    ) {
+        let resolvedTotal = max(images.count, totalCount)
+        guard resolvedTotal > 0 else { return }
+        self.images = images
+        self.totalCount = resolvedTotal
+        self.titleID = titleID
+        self.allowNetwork = allowNetwork
+        self.fullResCache.removeAll()
+        self.currentIndex = max(0, min(resolvedTotal - 1, index))
+        updateContent()
+        updateHints(status: status)
+
+        alphaValue = 0
+        isHidden = false
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            animator().alphaValue = 1
+        }
+    }
+
+    func dismiss() {
+        fullResTask?.cancel()
+        fullResTask = nil
+        prefetchTask?.cancel()
+        prefetchTask = nil
+        loadingSpinner.stopAnimation(nil)
+        guard !isHidden else { return }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.15
+            animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            Task { @MainActor in
+                self?.isHidden = true
+                self?.imageView.image = nil
+                self?.images = []
+                self?.fullResCache = [:]
+                self?.totalCount = 0
+                self?.titleID = ""
+            }
+        }
+    }
+
+    func step(_ delta: Int) {
+        guard totalCount > 1 else { return }
+        currentIndex = (currentIndex + delta + totalCount) % totalCount
+        SoundFX.play(.focus)
+        Haptics.play(.tick)
+        updateContent()
+    }
+
+    func updateHints(status: ControllerStatus?) {
+        let glyphs = status?.glyphs ?? ControllerGlyphs()
+        let isController = status?.connected ?? false
+        let hints: [(symbol: String, controllerText: String, keyboardText: String)] = [
+            ("dpad", "Browse", "Left / Right: Browse"),
+            (glyphs.b, "Close", "Esc: Close"),
+        ]
+        LauncherView.populateHintStack(hintsStack, hints: hints, isControllerConnected: isController)
+    }
+
+    private func updateContent() {
+        imageView.layer?.removeAnimation(forKey: "stepFade")
+        imageView.layer?.removeAnimation(forKey: "hdFade")
+
+        counterLabel.stringValue = "\(currentIndex + 1) / \(totalCount)"
+        let multi = totalCount > 1
+        prevButton.isHidden = !multi
+        nextButton.isHidden = !multi
+
+        fullResTask?.cancel()
+        fullResTask = nil
+        prefetchTask?.cancel()
+        prefetchTask = nil
+
+        if let cachedHD = fullResCache[currentIndex] {
+            loadingSpinner.stopAnimation(nil)
+            let transition = CATransition()
+            transition.type = .fade
+            transition.duration = 0.14
+            transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            imageView.layer?.add(transition, forKey: "stepFade")
+            imageView.image = cachedHD
+            prefetchAdjacent(around: currentIndex)
+            return
+        }
+
+        imageView.image = nil
+        let targetTitleID = titleID
+        let targetIndex = currentIndex
+        let allowNet = allowNetwork
+        guard !targetTitleID.isEmpty else {
+            loadingSpinner.stopAnimation(nil)
+            imageView.image = images.indices.contains(targetIndex) ? images[targetIndex] : nil
+            return
+        }
+        loadingSpinner.startAnimation(nil)
+        fullResTask = Task { [weak self] in
+            let hd = await MetadataService.shared.loadFullResolutionScreenshot(
+                for: targetTitleID,
+                index: targetIndex,
+                allowNetwork: allowNet
+            )
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self, !self.isHidden, self.currentIndex == targetIndex, self.titleID == targetTitleID else {
+                    return
+                }
+                self.loadingSpinner.stopAnimation(nil)
+                if let hd {
+                    self.fullResCache[targetIndex] = hd
+                    let hdFade = CATransition()
+                    hdFade.type = .fade
+                    hdFade.duration = 0.14
+                    hdFade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    self.imageView.layer?.add(hdFade, forKey: "hdFade")
+                    self.imageView.image = hd
+                    self.prefetchAdjacent(around: targetIndex)
+                } else if self.images.indices.contains(targetIndex) {
+                    self.imageView.image = self.images[targetIndex]
+                }
+            }
+        }
+    }
+
+    private func prefetchAdjacent(around index: Int) {
+        guard totalCount > 1, !titleID.isEmpty else { return }
+        let targetTitleID = titleID
+        let allowNet = allowNetwork
+        let candidates = [
+            (index + 1) % totalCount,
+            (index - 1 + totalCount) % totalCount,
+        ].filter { $0 != index && fullResCache[$0] == nil }
+        guard !candidates.isEmpty else { return }
+
+        prefetchTask = Task { [weak self] in
+            for idx in candidates {
+                guard !Task.isCancelled else { return }
+                let hd = await MetadataService.shared.loadFullResolutionScreenshot(
+                    for: targetTitleID,
+                    index: idx,
+                    allowNetwork: allowNet
+                )
+                guard !Task.isCancelled, let hd else { continue }
+                await MainActor.run {
+                    guard let self, !self.isHidden, self.titleID == targetTitleID else { return }
+                    self.fullResCache[idx] = hd
+                }
+            }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        if !imageView.frame.contains(pt) {
+            onClose?()
+        }
+    }
+
+    @objc private func handlePrev() {
+        step(-1)
+    }
+
+    @objc private func handleNext() {
+        step(1)
+    }
+
+    @objc private func handleClose() {
+        onClose?()
+    }
+}
+
+private final class DescriptionModalView: NSView {
+    private let card = NSView()
+    private let titleLabel = NSTextField(wrappingLabelWithString: "")
+    private let closeButton = NSButton()
+    private let scrollView = NSScrollView()
+    private let docView = FlippedView()
+    private let bodyLabel = NSTextField(wrappingLabelWithString: "")
+    private let hintsStack = NSStackView()
+    var onClose: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    private func setup() {
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.75).cgColor
+        translatesAutoresizingMaskIntoConstraints = false
+        isHidden = true
+
+        card.wantsLayer = true
+        card.layer?.backgroundColor = Theme.surface.cgColor
+        card.layer?.cornerRadius = 24
+        card.layer?.cornerCurve = .continuous
+        card.layer?.borderWidth = 1
+        card.layer?.borderColor = Theme.subtleBorder.cgColor
+        card.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(card)
+
+        titleLabel.font = .systemFont(ofSize: 28, weight: .bold)
+        titleLabel.textColor = Theme.nxWhite
+        titleLabel.maximumNumberOfLines = 2
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(titleLabel)
+
+        closeButton.bezelStyle = .regularSquare
+        closeButton.isBordered = false
+        closeButton.title = ""
+        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 24, weight: .medium))
+        closeButton.contentTintColor = Theme.nxWhite.withAlphaComponent(0.75)
+        closeButton.target = self
+        closeButton.action = #selector(handleClose)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(closeButton)
+
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.borderType = .noBorder
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        docView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.documentView = docView
+        card.addSubview(scrollView)
+
+        bodyLabel.lineBreakMode = .byWordWrapping
+        bodyLabel.usesSingleLineMode = false
+        bodyLabel.cell?.wraps = true
+        bodyLabel.translatesAutoresizingMaskIntoConstraints = false
+        docView.addSubview(bodyLabel)
+
+        hintsStack.orientation = .horizontal
+        hintsStack.spacing = 24
+        hintsStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(hintsStack)
+
+        let prefW = card.widthAnchor.constraint(equalToConstant: 860)
+        prefW.priority = .defaultHigh
+        let prefH = card.heightAnchor.constraint(equalToConstant: 600)
+        prefH.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -96),
+            card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -96),
+            prefW,
+            prefH,
+
+            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 28),
+            titleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 34),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -16),
+
+            closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
+            closeButton.widthAnchor.constraint(equalToConstant: 32),
+            closeButton.heightAnchor.constraint(equalToConstant: 32),
+
+            scrollView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 20),
+            scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 34),
+            scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -34),
+            scrollView.bottomAnchor.constraint(equalTo: hintsStack.topAnchor, constant: -20),
+
+            docView.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
+            docView.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
+            docView.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
+            docView.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
+
+            bodyLabel.topAnchor.constraint(equalTo: docView.topAnchor),
+            bodyLabel.leadingAnchor.constraint(equalTo: docView.leadingAnchor),
+            bodyLabel.trailingAnchor.constraint(equalTo: docView.trailingAnchor),
+            bodyLabel.bottomAnchor.constraint(equalTo: docView.bottomAnchor, constant: -12),
+
+            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+            hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
+        ])
+    }
+
+    func present(title: String, description: String, status: ControllerStatus?) {
+        titleLabel.stringValue = title
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 6
+        style.paragraphSpacing = 12
+        style.lineBreakMode = .byWordWrapping
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 22, weight: .regular),
+            .foregroundColor: Theme.nxWhite.withAlphaComponent(0.92),
+            .paragraphStyle: style,
+        ]
+        bodyLabel.attributedStringValue = NSAttributedString(string: description, attributes: attrs)
+        scrollView.contentView.scroll(to: .zero)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        updateHints(status: status)
+
+        alphaValue = 0
+        isHidden = false
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            animator().alphaValue = 1
+        }
+    }
+
+    func dismiss() {
+        guard !isHidden else { return }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.15
+            animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            Task { @MainActor in
+                self?.isHidden = true
+            }
+        }
+    }
+
+    func scrollBy(_ deltaY: CGFloat) {
+        let clip = scrollView.contentView
+        let docH = docView.frame.height
+        let maxY = max(0, docH - clip.bounds.height)
+        let nextY = max(0, min(maxY, clip.bounds.origin.y + deltaY))
+        clip.scroll(to: NSPoint(x: 0, y: nextY))
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    func updateHints(status: ControllerStatus?) {
+        let glyphs = status?.glyphs ?? ControllerGlyphs()
+        let isController = status?.connected ?? false
+        let hints: [(symbol: String, controllerText: String, keyboardText: String)] = [
+            ("dpad", "Scroll", "Up / Down: Scroll"),
+            (glyphs.b, "Close", "Esc: Close"),
+        ]
+        LauncherView.populateHintStack(hintsStack, hints: hints, isControllerConnected: isController)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        if !card.frame.contains(pt) {
+            onClose?()
+        }
+    }
+
+    @objc private func handleClose() {
+        onClose?()
+    }
+}
+
 final class LauncherView: NSView {
     private let ambientGradient = CAGradientLayer()
+    private let heroBackdropA = CALayer()
+    private let heroBackdropB = CALayer()
+    private var activeBackdropIndex = 0
+    private var lastHeroNavDirection: CGFloat = 0
+    private let heroScrimLayer = CAGradientLayer()
+    private let heroLeftScrimLayer = CAGradientLayer()
+    private let heroDetailsView = HeroDetailsView()
+    private var heroDetailsLeadingConstraint: NSLayoutConstraint?
+    private var heroDetailsTopConstraint: NSLayoutConstraint?
+    private var heroDetailsConstraints: [NSLayoutConstraint] = []
+    private enum HeroFocusZone {
+        case actions(Int)
+        case readMore
+        case screenshots(Int)
+    }
+
+    private var heroDetailsRestingTop: CGFloat = 260
+    private var isHeroExpanded = false
+    private var heroFocusZone: HeroFocusZone?
+    private var activeHeroScreenshots: [NSImage] = []
+    private var activeHeroTotalScreenshotCount = 0
+    private let screenshotLightbox = ScreenshotLightboxView()
+    private let descriptionModal = DescriptionModalView()
+    private var metadataByTitleID: [String: GameMetadata] = [:]
+    private var lastPlayedByKey: [String: Double] = [:]
+    private var playTimeByKey: [String: Double] = [:]
+    private var onlineMetadataEnabled = true
+    private var heroBackdropEnabled = true
+    private var heroArtworkTask: Task<Void, Never>?
+    private var activeHeroTitleID: String?
     private var backgroundStyle: LauncherBackgroundStyle = .dynamic
     private let headerBar = NSView()
     private let gameCountLabel = NSTextField(labelWithString: "")
@@ -1109,6 +2398,10 @@ final class LauncherView: NSView {
         lastControllerStatus?.connected ?? false
     }
 
+    var isModalOpen: Bool {
+        !screenshotLightbox.isHidden || !descriptionModal.isHidden
+    }
+
     var selectedGame: GameEntry? {
         guard cards.indices.contains(selectedIndex) else { return nil }
         return cards[selectedIndex].entry
@@ -1130,6 +2423,7 @@ final class LauncherView: NSView {
     deinit {
         scrollDisplayLink?.invalidate()
         ambientDebounceTask?.cancel()
+        heroArtworkTask?.cancel()
         pathMonitor?.cancel()
         clockTimer?.cancel()
     }
@@ -1142,6 +2436,7 @@ final class LauncherView: NSView {
     private func setupUI() {
         wantsLayer = true
         layer?.backgroundColor = Theme.background.cgColor
+        layer?.masksToBounds = true
 
         ambientGradient.colors = [
             Theme.background.cgColor,
@@ -1150,6 +2445,38 @@ final class LauncherView: NSView {
         ambientGradient.startPoint = CGPoint(x: 0.5, y: 1.0)
         ambientGradient.endPoint = CGPoint(x: 0.5, y: 0.15)
         layer?.insertSublayer(ambientGradient, at: 0)
+
+        for backdropLayer in [heroBackdropA, heroBackdropB] {
+            backdropLayer.contentsGravity = .resizeAspectFill
+            backdropLayer.masksToBounds = true
+            backdropLayer.edgeAntialiasingMask = []
+            backdropLayer.opacity = 0
+        }
+        layer?.insertSublayer(heroBackdropA, above: ambientGradient)
+        layer?.insertSublayer(heroBackdropB, above: heroBackdropA)
+
+        heroScrimLayer.colors = [
+            Theme.background.withAlphaComponent(0.94).cgColor,
+            Theme.background.withAlphaComponent(0.44).cgColor,
+            Theme.background.withAlphaComponent(0.78).cgColor,
+            Theme.background.withAlphaComponent(0.94).cgColor,
+        ]
+        heroScrimLayer.locations = [0.0, 0.48, 0.88, 1.0]
+        heroScrimLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+        heroScrimLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        heroScrimLayer.opacity = 0
+        layer?.insertSublayer(heroScrimLayer, above: heroBackdropB)
+
+        heroLeftScrimLayer.colors = [
+            Theme.background.withAlphaComponent(0.84).cgColor,
+            Theme.background.withAlphaComponent(0.56).cgColor,
+            Theme.background.withAlphaComponent(0.10).cgColor,
+        ]
+        heroLeftScrimLayer.locations = [0.0, 0.45, 0.88]
+        heroLeftScrimLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
+        heroLeftScrimLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
+        heroLeftScrimLayer.opacity = 0
+        layer?.insertSublayer(heroLeftScrimLayer, above: heroScrimLayer)
 
         headerBar.translatesAutoresizingMaskIntoConstraints = false
 
@@ -1298,6 +2625,25 @@ final class LauncherView: NSView {
         bottomLeftStack.addArrangedSubview(modeHintsStack)
         addSubview(bottomLeftStack)
 
+        heroDetailsView.isHidden = true
+        heroDetailsView.onPlay = { [weak self] in
+            self?.onCardActivated?()
+        }
+        heroDetailsView.onOptions = { [weak self] in
+            self?.onGameOptionsAction?()
+        }
+        heroDetailsView.onOpenDescription = { [weak self] in
+            self?.openDescriptionModal()
+        }
+        heroDetailsView.onOpenScreenshot = { [weak self] index in
+            self?.openScreenshotLightbox(at: index)
+        }
+        addSubview(heroDetailsView)
+
+        screenshotLightbox.onClose = { [weak self] in
+            self?.closeScreenshotLightbox()
+        }
+
         footerStack.orientation = .horizontal
         footerStack.spacing = 20
         footerStack.translatesAutoresizingMaskIntoConstraints = false
@@ -1351,6 +2697,11 @@ final class LauncherView: NSView {
         toastStack.addArrangedSubview(toastLabel)
         toastContainer.addSubview(toastStack)
         addSubview(toastContainer)
+        descriptionModal.onClose = { [weak self] in
+            self?.closeDescriptionModal()
+        }
+        addSubview(descriptionModal)
+        addSubview(screenshotLightbox)
 
         let scrollLeading = scrollView.leadingAnchor.constraint(
             equalTo: leadingAnchor, constant: gridLayout.isShelf ? 0 : 20
@@ -1360,6 +2711,15 @@ final class LauncherView: NSView {
         )
         scrollLeadingConstraint = scrollLeading
         scrollTrailingConstraint = scrollTrailing
+
+        let heroLeading = heroDetailsView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 56)
+        heroDetailsLeadingConstraint = heroLeading
+        let heroTop = heroDetailsView.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 260)
+        heroDetailsTopConstraint = heroTop
+        let heroTrailing = heroDetailsView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48)
+        let heroBottom = heroDetailsView.bottomAnchor.constraint(lessThanOrEqualTo: footerStack.topAnchor, constant: -20)
+        heroBottom.priority = .defaultHigh
+        heroDetailsConstraints = [heroLeading, heroTop, heroTrailing, heroBottom]
 
         NSLayoutConstraint.activate([
             headerBar.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -1392,6 +2752,16 @@ final class LauncherView: NSView {
 
             footerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48),
             footerStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -22),
+
+            screenshotLightbox.leadingAnchor.constraint(equalTo: leadingAnchor),
+            screenshotLightbox.trailingAnchor.constraint(equalTo: trailingAnchor),
+            screenshotLightbox.topAnchor.constraint(equalTo: topAnchor),
+            screenshotLightbox.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            descriptionModal.leadingAnchor.constraint(equalTo: leadingAnchor),
+            descriptionModal.trailingAnchor.constraint(equalTo: trailingAnchor),
+            descriptionModal.topAnchor.constraint(equalTo: topAnchor),
+            descriptionModal.bottomAnchor.constraint(equalTo: bottomAnchor),
 
             toastStack.leadingAnchor.constraint(equalTo: toastContainer.leadingAnchor, constant: 18),
             toastStack.trailingAnchor.constraint(equalTo: toastContainer.trailingAnchor, constant: -18),
@@ -1578,6 +2948,10 @@ final class LauncherView: NSView {
         gridPadX + 20
     }
 
+    private let heroPadX: CGFloat = 48
+    private var heroSidePad: CGFloat = 48
+    private var heroItemGap: CGFloat = 76
+
     private var shelfRightPeek: CGFloat {
         cards.count > columns ? 72 : 0
     }
@@ -1604,6 +2978,11 @@ final class LauncherView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         ambientGradient.frame = bounds
+        let overscanBounds = bounds.insetBy(dx: -2, dy: -2)
+        heroBackdropA.frame = overscanBounds
+        heroBackdropB.frame = overscanBounds
+        heroScrimLayer.frame = overscanBounds
+        heroLeftScrimLayer.frame = overscanBounds
         CATransaction.commit()
         layoutGrid()
     }
@@ -1628,18 +3007,59 @@ final class LauncherView: NSView {
         if gridLayout.isShelf {
             let sPadX = shelfPadX
             let peekW = shelfRightPeek
-            let availW = area.width - sPadX * 2 - hGap * CGFloat(columns - 1) - peekW
-            let cellW = floor(availW / CGFloat(columns))
-            let cellH = min(floor(area.height - padY * 2), floor(cellW * 1.18))
-            let y = max(padY, floor((area.height - cellH) * 0.42))
+            let cellW: CGFloat
+            let cellH: CGFloat
+            let y: CGFloat
+            let itemGap: CGFloat
+            let leadingOffset: CGFloat
+            let trailingPad: CGFloat
+            if gridLayout.isHero {
+                let visibleCount: CGFloat = 6
+                let availW = max(480, area.width - heroPadX * 2)
+                cellW = floor(availW / (visibleCount + (visibleCount - 1) * 0.32))
+                itemGap = max(56, floor((availW - visibleCount * cellW) / (visibleCount - 1)))
+                let usedW = visibleCount * cellW + (visibleCount - 1) * itemGap
+                heroSidePad = max(heroPadX, floor((area.width - usedW) / 2))
+                heroItemGap = itemGap
+                cellH = min(floor(area.height * 0.34), floor(cellW * 1.18))
+                y = max(48, floor(area.height * 0.30 - cellH * 0.5))
+                leadingOffset = heroSidePad + cellW + itemGap
+                trailingPad = max(heroSidePad, area.width - leadingOffset - cellW)
+
+                // Align HeroDetailsView left edge & top directly below the 1.50x zoomed game icon
+                let baseSize = max(48, min(cellW / 1.12, cellH / 1.12))
+                let fontSize = min(24, max(15, round(baseSize * 0.115)))
+                let titleH = ceil(fontSize * 1.35)
+                let minGap = max(12, round(baseSize * 0.065))
+                let scaleExpand = ceil(
+                    max(48, floor(min(cellW / 1.12, (cellH - titleH - minGap) / 1.12))) * (1.12 - 1) / 2
+                )
+                let iconSize = max(48, floor(min(cellW / 1.12, (cellH - titleH - minGap) / 1.12)))
+                let boxX = floor((cellW - iconSize) / 2)
+                let boxY = titleH + minGap + scaleExpand
+                let zoomedIconLeftX = max(heroSidePad, floor(leadingOffset + boxX - iconSize * 0.25)) + 20
+                let zoomedIconBottomY = y + cellH - boxY + ceil(iconSize * 0.25)
+                heroDetailsRestingTop = zoomedIconBottomY + 30
+                heroDetailsLeadingConstraint?.constant = zoomedIconLeftX
+                heroDetailsTopConstraint?.constant = heroDetailsRestingTop
+                NSLayoutConstraint.activate(heroDetailsConstraints)
+            } else {
+                let availW = area.width - sPadX * 2 - hGap * CGFloat(columns - 1) - peekW
+                cellW = floor(availW / CGFloat(columns))
+                itemGap = hGap
+                cellH = min(floor(area.height - padY * 2), floor(cellW * 1.18))
+                y = max(padY, floor((area.height - cellH) * 0.42))
+                leadingOffset = sPadX
+                trailingPad = sPadX
+            }
             let totalWidth =
-                sPadX * 2 + CGFloat(cards.count) * cellW + CGFloat(max(0, cards.count - 1)) * hGap
+                leadingOffset + CGFloat(cards.count) * cellW + CGFloat(max(0, cards.count - 1)) * itemGap + trailingPad
             gridContainer.frame = NSRect(
                 x: 0, y: 0, width: max(area.width, totalWidth), height: area.height
             )
 
             for (i, card) in cards.enumerated() {
-                let x = sPadX + CGFloat(i) * (cellW + hGap)
+                let x = leadingOffset + CGFloat(i) * (cellW + itemGap)
                 card.frame = NSRect(x: x, y: y, width: cellW, height: cellH)
             }
 
@@ -1843,8 +3263,131 @@ final class LauncherView: NSView {
         layer.add(posAnim, forKey: "sortTransform")
     }
 
+    func handlePrimaryConfirm() {
+        if !screenshotLightbox.isHidden || !descriptionModal.isHidden {
+            return
+        }
+        if gridLayout.isHero, isHeroExpanded, let zone = heroFocusZone {
+            switch zone {
+            case .actions(0):
+                onCardActivated?()
+            case .actions(1):
+                onGameOptionsAction?()
+            case .actions:
+                break
+            case .readMore:
+                openDescriptionModal()
+            case .screenshots(let idx):
+                if activeHeroScreenshots.indices.contains(idx) {
+                    openScreenshotLightbox(at: idx)
+                }
+            }
+            return
+        }
+        onCardActivated?()
+    }
+
+    func handleSecondaryBack() -> Bool {
+        if !screenshotLightbox.isHidden {
+            closeScreenshotLightbox()
+            return true
+        }
+        if !descriptionModal.isHidden {
+            closeDescriptionModal()
+            return true
+        }
+        if gridLayout.isHero, isHeroExpanded {
+            collapseHeroDeepDive(animated: true)
+            SoundFX.play(.cancel)
+            Haptics.play(.tick)
+            return true
+        }
+        return false
+    }
+
     func moveSelection(_ dir: NavDirection, isRepeat: Bool = false) {
+        if !screenshotLightbox.isHidden {
+            switch dir {
+            case .left: screenshotLightbox.step(-1)
+            case .right: screenshotLightbox.step(1)
+            case .up, .down: break
+            }
+            return
+        }
+        if !descriptionModal.isHidden {
+            switch dir {
+            case .up: descriptionModal.scrollBy(-64)
+            case .down: descriptionModal.scrollBy(64)
+            case .left, .right: break
+            }
+            return
+        }
         guard !cards.isEmpty else { return }
+        if gridLayout.isHero, isHeroExpanded {
+            switch (heroFocusZone, dir) {
+            case (.actions, .up), (nil, .up):
+                collapseHeroDeepDive(animated: true)
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            case (.actions(let idx), .left):
+                if idx > 0 {
+                    setHeroFocusZone(.actions(idx - 1))
+                    SoundFX.play(.focus)
+                    Haptics.play(.tick)
+                } else {
+                    SoundFX.play(.blocked)
+                    Haptics.play(.bump)
+                }
+            case (.actions(let idx), .right):
+                if idx < 1 {
+                    setHeroFocusZone(.actions(idx + 1))
+                    SoundFX.play(.focus)
+                    Haptics.play(.tick)
+                } else {
+                    SoundFX.play(.blocked)
+                    Haptics.play(.bump)
+                }
+            case (.actions, .down):
+                if heroDetailsView.hasReadMore {
+                    setHeroFocusZone(.readMore)
+                    SoundFX.play(.focus)
+                    Haptics.play(.tick)
+                } else if !activeHeroScreenshots.isEmpty {
+                    setHeroFocusZone(.screenshots(0))
+                    SoundFX.play(.focus)
+                    Haptics.play(.tick)
+                } else {
+                    SoundFX.play(.blocked)
+                    Haptics.play(.bump)
+                }
+            case (.readMore, .up):
+                setHeroFocusZone(.actions(0))
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            case (.readMore, .down):
+                if !activeHeroScreenshots.isEmpty {
+                    setHeroFocusZone(.screenshots(0))
+                    SoundFX.play(.focus)
+                    Haptics.play(.tick)
+                } else {
+                    SoundFX.play(.blocked)
+                    Haptics.play(.bump)
+                }
+            case (.readMore, .left), (.readMore, .right):
+                break
+            case (.screenshots, .up):
+                setHeroFocusZone(heroDetailsView.hasReadMore ? .readMore : .actions(0))
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            case (.screenshots, .left):
+                stepFocusedScreenshot(-1)
+            case (.screenshots, .right):
+                stepFocusedScreenshot(1)
+            case (.screenshots, .down), (nil, .left), (nil, .right), (nil, .down):
+                break
+            }
+            return
+        }
         var next = selectedIndex
         if gridLayout.isShelf {
             switch dir {
@@ -1856,7 +3399,14 @@ final class LauncherView: NSView {
                 if selectedIndex + 1 < cards.count {
                     next = selectedIndex + 1
                 }
-            case .up, .down:
+            case .down:
+                if gridLayout.isHero {
+                    expandHeroDeepDive(animated: true)
+                    SoundFX.play(.focus)
+                    Haptics.play(.tick)
+                    return
+                }
+            case .up:
                 break
             }
             applyNewSelection(next, direction: dir, isRepeat: isRepeat)
@@ -1885,7 +3435,7 @@ final class LauncherView: NSView {
     }
 
     func pageSelection(_ deltaPages: Int) {
-        guard deltaPages != 0 else { return }
+        guard !isModalOpen, deltaPages != 0 else { return }
         guard !cards.isEmpty else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
@@ -1911,7 +3461,7 @@ final class LauncherView: NSView {
     }
 
     private func handleScrollWheel(_ event: NSEvent) {
-        guard !cards.isEmpty else { return }
+        guard !isModalOpen, !cards.isEmpty else { return }
         stopScrollDisplayLink()
         let multiplier: CGFloat = event.hasPreciseScrollingDeltas ? 1.0 : 28.0
         if gridLayout.isShelf {
@@ -1953,6 +3503,7 @@ final class LauncherView: NSView {
     }
 
     func jumpToEdge(top: Bool) {
+        guard !isModalOpen else { return }
         guard !cards.isEmpty else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
@@ -1974,6 +3525,13 @@ final class LauncherView: NSView {
         }
         let previousIndex = selectedIndex
         selectedIndex = next
+        if direction == .left {
+            lastHeroNavDirection = -1
+        } else if direction == .right {
+            lastHeroNavDirection = 1
+        } else {
+            lastHeroNavDirection = next > previousIndex ? 1 : (next < previousIndex ? -1 : 0)
+        }
         SoundFX.play(.focus)
         Haptics.play(.tick)
         updateSelection(animated: true, previousIndex: previousIndex)
@@ -1999,14 +3557,14 @@ final class LauncherView: NSView {
     private func updateSelection(animated: Bool, previousIndex: Int? = nil) {
         if let prev = previousIndex {
             if cards.indices.contains(prev), prev != selectedIndex {
-                cards[prev].setSelected(false, shelfLift: gridLayout.isShelf, animated: animated)
+                cards[prev].setSelected(false, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: animated)
             }
             if cards.indices.contains(selectedIndex) {
-                cards[selectedIndex].setSelected(true, shelfLift: gridLayout.isShelf, animated: animated)
+                cards[selectedIndex].setSelected(true, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: animated)
             }
         } else {
             for (i, card) in cards.enumerated() {
-                card.setSelected(i == selectedIndex, shelfLift: gridLayout.isShelf, animated: animated)
+                card.setSelected(i == selectedIndex, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: animated)
             }
         }
         guard cards.indices.contains(selectedIndex) else { return }
@@ -2026,6 +3584,9 @@ final class LauncherView: NSView {
             }
             if maxScrollX <= 1 {
                 targetX = 0
+            } else if gridLayout.isHero {
+                let anchorX = heroSidePad + cardFrame.width + heroItemGap
+                targetX = cardFrame.minX - anchorX
             } else if selectedIndex == cards.count - 1 {
                 targetX = maxScrollX
             } else if selectedIndex == 0 {
@@ -2055,8 +3616,10 @@ final class LauncherView: NSView {
                     targetX: targetX, maxScrollX: maxScrollX, selectedCardMinX: cardFrame.minX
                 )
             }
+            refreshHeroStage(animated: animated)
             return
         }
+        refreshHeroStage(animated: animated)
 
         let viewH = scrollView.bounds.height
         let totalH = gridContainer.frame.height
@@ -2241,6 +3804,366 @@ final class LauncherView: NSView {
         rebuildFooter()
         refreshStatusLabel()
         pulseStatusBadge()
+        refreshHeroStage(animated: true)
+    }
+
+    func setOnlineMetadataEnabled(_ enabled: Bool) {
+        onlineMetadataEnabled = enabled
+        refreshHeroStage(animated: true)
+    }
+
+    func setHeroBackdropEnabled(_ enabled: Bool) {
+        guard heroBackdropEnabled != enabled else { return }
+        heroBackdropEnabled = enabled
+        if !enabled {
+            setHeroBackdropVisible(false, image: nil, animated: true)
+        } else {
+            refreshHeroStage(animated: true)
+        }
+    }
+
+    func updateMetadata(_ metadata: [String: GameMetadata]) {
+        for (key, value) in metadata {
+            metadataByTitleID[key.uppercased()] = value
+        }
+        refreshHeroStage(animated: true)
+    }
+
+    func applyRefreshedMetadata(_ metadata: [String: GameMetadata]) {
+        for (key, value) in metadata {
+            metadataByTitleID[key.uppercased()] = value
+        }
+        activeHeroTitleID = nil
+        refreshHeroStage(animated: true)
+    }
+
+    func updateLastPlayed(_ lastPlayed: [String: Double], playTime: [String: Double]? = nil) {
+        lastPlayedByKey = lastPlayed
+        if let playTime {
+            playTimeByKey = playTime
+        }
+        refreshHeroStage(animated: false)
+    }
+
+    func clearMetadata() {
+        metadataByTitleID.removeAll()
+        activeHeroTitleID = nil
+        heroDetailsView.clearImages()
+        setHeroBackdropVisible(false, image: nil, animated: false)
+        refreshHeroStage(animated: false)
+    }
+
+    private func refreshHeroStage(animated: Bool) {
+        guard gridLayout.isHero, let entry = selectedGame else {
+            heroArtworkTask?.cancel()
+            heroArtworkTask = nil
+            activeHeroTitleID = nil
+            activeHeroScreenshots = []
+            activeHeroTotalScreenshotCount = 0
+            collapseHeroDeepDive(animated: false)
+            NSLayoutConstraint.deactivate(heroDetailsConstraints)
+            heroDetailsView.isHidden = true
+            heroDetailsView.clearImages()
+            setHeroBackdropVisible(false, image: nil, animated: animated)
+            return
+        }
+        heroDetailsTopConstraint?.constant = heroDetailsRestingTop
+        NSLayoutConstraint.activate(heroDetailsConstraints)
+
+        let titleID = entry.titleID.uppercased()
+        let meta = titleID.isEmpty ? nil : metadataByTitleID[titleID]
+        let fallbackSub = titleID.isEmpty ? entry.bundleID : "Title ID \(titleID)"
+        let key = LauncherState.key(for: entry)
+        let lastPlayedText = LauncherState.formattedLastPlayed(timestamp: lastPlayedByKey[key])
+        let playTimeText = LauncherState.formattedPlayTime(seconds: playTimeByKey[key])
+        let navDir = lastHeroNavDirection
+        lastHeroNavDirection = 0
+        heroDetailsView.configure(
+            title: entry.title,
+            metadata: meta,
+            fallbackSubtitle: fallbackSub,
+            lastPlayedText: lastPlayedText,
+            playTimeText: playTimeText,
+            transitionDirection: animated ? navDir : 0
+        )
+        heroDetailsView.isHidden = false
+
+        guard !titleID.isEmpty else {
+            heroArtworkTask?.cancel()
+            activeHeroTitleID = nil
+            activeHeroScreenshots = []
+            activeHeroTotalScreenshotCount = 0
+            collapseHeroDeepDive(animated: false)
+            heroDetailsView.clearImages()
+            setHeroBackdropVisible(false, image: nil, animated: animated)
+            return
+        }
+
+        let currentBackdropLayer = activeBackdropIndex == 0 ? heroBackdropA : heroBackdropB
+        if activeHeroTitleID == titleID,
+           (!heroBackdropEnabled || (currentBackdropLayer.contents != nil && currentBackdropLayer.opacity > 0.01))
+        {
+            return
+        }
+
+        collapseHeroDeepDive(animated: false)
+        activeHeroScreenshots = []
+        activeHeroTotalScreenshotCount = 0
+        heroDetailsView.clearImages()
+        heroArtworkTask?.cancel()
+        let allowNet = onlineMetadataEnabled
+        heroArtworkTask = Task { [weak self] in
+            if animated {
+                try? await Task.sleep(nanoseconds: 35_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            let artwork = await MetadataService.shared.loadArtwork(for: titleID, allowNetwork: allowNet)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self,
+                      self.gridLayout.isHero,
+                      self.selectedGame?.titleID.uppercased() == titleID
+                else { return }
+                self.activeHeroTitleID = titleID
+                self.activeHeroScreenshots = artwork.screenshots
+                let totalCount = max(artwork.screenshots.count, meta?.screenshotURLs.count ?? 0)
+                self.activeHeroTotalScreenshotCount = totalCount
+                self.heroDetailsView.setScreenshots(artwork.screenshots, totalCount: totalCount)
+                let showBackdrop = self.heroBackdropEnabled && artwork.banner != nil
+                self.setHeroBackdropVisible(showBackdrop, image: showBackdrop ? artwork.banner : nil, animated: true, direction: navDir)
+            }
+        }
+    }
+
+    private func setHeroFocusZone(_ zone: HeroFocusZone?) {
+        heroFocusZone = zone
+        switch zone {
+        case .actions(let idx):
+            heroDetailsView.setFocusedAction(idx)
+            heroDetailsView.setFocusedReadMore(false)
+            heroDetailsView.setFocusedScreenshot(nil)
+        case .readMore:
+            heroDetailsView.setFocusedAction(nil)
+            heroDetailsView.setFocusedReadMore(true)
+            heroDetailsView.setFocusedScreenshot(nil)
+        case .screenshots(let idx):
+            heroDetailsView.setFocusedAction(nil)
+            heroDetailsView.setFocusedReadMore(false)
+            heroDetailsView.setFocusedScreenshot(idx)
+        case nil:
+            heroDetailsView.setFocusedAction(nil)
+            heroDetailsView.setFocusedReadMore(false)
+            heroDetailsView.setFocusedScreenshot(nil)
+        }
+        if isHeroExpanded {
+            rebuildFooter()
+        }
+    }
+
+    private func openDescriptionModal() {
+        guard let entry = selectedGame else { return }
+        let titleID = entry.titleID.uppercased()
+        guard let desc = metadataByTitleID[titleID]?.cleanDescription, !desc.isEmpty else { return }
+        if gridLayout.isHero, isHeroExpanded {
+            setHeroFocusZone(.readMore)
+        }
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        descriptionModal.present(title: entry.title, description: desc, status: lastControllerStatus)
+    }
+
+    private func closeDescriptionModal() {
+        SoundFX.play(.cancel)
+        Haptics.play(.tick)
+        descriptionModal.dismiss()
+    }
+
+    private func expandHeroDeepDive(animated: Bool) {
+        guard !isHeroExpanded else { return }
+        isHeroExpanded = true
+        setHeroFocusZone(.actions(0))
+        heroDetailsTopConstraint?.constant = heroDetailsRestingTop
+
+        let apply = {
+            for (i, card) in self.cards.enumerated() {
+                card.alphaValue = (i == self.selectedIndex) ? 1.0 : 0.22
+            }
+            self.layoutSubtreeIfNeeded()
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.22
+                ctx.allowsImplicitAnimation = true
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                apply()
+            }
+        } else {
+            apply()
+        }
+        rebuildFooter()
+    }
+
+    private func collapseHeroDeepDive(animated: Bool) {
+        let hasDimmedCards = cards.contains { $0.alphaValue < 0.99 }
+        guard isHeroExpanded || heroFocusZone != nil || hasDimmedCards else { return }
+        isHeroExpanded = false
+        setHeroFocusZone(nil)
+        heroDetailsTopConstraint?.constant = heroDetailsRestingTop
+
+        let apply = {
+            for card in self.cards {
+                card.alphaValue = 1.0
+            }
+            self.layoutSubtreeIfNeeded()
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.20
+                ctx.allowsImplicitAnimation = true
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                apply()
+            }
+        } else {
+            apply()
+        }
+        rebuildFooter()
+    }
+
+    private func stepFocusedScreenshot(_ delta: Int) {
+        guard !activeHeroScreenshots.isEmpty else {
+            SoundFX.play(.blocked)
+            Haptics.play(.bump)
+            return
+        }
+        let current: Int
+        if case .screenshots(let idx) = heroFocusZone {
+            current = idx
+        } else {
+            current = 0
+        }
+        let next = current + delta
+        guard next >= 0, next < activeHeroScreenshots.count else {
+            SoundFX.play(.blocked)
+            Haptics.play(.bump)
+            return
+        }
+        setHeroFocusZone(.screenshots(next))
+        SoundFX.play(.focus)
+        Haptics.play(.tick)
+    }
+
+    private func openScreenshotLightbox(at index: Int) {
+        guard activeHeroScreenshots.indices.contains(index) else { return }
+        if gridLayout.isHero, isHeroExpanded {
+            setHeroFocusZone(.screenshots(index))
+        }
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        screenshotLightbox.present(
+            images: activeHeroScreenshots,
+            totalCount: activeHeroTotalScreenshotCount,
+            index: index,
+            titleID: activeHeroTitleID ?? "",
+            allowNetwork: onlineMetadataEnabled,
+            status: lastControllerStatus
+        )
+    }
+
+    private func closeScreenshotLightbox() {
+        SoundFX.play(.cancel)
+        Haptics.play(.tick)
+        screenshotLightbox.dismiss()
+    }
+
+    private func setHeroBackdropVisible(
+        _ visible: Bool,
+        image: NSImage?,
+        animated: Bool,
+        direction: CGFloat = 0
+    ) {
+        let layers = [heroBackdropA, heroBackdropB]
+        let prevLayer = layers[activeBackdropIndex]
+
+        if visible, let image {
+            let nextIndex = 1 - activeBackdropIndex
+            let nextLayer = layers[nextIndex]
+            activeBackdropIndex = nextIndex
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            nextLayer.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil) ?? image
+            nextLayer.opacity = animated ? 0.0 : 1.0
+            CATransaction.commit()
+
+            // Ensure incoming layer sits above outgoing layer for clean dissolve
+            layer?.insertSublayer(nextLayer, below: heroScrimLayer)
+
+            if nextLayer.animation(forKey: "heroDrift") == nil {
+                let drift = CABasicAnimation(keyPath: "transform.scale")
+                drift.fromValue = 1.0
+                drift.toValue = 1.045
+                drift.duration = 18.0
+                drift.autoreverses = true
+                drift.repeatCount = .infinity
+                drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                nextLayer.add(drift, forKey: "heroDrift")
+            }
+
+            if animated, direction != 0 {
+                let parallax = CABasicAnimation(keyPath: "transform.translation.x")
+                parallax.fromValue = direction * 6.0
+                parallax.toValue = 0.0
+                parallax.duration = 0.38
+                parallax.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                nextLayer.add(parallax, forKey: "heroParallax")
+            }
+
+            let apply = {
+                nextLayer.opacity = 1.0
+                prevLayer.opacity = 0.0
+                self.heroScrimLayer.opacity = 1.0
+                self.heroLeftScrimLayer.opacity = 1.0
+            }
+            if animated {
+                CATransaction.begin()
+                CATransaction.setAnimationDuration(0.35)
+                CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+                apply()
+                CATransaction.commit()
+            } else {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                apply()
+                CATransaction.commit()
+                prevLayer.contents = nil
+            }
+            prevLayer.removeAnimation(forKey: "heroDrift")
+        } else {
+            let apply = {
+                self.heroBackdropA.opacity = 0.0
+                self.heroBackdropB.opacity = 0.0
+                self.heroScrimLayer.opacity = 0.0
+                self.heroLeftScrimLayer.opacity = 0.0
+                if !animated {
+                    self.heroBackdropA.contents = nil
+                    self.heroBackdropB.contents = nil
+                }
+            }
+            if animated {
+                CATransaction.begin()
+                CATransaction.setAnimationDuration(0.35)
+                CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+                apply()
+                CATransaction.commit()
+            } else {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                apply()
+                CATransaction.commit()
+            }
+            heroBackdropA.removeAnimation(forKey: "heroDrift")
+            heroBackdropB.removeAnimation(forKey: "heroDrift")
+        }
     }
 
     /// Briefly pulses the top-right status badge to confirm sort or layout changes.
@@ -2363,7 +4286,7 @@ final class LauncherView: NSView {
         timing: CAMediaTimingFunction
     ) {
         let chromeViews: [NSView] = [
-            scrollView, headerBar, bottomLeftStack, footerStack, pageIndicator, pageStatusLabel,
+            scrollView, heroDetailsView, headerBar, bottomLeftStack, footerStack, pageIndicator, pageStatusLabel,
         ]
         let targetAlpha: CGFloat = receded ? 0.0 : 1.0
         let scale: CGFloat = receded ? 1.04 : 1.0
@@ -2757,10 +4680,28 @@ final class LauncherView: NSView {
 
     func releaseIconCaches() {
         cards.forEach { $0.releaseIcon() }
+        heroArtworkTask?.cancel()
+        heroArtworkTask = nil
+        activeHeroTitleID = nil
+        activeHeroScreenshots = []
+        activeHeroTotalScreenshotCount = 0
+        collapseHeroDeepDive(animated: false)
+        if !screenshotLightbox.isHidden {
+            screenshotLightbox.dismiss()
+        }
+        if !descriptionModal.isHidden {
+            descriptionModal.dismiss()
+        }
+        heroDetailsView.clearImages()
+        setHeroBackdropVisible(false, image: nil, animated: false)
+        Task {
+            await MetadataService.shared.releaseImageCaches()
+        }
     }
 
     func reloadIconCaches() {
         cards.forEach { $0.loadIcon() }
+        refreshHeroStage(animated: false)
     }
 
     func pauseClock() {
@@ -2878,6 +4819,27 @@ final class LauncherView: NSView {
             cols = 4; rows = 1; square = 5.6; gap = 1.8; radius = 1.4; lineWidth = 1.35
         case .shelf:
             cols = 3; rows = 1; square = 8.0; gap = 2.2; radius = 1.8; lineWidth = 1.5
+        case .hero:
+            let size = NSSize(width: 30, height: 18)
+            let image = NSImage(size: size, flipped: false) { _ in
+                NSColor.black.setStroke()
+                let sq: CGFloat = 3.8
+                let gap: CGFloat = 1.8
+                let startX: CGFloat = 6.0
+                for col in 0 ..< 3 {
+                    let topRect = NSRect(x: startX + CGFloat(col) * (sq + gap), y: 11.8, width: sq, height: sq)
+                    let topPath = NSBezierPath(roundedRect: topRect, xRadius: 1.0, yRadius: 1.0)
+                    topPath.lineWidth = 1.25
+                    topPath.stroke()
+                }
+                let heroRect = NSRect(x: 6.0, y: 2.2, width: 18.0, height: 7.4)
+                let heroPath = NSBezierPath(roundedRect: heroRect, xRadius: 1.8, yRadius: 1.8)
+                heroPath.lineWidth = 1.35
+                heroPath.stroke()
+                return true
+            }
+            image.isTemplate = true
+            return image
         }
 
         let size = NSSize(width: 30, height: 18)
@@ -2920,15 +4882,31 @@ final class LauncherView: NSView {
             glyphSize: 22
         )
 
-        var footerHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
-            (currentGlyphs.a, "Play", "Play (Return)", { [weak self] in self?.onCardActivated?() }),
-            (currentGlyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptionsAction?() }),
-        ]
-        if isPaginated {
-            footerHints.append((currentGlyphs.lb, "Page", "Page (PgUp/PgDn)", { [weak self] in self?.pageSelection(1) }))
+        var footerHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)]
+        if gridLayout.isHero, isHeroExpanded {
+            let primaryLabel: String
+            switch heroFocusZone {
+            case .actions(1): primaryLabel = "Options"
+            case .readMore: primaryLabel = "Read"
+            case .screenshots: primaryLabel = "View"
+            default: primaryLabel = "Play"
+            }
+            footerHints = [
+                (currentGlyphs.a, primaryLabel, "\(primaryLabel) (Return)", { [weak self] in self?.handlePrimaryConfirm() }),
+                (currentGlyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptionsAction?() }),
+                (currentGlyphs.b, "Back", "Back (Esc)", { [weak self] in _ = self?.handleSecondaryBack() }),
+            ]
+        } else {
+            footerHints = [
+                (currentGlyphs.a, "Play", "Play (Return)", { [weak self] in self?.onCardActivated?() }),
+                (currentGlyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptionsAction?() }),
+            ]
+            if isPaginated {
+                footerHints.append((currentGlyphs.lb, "Page", "Page (PgUp/PgDn)", { [weak self] in self?.pageSelection(1) }))
+            }
+            footerHints.append((currentGlyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettingsAction?() }))
+            footerHints.append((currentGlyphs.b, "Quit", "Quit (Esc)", { [weak self] in self?.onQuitAction?() }))
         }
-        footerHints.append((currentGlyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettingsAction?() }))
-        footerHints.append((currentGlyphs.b, "Quit", "Quit (Esc)", { [weak self] in self?.onQuitAction?() }))
         Self.populateHintStack(
             footerStack,
             hints: footerHints,

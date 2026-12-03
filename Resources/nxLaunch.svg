@@ -15,19 +15,16 @@
   </g>
 
   <g id="foreground" filter="url(#fg-shadow)">
-    <g id="launcher-squares" fill="#F8F9FA">
-      <rect x="288" y="196" width="88" height="88" rx="22"/>
-      <rect x="468" y="196" width="88" height="88" rx="22"/>
-      <rect x="648" y="196" width="88" height="88" rx="22"/>
-
-      <rect x="288" y="740" width="88" height="88" rx="22"/>
-      <rect x="468" y="740" width="88" height="88" rx="22"/>
-      <rect x="648" y="740" width="88" height="88" rx="22"/>
-    </g>
-
     <g id="core-nx-monogram">
       <path d="M318 378 V646 M318 457 A79 79 0 0 1 476 457 V646" fill="none" stroke="#F8F9FA" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M554 378 L706 646 M706 378 L554 646" fill="none" stroke="#F8F9FA" stroke-width="60" stroke-linecap="round"/>
+    </g>
+
+    <g id="carousel-bar" fill="#F8F9FA">
+      <rect x="288" y="764" width="148" height="44" rx="22"/>
+      <circle cx="514" cy="786" r="22"/>
+      <circle cx="614" cy="786" r="22"/>
+      <circle cx="714" cy="786" r="22"/>
     </g>
   </g>
 </svg>

@@ -28,9 +28,14 @@ enum GridLayout: String, Codable {
     case showcase = "3x2"
     case shelfMedium = "shelf_m"
     case shelf
+    case hero
 
     var isShelf: Bool {
-        self == .shelf || self == .shelfMedium
+        self == .shelf || self == .shelfMedium || self == .hero
+    }
+
+    var isHero: Bool {
+        self == .hero
     }
 
     var columns: Int {
@@ -40,6 +45,7 @@ enum GridLayout: String, Codable {
         case .showcase: 3
         case .shelfMedium: 6
         case .shelf: 4
+        case .hero: 7
         }
     }
 
@@ -48,7 +54,7 @@ enum GridLayout: String, Codable {
         case .compact: 4
         case .cozy: 3
         case .showcase: 2
-        case .shelfMedium, .shelf: 1
+        case .shelfMedium, .shelf, .hero: 1
         }
     }
 
@@ -59,16 +65,24 @@ enum GridLayout: String, Codable {
         case .showcase: "Grid L"
         case .shelfMedium: "Shelf M"
         case .shelf: "Shelf L"
+        case .hero: "Hero"
         }
     }
 
-    func toggled() -> GridLayout {
+    func toggled(onlineMetadataEnabled: Bool = true) -> GridLayout {
         switch self {
         case .compact: .cozy
-        case .cozy: .showcase
-        case .showcase: .shelfMedium
-        case .shelfMedium: .shelf
-        case .shelf: .compact
+        case .cozy: onlineMetadataEnabled ? .hero : .shelf
+        case .showcase: onlineMetadataEnabled ? .hero : .shelf
+        case .shelfMedium, .shelf, .hero: .compact
+        }
+    }
+
+    func normalized(onlineMetadataEnabled: Bool) -> GridLayout {
+        switch self {
+        case .compact: .compact
+        case .cozy, .showcase: .cozy
+        case .shelfMedium, .shelf, .hero: onlineMetadataEnabled ? .hero : .shelf
         }
     }
 }
@@ -76,6 +90,7 @@ enum GridLayout: String, Codable {
 struct LauncherState: Codable {
     var lastSelectedKey: String?
     var lastPlayed: [String: Double]
+    var playTimeSeconds: [String: Double]
     var sortMode: SortMode
     var gridLayout: GridLayout
     var hasCompletedOnboarding: Bool
@@ -83,6 +98,7 @@ struct LauncherState: Codable {
     enum CodingKeys: String, CodingKey {
         case lastSelectedKey = "last_selected"
         case lastPlayed = "last_played"
+        case playTimeSeconds = "play_time_seconds"
         case sortMode = "sort_mode"
         case gridLayout = "grid_layout"
         case hasCompletedOnboarding = "has_completed_onboarding"
@@ -91,6 +107,7 @@ struct LauncherState: Codable {
     static let empty = LauncherState(
         lastSelectedKey: nil,
         lastPlayed: [:],
+        playTimeSeconds: [:],
         sortMode: .recent,
         gridLayout: .compact,
         hasCompletedOnboarding: false
@@ -99,12 +116,14 @@ struct LauncherState: Codable {
     init(
         lastSelectedKey: String?,
         lastPlayed: [String: Double],
+        playTimeSeconds: [String: Double] = [:],
         sortMode: SortMode,
         gridLayout: GridLayout = .compact,
         hasCompletedOnboarding: Bool = false
     ) {
         self.lastSelectedKey = lastSelectedKey
         self.lastPlayed = lastPlayed
+        self.playTimeSeconds = playTimeSeconds
         self.sortMode = sortMode
         self.gridLayout = gridLayout
         self.hasCompletedOnboarding = hasCompletedOnboarding
@@ -114,6 +133,7 @@ struct LauncherState: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         lastSelectedKey = try container.decodeIfPresent(String.self, forKey: .lastSelectedKey)
         lastPlayed = try container.decodeIfPresent([String: Double].self, forKey: .lastPlayed) ?? [:]
+        playTimeSeconds = try container.decodeIfPresent([String: Double].self, forKey: .playTimeSeconds) ?? [:]
         sortMode = try container.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .recent
         gridLayout = try container.decodeIfPresent(GridLayout.self, forKey: .gridLayout) ?? .compact
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)
@@ -148,5 +168,40 @@ struct LauncherState: Codable {
 
     static func key(for game: GameEntry) -> String {
         game.titleID.isEmpty ? game.appURL.path : game.titleID
+    }
+
+    static func formattedLastPlayed(timestamp: Double?, now: Date = Date()) -> String? {
+        guard let timestamp, timestamp > 0 else { return nil }
+        let playedDate = Date(timeIntervalSince1970: timestamp)
+        let calendar = Calendar.current
+        if calendar.isDateInToday(playedDate) {
+            return "Played today"
+        }
+        if calendar.isDateInYesterday(playedDate) {
+            return "Played yesterday"
+        }
+        let startOfPlayed = calendar.startOfDay(for: playedDate)
+        let startOfNow = calendar.startOfDay(for: now)
+        let days = max(1, calendar.dateComponents([.day], from: startOfPlayed, to: startOfNow).day ?? 1)
+        if days < 14 {
+            return "Played \(days)d ago"
+        }
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("MMM d")
+        return "Played \(formatter.string(from: playedDate))"
+    }
+
+    static func formattedPlayTime(seconds: Double?) -> String? {
+        guard let seconds, seconds >= 60 else { return nil }
+        let totalMinutes = Int(seconds / 60)
+        if totalMinutes < 60 {
+            return "\(totalMinutes)m played"
+        }
+        let hours = totalMinutes / 60
+        let mins = totalMinutes % 60
+        if hours >= 100 || mins == 0 {
+            return "\(hours)h played"
+        }
+        return "\(hours)h \(mins)m played"
     }
 }

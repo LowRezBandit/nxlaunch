@@ -26,7 +26,7 @@ SWIFT_FLAGS = \
 	-framework IOKit \
 	-framework Network
 
-SOUNDS = $(wildcard Resources/sounds/zen/*.mp3)
+SOUNDS = $(wildcard Resources/sounds/minimal/*.mp3)
 
 .PHONY: all clean run install test
 
@@ -58,12 +58,12 @@ Resources/AppIcon.icns: $(ICON_SVGS) $(ICONSET_DIR)/Contents.json
 	@rm -rf $(BUILD_DIR)/icon-tmp $(BUILD_DIR)/nxLaunch.iconset
 
 $(APP_BUNDLE): $(SRCS) Resources/Info.plist Resources/AppIcon.icns $(SOUNDS)
-	@mkdir -p $(MACOS_DIR) $(RES_DIR)/sounds/zen $(BUILD_DIR)
+	@mkdir -p $(MACOS_DIR) $(RES_DIR)/sounds/minimal $(BUILD_DIR)
 	$(SWIFTC) $(SWIFT_FLAGS) -o $(MACOS_DIR)/$(APP_NAME) $(SRCS)
 	@cp Resources/Info.plist $(CONTENTS)/Info.plist
 	@cp Resources/AppIcon.icns $(RES_DIR)/AppIcon.icns
 	@xcrun actool Resources/Assets.xcassets --compile $(RES_DIR) --platform macosx --minimum-deployment-target $(MIN_OS) --app-icon AppIcon --output-partial-info-plist $(BUILD_DIR)/assetcatalog_generated_info.plist >/dev/null
-	@cp $(SOUNDS) $(RES_DIR)/sounds/zen/
+	@cp $(SOUNDS) $(RES_DIR)/sounds/minimal/
 	@codesign --force --sign - $(APP_BUNDLE)
 	@touch $(APP_BUNDLE)
 	@echo "Built $(APP_BUNDLE)"

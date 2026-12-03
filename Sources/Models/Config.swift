@@ -53,6 +53,8 @@ struct LauncherConfig: Codable {
     var showBatteryPercentage: Bool
     var fullscreen: Bool
     var backgroundStyle: LauncherBackgroundStyle
+    var onlineMetadataEnabled: Bool
+    var heroBackdropEnabled: Bool
 
     enum CodingKeys: String, CodingKey {
         case gamesDir = "games_dir"
@@ -63,6 +65,8 @@ struct LauncherConfig: Codable {
         case showBatteryPercentage = "show_battery_percentage"
         case fullscreen
         case backgroundStyle = "background_style"
+        case onlineMetadataEnabled = "online_metadata_enabled"
+        case heroBackdropEnabled = "hero_backdrop_enabled"
     }
 
     static let defaultConfig = LauncherConfig(
@@ -73,7 +77,9 @@ struct LauncherConfig: Codable {
         keepScreenAwake: true,
         showBatteryPercentage: true,
         fullscreen: true,
-        backgroundStyle: .dynamic
+        backgroundStyle: .dynamic,
+        onlineMetadataEnabled: true,
+        heroBackdropEnabled: true
     )
 
     init(
@@ -84,7 +90,9 @@ struct LauncherConfig: Codable {
         keepScreenAwake: Bool = true,
         showBatteryPercentage: Bool = true,
         fullscreen: Bool = true,
-        backgroundStyle: LauncherBackgroundStyle = .dynamic
+        backgroundStyle: LauncherBackgroundStyle = .dynamic,
+        onlineMetadataEnabled: Bool = true,
+        heroBackdropEnabled: Bool = true
     ) {
         self.gamesDir = gamesDir
         self.onlyNxnative = onlyNxnative
@@ -94,6 +102,8 @@ struct LauncherConfig: Codable {
         self.showBatteryPercentage = showBatteryPercentage
         self.fullscreen = fullscreen
         self.backgroundStyle = backgroundStyle
+        self.onlineMetadataEnabled = onlineMetadataEnabled
+        self.heroBackdropEnabled = heroBackdropEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -106,6 +116,8 @@ struct LauncherConfig: Codable {
         showBatteryPercentage = try container.decodeIfPresent(Bool.self, forKey: .showBatteryPercentage) ?? true
         fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? true
         backgroundStyle = try container.decodeIfPresent(LauncherBackgroundStyle.self, forKey: .backgroundStyle) ?? .dynamic
+        onlineMetadataEnabled = try container.decodeIfPresent(Bool.self, forKey: .onlineMetadataEnabled) ?? true
+        heroBackdropEnabled = try container.decodeIfPresent(Bool.self, forKey: .heroBackdropEnabled) ?? true
     }
 
     static var configURL: URL {

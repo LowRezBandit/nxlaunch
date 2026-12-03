@@ -41,6 +41,8 @@ struct ConfigTests {
         #expect(config.showBatteryPercentage == true)
         #expect(config.fullscreen == true)
         #expect(config.backgroundStyle == .blue)
+        #expect(config.onlineMetadataEnabled == true)
+        #expect(config.heroBackdropEnabled == true)
     }
 
     @Test("LauncherConfig round-trips and expands tilde directories")
@@ -53,7 +55,9 @@ struct ConfigTests {
             keepScreenAwake: false,
             showBatteryPercentage: false,
             fullscreen: false,
-            backgroundStyle: .purple
+            backgroundStyle: .purple,
+            onlineMetadataEnabled: false,
+            heroBackdropEnabled: false
         )
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(LauncherConfig.self, from: data)
@@ -66,6 +70,8 @@ struct ConfigTests {
         #expect(decoded.showBatteryPercentage == false)
         #expect(decoded.fullscreen == false)
         #expect(decoded.backgroundStyle == .purple)
+        #expect(decoded.onlineMetadataEnabled == false)
+        #expect(decoded.heroBackdropEnabled == false)
 
         let expanded = decoded.expandedDirectories()
         #expect(expanded.count == 2)

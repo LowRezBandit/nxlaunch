@@ -35,7 +35,7 @@ enum SoundFX {
             if let url = Bundle.main.url(
                 forResource: cue.rawValue,
                 withExtension: "mp3",
-                subdirectory: "sounds/zen"
+                subdirectory: "sounds/minimal"
             ), let data = try? Data(contentsOf: url) {
                 loaded[cue] = data
             }
