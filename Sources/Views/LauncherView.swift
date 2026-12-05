@@ -2628,6 +2628,11 @@ final class LauncherView: NSView {
     private var cards: [GameCardView] = []
     private(set) var selectedIndex: Int = 0
     private var clockTimer: DispatchSourceTimer?
+    private let clockFormatter: DateFormatter = {
+        let fmt = DateFormatter()
+        fmt.timeStyle = .short
+        return fmt
+    }()
     private var currentGlyphs = ControllerGlyphs()
     private var lastControllerStatus: ControllerStatus?
     private var sortMode: SortMode = .recent
@@ -2690,11 +2695,14 @@ final class LauncherView: NSView {
         super.init(frame: frameRect)
         setupUI()
         startClock()
+        startClockObservers()
         startNetworkMonitor()
         updateMacBatteryStatus()
     }
 
     deinit {
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         scrollDisplayLink?.invalidate()
         ambientDebounceTask?.cancel()
         heroArtworkTask?.cancel()
@@ -4997,8 +5005,10 @@ final class LauncherView: NSView {
 
     private func startClock() {
         updateClock()
+        let seconds = Calendar.current.component(.second, from: Date())
+        let delay = TimeInterval(max(1, 60 - seconds))
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + 30, repeating: 30)
+        timer.schedule(wallDeadline: .now() + delay, repeating: 60.0, leeway: .seconds(1))
         timer.setEventHandler { [weak self] in
             self?.updateClock()
         }
@@ -5006,10 +5016,33 @@ final class LauncherView: NSView {
         timer.resume()
     }
 
+    private func startClockObservers() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSystemClockOrWake),
+            name: .NSSystemClockDidChange,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(handleSystemClockOrWake),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleSystemClockOrWake() {
+        if clockTimer != nil {
+            clockTimer?.cancel()
+            clockTimer = nil
+            startClock()
+        } else {
+            updateClock()
+        }
+    }
+
     private func updateClock() {
-        let fmt = DateFormatter()
-        fmt.timeStyle = .short
-        clockLabel.stringValue = fmt.string(from: Date())
+        clockLabel.stringValue = clockFormatter.string(from: Date())
         updateMacBatteryStatus()
     }
 

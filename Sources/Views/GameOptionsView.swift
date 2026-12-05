@@ -363,6 +363,9 @@ final class GameOptionsView: NSView {
             SoundFX.play(isAdvancedExpanded ? .expand : .back)
             Haptics.play(.tick)
             rebuildRows(preserveSelectionEnv: "__advanced__")
+            if isAdvancedExpanded {
+                scrollExpandedAdvancedIntoView()
+            }
         case .envEntry:
             break
         case let .revealURL(url):
@@ -700,9 +703,42 @@ final class GameOptionsView: NSView {
         } else if rowFrame.maxY + 8 > curY + viewH {
             nextY = min(maxScrollY, rowFrame.maxY + 8 - viewH)
         }
+        nextY = min(maxScrollY, max(0, nextY))
         if abs(nextY - curY) > 0.5 {
             scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: nextY))
             scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+    }
+
+    private func scrollExpandedAdvancedIntoView() {
+        layoutSubtreeIfNeeded()
+        guard let toggleRow = rowViewsByNavIndex[selectedIndex],
+              let lastView = rowsStack.arrangedSubviews.last
+        else {
+            return
+        }
+        let toggleFrame = toggleRow.convert(toggleRow.bounds, to: documentView)
+        let lastFrame = lastView.convert(lastView.bounds, to: documentView)
+        let viewH = scrollView.contentView.bounds.height
+        let totalH = documentView.frame.height
+        let maxScrollY = max(0, totalH - viewH)
+        let curY = scrollView.contentView.bounds.origin.y
+
+        let desiredBottomY = lastFrame.maxY + 8 - viewH
+        let maxKeepingToggleVisible = max(0, toggleFrame.minY - 8)
+        let targetY = min(maxScrollY, min(desiredBottomY, maxKeepingToggleVisible))
+
+        guard targetY > curY + 0.5 else { return }
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.22
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            scrollView.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: targetY))
+        } completionHandler: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
         }
     }
 

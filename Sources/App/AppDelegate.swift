@@ -691,6 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             activeGameKey = nil
             activeGameStartedAt = nil
             SoundFX.play(.wake)
+            launcherView.resumeClock()
             applyLauncherPresentation()
             activateLauncher()
             // Re-assert presentation after macOS finishes any fullscreen Space teardown animation
@@ -887,6 +888,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             applyLauncherPresentation()
             launcherView.setLaunchingGame(nil)
             launcherView.reloadIconCaches()
+            launcherView.resumeClock()
             launcherView.updateControllerStatus(controller.currentStatus(), sortMode: state.sortMode, gridLayout: state.gridLayout)
             controller.resume()
         }
