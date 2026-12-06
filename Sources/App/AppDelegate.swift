@@ -277,8 +277,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onBack = { [weak self] in
             guard let self else { return }
-            if isLaunchPending {
-                cancelPendingLaunch()
+            if isLaunchPending || gameLauncher.isLaunchingProcess {
+                cancelActiveLaunch()
             } else if isFolderPickerOpen {
                 folderPickerView.handleCancel()
             } else if isOnboardingOpen {
@@ -427,17 +427,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcherView.onCancelQuitAction = { [weak self] in
             self?.setQuitPrompt(false)
         }
+        launcherView.onCancelLaunchAction = { [weak self] in
+            self?.cancelActiveLaunch()
+        }
 
         window.onKeyAction = { [weak self] keyCode, chars, isRepeat in
             guard let self else { return }
-            if isFolderPickerOpen {
-                if isLaunchPending {
+            if isLaunchPending || gameLauncher.isLaunchingProcess {
                 if keyCode == 53 {
-                    cancelPendingLaunch()
+                    cancelActiveLaunch()
                 }
                 return
             }
-            switch keyCode {
+            if isFolderPickerOpen {
+                switch keyCode {
                 case 126: folderPickerView.moveSelection(-1)
                 case 125: folderPickerView.moveSelection(1)
                 case 123, 51: folderPickerView.goUp()
@@ -451,13 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if isOnboardingOpen {
-                if isLaunchPending {
-                if keyCode == 53 {
-                    cancelPendingLaunch()
-                }
-                return
-            }
-            switch keyCode {
+                switch keyCode {
                 case 126: onboardingView.moveSelection(-1)
                 case 125: onboardingView.moveSelection(1)
                 case 123: onboardingView.cycleCurrentRow(step: -1)
@@ -469,13 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if isSettingsOpen {
-                if isLaunchPending {
-                if keyCode == 53 {
-                    cancelPendingLaunch()
-                }
-                return
-            }
-            switch keyCode {
+                switch keyCode {
                 case 126: settingsView.moveSelection(-1)
                 case 125: settingsView.moveSelection(1)
                 case 123: settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
@@ -490,13 +481,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if isGameOptionsOpen {
-                if isLaunchPending {
-                if keyCode == 53 {
-                    cancelPendingLaunch()
-                }
-                return
-            }
-            switch keyCode {
+                switch keyCode {
                 case 126: gameOptionsView.moveSelection(-1)
                 case 125: gameOptionsView.moveSelection(1)
                 case 123: gameOptionsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
@@ -528,12 +513,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
-            if isLaunchPending {
-                if keyCode == 53 {
-                    cancelPendingLaunch()
-                }
-                return
-            }
             switch keyCode {
             case 123: launcherView.moveSelection(.left, isRepeat: isRepeat) // Left Arrow
             case 124: launcherView.moveSelection(.right, isRepeat: isRepeat) // Right Arrow
@@ -548,13 +527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if launcherView.isModalOpen {
                     return
                 }
-                if isLaunchPending {
-                if keyCode == 53 {
-                    cancelPendingLaunch()
-                }
-                return
-            }
-            switch keyCode {
+                switch keyCode {
                 case 116: launcherView.pageSelection(-1) // Page Up
                 case 121: launcherView.pageSelection(1) // Page Down
                 case 115: launcherView.jumpToEdge(top: true) // Home
@@ -1056,15 +1029,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func cancelPendingLaunch() {
-        guard isLaunchPending else { return }
+    private func cancelActiveLaunch() {
+        guard isLaunchPending || gameLauncher.isLaunchingProcess else { return }
         pendingLaunchTask?.cancel()
         pendingLaunchTask = nil
         isLaunchPending = false
+        gameLauncher.cancelLaunch()
         activeGameKey = nil
         activeGameStartedAt = nil
         SoundFX.play(.back)
         Haptics.play(.tick)
+        applyLauncherPresentation()
         launcherView.setLaunchingGame(nil)
     }
 

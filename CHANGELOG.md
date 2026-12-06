@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
+### Added
+
+- **Multi-Controller Status UI:** Displays all connected controllers in the header bar with player numbers, battery percentages, charging state, and low-battery warnings (`<= 20%`).
+- **Controller Player LEDs:** Automatically syncs player indices and updates controller player LEDs and lightbars over USB and Bluetooth for Nintendo Switch / Switch 2 (Pro Controller, Joy-Con, and combined Joy-Con pairs), DualSense, and DualShock 4.
+- **Cancellable Game Launch Overlay:** Added a 1.5-second cancellable launch window (`Esc`, `B`, or click) with in-flight launch cancellation support.
+
+### Changed
+
+- **Launch Animations & Hero Artwork:** Refined launch overlay animations and added instant cached hero artwork display when switching games.
+
+### Fixed
+
+- **UI Clock Sync:** Fixed the header clock pausing and failing to resync after quitting a game.
+- **Launch Cancel Hint Alignment:** Fixed the launch overlay cancel hint aligning left instead of center on subsequent launches after aborting or quitting a game.
+- **Game Options Scrolling:** Fixed the Game Options modal not scrolling the expanded Advanced section into view and refined modal layout behavior.
+
+## [1.2.0] - 2026-12-03
+
 ### Added
 
 - **Hero Layout & Backdrop:** Added a new Hero layout with full-screen game artwork backdrops, along with a setting to turn the backdrop on or off.

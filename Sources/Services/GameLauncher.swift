@@ -6,10 +6,15 @@ final class GameLauncher {
     private var activeAppURL: URL?
     private nonisolated(unsafe) var procSource: DispatchSourceProcess?
     private var isLaunching = false
+    private var launchTask: Task<Void, Never>?
 
     var onGameStarted: (() -> Void)?
     var onGameExited: (() -> Void)?
     var onLaunchFailed: ((String) -> Void)?
+
+    var isLaunchingProcess: Bool {
+        isLaunching
+    }
 
     init() {
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -37,7 +42,8 @@ final class GameLauncher {
         isLaunching = true
         activeAppURL = game.appURL
 
-        Task { @MainActor [weak self] in
+        launchTask?.cancel()
+        launchTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
@@ -46,24 +52,38 @@ final class GameLauncher {
                 let override = await Task.detached(priority: .userInitiated) {
                     GameOptionsLoader.effectiveFullscreenOverride(for: game)
                 }.value
+                guard !Task.isCancelled, isLaunching else { return }
                 if override == nil {
                     config.environment = ["DM_FULLSCREEN": "1"]
                 }
             }
             do {
                 let app = try await NSWorkspace.shared.openApplication(at: game.appURL, configuration: config)
+                guard !Task.isCancelled, isLaunching else { return }
+                launchTask = nil
                 isLaunching = false
                 activeApp = app
                 watchProcessExit(pid: app.processIdentifier)
                 app.activate()
                 onGameStarted?()
             } catch {
+                guard !Task.isCancelled, isLaunching else { return }
+                launchTask = nil
                 isLaunching = false
                 activeApp = nil
                 activeAppURL = nil
                 onLaunchFailed?(error.localizedDescription)
             }
         }
+    }
+
+    func cancelLaunch() {
+        guard isLaunching else { return }
+        launchTask?.cancel()
+        launchTask = nil
+        isLaunching = false
+        activeApp = nil
+        activeAppURL = nil
     }
 
     /// Re-activates the currently running game if it is still alive, or re-binds to a matching running instance.

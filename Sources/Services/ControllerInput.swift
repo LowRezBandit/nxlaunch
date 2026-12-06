@@ -21,10 +21,23 @@ struct ControllerGlyphs {
     var l3: String = "l.joystick.press.down"
 }
 
+struct ConnectedControllerInfo: Equatable {
+    var playerNumber: Int
+    var batteryPercent: Int?
+    var isCharging: Bool
+    var batteryText: String?
+
+    var isLowBattery: Bool {
+        guard let pct = batteryPercent, !isCharging else { return false }
+        return pct <= 20
+    }
+}
+
 struct ControllerStatus {
     var connected: Bool
     var batteryText: String?
     var glyphs: ControllerGlyphs
+    var controllers: [ConnectedControllerInfo] = []
 }
 
 @MainActor
@@ -78,6 +91,7 @@ final class ControllerInput {
         for controller in GCController.controllers() {
             attach(controller)
         }
+        syncPlayerIndices()
         notifyConnection()
     }
 
@@ -120,9 +134,14 @@ final class ControllerInput {
     }
 
     func currentStatus() -> ControllerStatus {
+        var primaryGlyphs: ControllerGlyphs?
+        var controllers: [ConnectedControllerInfo] = []
+        var usedPlayerNumbers = Set<Int>()
+
         for controller in GCController.controllers() {
-            if let gp = controller.extendedGamepad {
-                let glyphs = ControllerGlyphs(
+            guard let gp = controller.extendedGamepad else { continue }
+            if primaryGlyphs == nil {
+                primaryGlyphs = ControllerGlyphs(
                     a: gp.buttonA.sfSymbolsName ?? "a.circle",
                     b: gp.buttonB.sfSymbolsName ?? "b.circle",
                     y: gp.buttonY.sfSymbolsName ?? "y.circle",
@@ -134,21 +153,53 @@ final class ControllerInput {
                     menu: gp.buttonMenu.sfSymbolsName ?? "line.3.horizontal.circle",
                     l3: gp.leftThumbstickButton?.sfSymbolsName ?? "l.joystick.press.down"
                 )
-                var batteryText: String?
-                if let bat = controller.battery, bat.batteryState != .unknown {
-                    let pct = Int(round(bat.batteryLevel * 100))
-                    batteryText = bat.batteryState == .charging ? "\(pct)% ⚡" : "\(pct)%"
-                }
-                return ControllerStatus(connected: true, batteryText: batteryText, glyphs: glyphs)
             }
+
+            let candidate = controller.playerIndex != .indexUnset
+                ? controller.playerIndex.rawValue + 1
+                : controllers.count + 1
+            let playerNumber = usedPlayerNumbers.contains(candidate)
+                ? ((1 ... max(controllers.count + 1, 4)).first(where: { !usedPlayerNumbers.contains($0) }) ?? (controllers.count + 1))
+                : candidate
+            usedPlayerNumbers.insert(playerNumber)
+
+            var batteryPercent: Int?
+            var isCharging = false
+            var batteryText: String?
+            if let bat = controller.battery, bat.batteryState != .unknown {
+                let pct = max(0, min(100, Int(round(bat.batteryLevel * 100))))
+                isCharging = bat.batteryState == .charging
+                batteryPercent = pct
+                batteryText = isCharging ? "\(pct)% ⚡" : "\(pct)%"
+            }
+
+            controllers.append(
+                ConnectedControllerInfo(
+                    playerNumber: playerNumber,
+                    batteryPercent: batteryPercent,
+                    isCharging: isCharging,
+                    batteryText: batteryText
+                )
+            )
         }
-        return ControllerStatus(connected: false, batteryText: nil, glyphs: ControllerGlyphs())
+
+        guard let glyphs = primaryGlyphs else {
+            return ControllerStatus(connected: false, batteryText: nil, glyphs: ControllerGlyphs(), controllers: [])
+        }
+        controllers.sort { $0.playerNumber < $1.playerNumber }
+        return ControllerStatus(
+            connected: true,
+            batteryText: controllers.first?.batteryText,
+            glyphs: glyphs,
+            controllers: controllers
+        )
     }
 
     @objc private func controllerConnected(_ note: Notification) {
         if let controller = note.object as? GCController {
             attach(controller)
         }
+        syncPlayerIndices()
         if !isPaused {
             SoundFX.play(.connect)
             Haptics.play(.tick)
@@ -160,11 +211,50 @@ final class ControllerInput {
     @objc private func controllerDisconnected(_ note: Notification) {
         stopRepeat()
         activeDirection = nil
+        syncPlayerIndices()
         if !isPaused {
             SoundFX.play(.disconnect)
             onConnectionEvent?(false)
         }
         notifyConnection()
+    }
+
+    private func syncPlayerIndices() {
+        let slots: [GCControllerPlayerIndex] = [.index1, .index2, .index3, .index4]
+        var used = Set<GCControllerPlayerIndex>()
+        var unassigned: [GCController] = []
+
+        for controller in GCController.controllers() where controller.extendedGamepad != nil {
+            let current = controller.playerIndex
+            if slots.contains(current), !used.contains(current) {
+                used.insert(current)
+            } else {
+                unassigned.append(controller)
+            }
+        }
+
+        for controller in unassigned {
+            if let nextSlot = slots.first(where: { !used.contains($0) }) {
+                controller.playerIndex = nextSlot
+                used.insert(nextSlot)
+            } else {
+                controller.playerIndex = .indexUnset
+            }
+        }
+
+        let ledTargets: [ControllerLEDTarget] = GCController.controllers()
+            .compactMap { controller in
+                guard controller.extendedGamepad != nil, controller.playerIndex != .indexUnset else {
+                    return nil
+                }
+                return ControllerLEDTarget(
+                    playerNumber: controller.playerIndex.rawValue + 1,
+                    vendorName: controller.vendorName,
+                    productCategory: controller.productCategory
+                )
+            }
+            .sorted { $0.playerNumber < $1.playerNumber }
+        ControllerLEDs.applyPlayerIndices(ledTargets)
     }
 
     private func notifyConnection() {

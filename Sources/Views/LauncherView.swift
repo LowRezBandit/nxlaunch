@@ -11,6 +11,7 @@ enum Theme {
     static let nxWhite = NSColor(srgbRed: 0xF8 / 255.0, green: 0xF9 / 255.0, blue: 0xFA / 255.0, alpha: 1.0)
     static let mutedText = NSColor(white: 1.0, alpha: 0.55)
     static let subtleBorder = NSColor(white: 1.0, alpha: 0.10)
+    static let lowBattery = NSColor(srgbRed: 1.0, green: 0.62, blue: 0.25, alpha: 1.0)
 }
 
 private extension NSColor {
@@ -2594,8 +2595,7 @@ final class LauncherView: NSView {
     private let emptyHintsStack = NSStackView()
     private let headerStatusStack = NSStackView()
     private let inputStatusStack = NSStackView()
-    private let modeIconView = NSImageView()
-    private let modeBatteryLabel = NSTextField(labelWithString: "")
+    private var lastInputStatusSignature: String?
     private let wifiIconView = NSImageView()
     private let macBatteryStack = NSStackView()
     private let macBatteryIconView = NSImageView()
@@ -2620,6 +2620,7 @@ final class LauncherView: NSView {
     private let launchStatusStack = NSStackView()
     private let launchSweepBar = LaunchSweepBarView()
     private let launchStatusLabel = NSTextField(labelWithString: "Launching")
+    private let launchCancelHintStack = NSStackView()
     private var isReturningFromLaunch = false
     private let quitScrim = BackdropDismissView()
     private let quitCard = NSView()
@@ -2648,6 +2649,7 @@ final class LauncherView: NSView {
     var onQuitAction: (() -> Void)?
     var onConfirmQuitAction: (() -> Void)?
     var onCancelQuitAction: (() -> Void)?
+    var onCancelLaunchAction: (() -> Void)?
 
     private var columns: Int {
         gridLayout.columns
@@ -2778,17 +2780,9 @@ final class LauncherView: NSView {
         clockLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
         clockLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        modeIconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
-        modeIconView.symbolConfiguration = .init(pointSize: 22, weight: .medium)
-        modeBatteryLabel.font = .monospacedDigitSystemFont(ofSize: 18, weight: .medium)
-        modeBatteryLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
-        modeBatteryLabel.isHidden = true
-
         inputStatusStack.orientation = .horizontal
-        inputStatusStack.spacing = 6
+        inputStatusStack.spacing = 10
         inputStatusStack.alignment = .centerY
-        inputStatusStack.addArrangedSubview(modeIconView)
-        inputStatusStack.addArrangedSubview(modeBatteryLabel)
 
         wifiIconView.image = NSImage(systemSymbolName: "wifi", accessibilityDescription: nil)
         wifiIconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
@@ -3094,12 +3088,18 @@ final class LauncherView: NSView {
 
         launchSweepBar.translatesAutoresizingMaskIntoConstraints = false
 
+        launchCancelHintStack.orientation = .horizontal
+        launchCancelHintStack.alignment = .centerY
+        launchCancelHintStack.setHuggingPriority(.required, for: .horizontal)
+        launchCancelHintStack.translatesAutoresizingMaskIntoConstraints = false
+
         launchStatusStack.orientation = .vertical
         launchStatusStack.spacing = 12
         launchStatusStack.alignment = .centerX
         launchStatusStack.translatesAutoresizingMaskIntoConstraints = false
         launchStatusStack.addArrangedSubview(launchStatusLabel)
         launchStatusStack.addArrangedSubview(launchSweepBar)
+        launchStatusStack.addArrangedSubview(launchCancelHintStack)
 
         launchScrim.addSubview(launchIconView)
         launchScrim.addSubview(launchTitleLabel)
@@ -4489,6 +4489,9 @@ final class LauncherView: NSView {
         if !emptyStateStack.isHidden {
             updateEmptyHints()
         }
+        if !launchScrim.isHidden {
+            updateLaunchCancelHint()
+        }
         refreshStatusLabel()
     }
 
@@ -4509,16 +4512,7 @@ final class LauncherView: NSView {
     }
 
     private func refreshStatusLabel() {
-        let connected = isControllerConnected
-        let modeSymbol = connected ? "gamecontroller.fill" : "keyboard"
-        modeIconView.image = NSImage(systemSymbolName: modeSymbol, accessibilityDescription: nil)
-        if connected, showBatteryPercentage, let bat = lastControllerStatus?.batteryText {
-            modeBatteryLabel.stringValue = bat
-            modeBatteryLabel.isHidden = false
-        } else {
-            modeBatteryLabel.stringValue = ""
-            modeBatteryLabel.isHidden = true
-        }
+        refreshInputStatus()
 
         gameCountLabel.stringValue = "\(cards.count) \(cards.count == 1 ? "game" : "games")"
 
@@ -4645,8 +4639,19 @@ final class LauncherView: NSView {
         setChromeReceded(false, duration: 0, timing: CAMediaTimingFunction(name: .linear))
     }
 
+    private func updateLaunchCancelHint() {
+        Self.populateHintStack(
+            launchCancelHintStack,
+            hints: [(currentGlyphs.b, "Cancel", "Cancel (Esc)", { [weak self] in self?.onCancelLaunchAction?() })],
+            isControllerConnected: isControllerConnected,
+            fontSize: 16,
+            glyphSize: 19
+        )
+    }
+
     func setLaunchingGame(_ game: GameEntry?) {
         if let game {
+            updateLaunchCancelHint()
             isReturningFromLaunch = false
             let card = cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil
             let accentColor = card?.currentAccentColor ?? Theme.nxWhite
@@ -5111,6 +5116,90 @@ final class LauncherView: NSView {
             return
         }
         macBatteryStack.isHidden = true
+    }
+
+    private func refreshInputStatus() {
+        let connected = isControllerConnected
+        let controllers = lastControllerStatus?.controllers ?? []
+        let signature = "\(connected)|\(showBatteryPercentage)|\(controllers.map { "\($0.playerNumber):\($0.batteryText ?? ""):\($0.isLowBattery)" }.joined(separator: ","))"
+        guard signature != lastInputStatusSignature else { return }
+        lastInputStatusSignature = signature
+
+        for view in inputStatusStack.arrangedSubviews {
+            inputStatusStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+
+        let normalTint = Theme.nxWhite.withAlphaComponent(0.90)
+        guard connected, !controllers.isEmpty else {
+            inputStatusStack.addArrangedSubview(
+                makeInputStatusItem(symbolName: "keyboard", text: nil, tint: normalTint)
+            )
+            return
+        }
+
+        if controllers.count == 1 {
+            let controller = controllers[0]
+            let text = showBatteryPercentage ? controller.batteryText : nil
+            let tint = controller.isLowBattery ? Theme.lowBattery : normalTint
+            inputStatusStack.addArrangedSubview(
+                makeInputStatusItem(symbolName: "gamecontroller.fill", text: text, tint: tint)
+            )
+            return
+        }
+
+        let anyLow = controllers.contains(where: \.isLowBattery)
+        if controllers.count <= 4, showBatteryPercentage {
+            for controller in controllers {
+                let text = if let bat = controller.batteryText {
+                    "P\(controller.playerNumber) \(bat)"
+                } else {
+                    "P\(controller.playerNumber)"
+                }
+                let tint = controller.isLowBattery ? Theme.lowBattery : normalTint
+                inputStatusStack.addArrangedSubview(
+                    makeInputStatusItem(symbolName: "gamecontroller.fill", text: text, tint: tint)
+                )
+            }
+            return
+        }
+
+        let summaryText: String
+        if controllers.count > 4, showBatteryPercentage,
+           let minPct = controllers.compactMap(\.batteryPercent).min()
+        {
+            summaryText = "×\(controllers.count) · min \(minPct)%"
+        } else {
+            summaryText = "×\(controllers.count)"
+        }
+        inputStatusStack.addArrangedSubview(
+            makeInputStatusItem(
+                symbolName: "gamecontroller.fill",
+                text: summaryText,
+                tint: anyLow ? Theme.lowBattery : normalTint
+            )
+        )
+    }
+
+    private func makeInputStatusItem(symbolName: String, text: String?, tint: NSColor) -> NSView {
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.spacing = 5
+        stack.alignment = .centerY
+
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
+        icon.contentTintColor = tint
+        icon.symbolConfiguration = .init(pointSize: 21, weight: .medium)
+        stack.addArrangedSubview(icon)
+
+        if let text, !text.isEmpty {
+            let label = NSTextField(labelWithString: text)
+            label.font = .monospacedDigitSystemFont(ofSize: 18, weight: .medium)
+            label.textColor = tint
+            stack.addArrangedSubview(label)
+        }
+        return stack
     }
 
     private static func viewModeIcon(for layout: GridLayout) -> NSImage {

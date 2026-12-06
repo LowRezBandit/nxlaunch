@@ -317,6 +317,8 @@ final class GameOptionsView: NSView {
         let next = (selectedIndex + delta + navItems.count) % navItems.count
         guard next != selectedIndex else { return }
         selectedIndex = next
+        lastMouseLocation = NSEvent.mouseLocation
+        clearAllHover()
         SoundFX.play(.focus)
         refreshSelectionStates()
         scrollSelectedRowIntoView()
@@ -336,7 +338,7 @@ final class GameOptionsView: NSView {
             if !isRepeat {
                 Haptics.play(.tick)
             }
-            rebuildRows(preserveSelectionEnv: setting.env)
+            refreshRowValues(animated: true)
         } else if !isRepeat {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
@@ -356,7 +358,7 @@ final class GameOptionsView: NSView {
             if setting.kind == "toggle" || setting.kind == "choice", store.step(setting, direction: 0) {
                 SoundFX.play(.check)
                 Haptics.play(.tick)
-                rebuildRows(preserveSelectionEnv: setting.env)
+                refreshRowValues(animated: true)
             }
         case .advancedToggle:
             isAdvancedExpanded.toggle()
@@ -380,13 +382,13 @@ final class GameOptionsView: NSView {
         if selectedIndex < navItems.count, case let .setting(setting) = navItems[selectedIndex], store.reset(setting) {
             SoundFX.play(.check)
             Haptics.play(.tick)
-            rebuildRows(preserveSelectionEnv: setting.env)
+            refreshRowValues(animated: true)
             return
         }
         if store.resetAllToDefaults() {
             SoundFX.play(.check)
             Haptics.play(.tick)
-            rebuildRows(preserveSelectionEnv: nil)
+            refreshRowValues(animated: true)
         } else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
@@ -521,9 +523,32 @@ final class GameOptionsView: NSView {
             }
         }
 
+        lastMouseLocation = NSEvent.mouseLocation
+        clearAllHover()
         restoreSelection(preserveSelectionEnv: preserveSelectionEnv)
         refreshSelectionStates()
         scrollSelectedRowIntoView()
+    }
+
+    private func refreshRowValues(animated: Bool) {
+        guard let store else { return }
+        updateSubtitle(with: store)
+        for (navIndex, item) in navItems.enumerated() {
+            guard let row = rowViewsByNavIndex[navIndex] else { continue }
+            switch item {
+            case let .setting(setting):
+                configureSettingRow(row, setting: setting, navIndex: navIndex, store: store, animated: animated)
+            case .advancedToggle:
+                let advModified = store.modifiedCount(basic: false)
+                let badgeText = advModified > 0
+                    ? "\(advModified) modified  ·  \(isAdvancedExpanded ? "Hide" : "Show")"
+                    : (isAdvancedExpanded ? "Hide" : "Show")
+                row.configureAction(valueText: badgeText, accentValue: advModified > 0)
+            case .envEntry, .revealURL:
+                break
+            }
+        }
+        refreshSelectionStates()
     }
 
     private func restoreSelection(preserveSelectionEnv: String?) {
@@ -567,6 +592,20 @@ final class GameOptionsView: NSView {
         navItems.append(.setting(setting))
 
         let row = OptionRowView(title: setting.label)
+        configureSettingRow(row, setting: setting, navIndex: navIndex, store: store, animated: false)
+        wireRowCallbacks(row, navIndex: navIndex)
+        rowsStack.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
+        rowViewsByNavIndex[navIndex] = row
+    }
+
+    private func configureSettingRow(
+        _ row: OptionRowView,
+        setting: GameSetting,
+        navIndex: Int,
+        store: GameOptionsStore,
+        animated: Bool
+    ) {
         let currentValue = store.value(for: setting)
         let isLocked = store.isLockedByEnv(setting)
         let isModified = store.isModified(setting)
@@ -575,7 +614,7 @@ final class GameOptionsView: NSView {
         if isLocked {
             row.configureLocked(valueText: displayText)
         } else if setting.kind == "toggle" {
-            row.configureToggle(isOn: currentValue == setting.onValue, modified: isModified)
+            row.configureToggle(isOn: currentValue == setting.onValue, modified: isModified, animated: animated)
         } else if setting.kind == "range" {
             let fraction: CGFloat = if let lo = setting.min, let hi = setting.max, hi > lo,
                                        let cur = Double(currentValue)
@@ -594,11 +633,6 @@ final class GameOptionsView: NSView {
                 self?.cycleCurrentRow(step: dir, isRepeat: false)
             }
         }
-
-        wireRowCallbacks(row, navIndex: navIndex)
-        rowsStack.addArrangedSubview(row)
-        row.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
-        rowViewsByNavIndex[navIndex] = row
     }
 
     private func addActionRow(
@@ -630,21 +664,28 @@ final class GameOptionsView: NSView {
 
     private func wireRowCallbacks(_ row: OptionRowView, navIndex: Int) {
         row.onHover = { [weak self] in
-            guard let self else { return }
+            guard let self else { return false }
             let currentMouse = NSEvent.mouseLocation
             if let last = lastMouseLocation,
                hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
             {
-                return
+                return false
             }
             lastMouseLocation = currentMouse
             selectNavIndex(navIndex, playSound: true)
+            return true
         }
         row.onActivate = { [weak self] in
             guard let self else { return }
             selectedIndex = navIndex
             refreshSelectionStates()
             confirmCurrentRow()
+        }
+    }
+
+    private func clearAllHover() {
+        for row in rowViewsByNavIndex.values {
+            row.clearHover()
         }
     }
 
@@ -705,6 +746,8 @@ final class GameOptionsView: NSView {
         }
         nextY = min(maxScrollY, max(0, nextY))
         if abs(nextY - curY) > 0.5 {
+            lastMouseLocation = NSEvent.mouseLocation
+            clearAllHover()
             scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: nextY))
             scrollView.reflectScrolledClipView(scrollView.contentView)
         }
@@ -730,6 +773,9 @@ final class GameOptionsView: NSView {
 
         guard targetY > curY + 0.5 else { return }
 
+        lastMouseLocation = NSEvent.mouseLocation
+        clearAllHover()
+
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.22
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -737,6 +783,7 @@ final class GameOptionsView: NSView {
         } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                lastMouseLocation = NSEvent.mouseLocation
                 scrollView.reflectScrolledClipView(scrollView.contentView)
             }
         }
@@ -768,7 +815,7 @@ private final class OptionActionPill: NSView {
     private var isHovered = false
     private var trackingAreaRef: NSTrackingArea?
 
-    var onHover: (() -> Void)?
+    var onHover: (() -> Bool)?
     var onActivate: (() -> Void)?
 
     init(title: String, symbolName: String) {
@@ -813,7 +860,7 @@ private final class OptionActionPill: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -868,7 +915,7 @@ private final class OptionRowView: NSView {
     private var isRowSelected = false
     private var trackingAreaRef: NSTrackingArea?
 
-    var onHover: (() -> Void)?
+    var onHover: (() -> Bool)?
     var onActivate: (() -> Void)?
     private var onStep: ((Int) -> Void)?
 
@@ -1006,7 +1053,7 @@ private final class OptionRowView: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -1015,16 +1062,26 @@ private final class OptionRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard onHover?() == true else { return }
         isHovered = true
-        onHover?()
         setSelected(isRowSelected)
     }
 
     override func mouseMoved(with event: NSEvent) {
-        onHover?()
+        guard onHover?() == true else { return }
+        if !isHovered {
+            isHovered = true
+            setSelected(isRowSelected)
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        setSelected(isRowSelected)
+    }
+
+    func clearHover() {
+        guard isHovered else { return }
         isHovered = false
         setSelected(isRowSelected)
     }
@@ -1041,11 +1098,11 @@ private final class OptionRowView: NSView {
         onStep?(1)
     }
 
-    func configureToggle(isOn: Bool, modified: Bool) {
+    func configureToggle(isOn: Bool, modified: Bool, animated: Bool = false) {
         modifiedDot.isHidden = !modified
         valueStack.isHidden = true
         toggleSwitch.isHidden = false
-        toggleSwitch.setOn(isOn, animated: false)
+        toggleSwitch.setOn(isOn, animated: animated)
     }
 
     func configureChoice(text: String, modified: Bool, onStep: @escaping (Int) -> Void) {
