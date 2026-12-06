@@ -66,7 +66,7 @@ struct GameMetadata: Codable, Equatable, Sendable {
         if let releaseYearText, !releaseYearText.isEmpty {
             return releaseYearText
         }
-        guard let releaseDate, releaseDate >= 19700101 else { return nil }
+        guard let releaseDate, releaseDate >= 19_700_101 else { return nil }
         return String(releaseDate / 10000)
     }
 

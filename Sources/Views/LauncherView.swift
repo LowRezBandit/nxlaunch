@@ -324,7 +324,9 @@ final class GameCardView: NSView {
     }
 
     private var selectedScale: CGFloat {
-        if heroZoom { return 1.50 }
+        if heroZoom {
+            return 1.50
+        }
         return shelfLift ? 1.12 : 1.07
     }
 
@@ -1175,7 +1177,7 @@ private final class HeroActionButton: NSView {
     var onActivate: (() -> Void)?
 
     init(title: String?, symbol: String) {
-        self.iconOnly = (title == nil)
+        iconOnly = (title == nil)
         super.init(frame: .zero)
         setup(title: title, symbol: symbol)
     }
@@ -1619,7 +1621,7 @@ private final class HeroDetailsView: NSView {
         let filteredChips = chips.filter { !$0.isEmpty }
         if filteredChips != lastChipTexts {
             lastChipTexts = filteredChips
-            chipsStack.arrangedSubviews.forEach { view in
+            for view in chipsStack.arrangedSubviews {
                 chipsStack.removeArrangedSubview(view)
                 view.removeFromSuperview()
             }
@@ -1925,8 +1927,8 @@ private final class ScreenshotLightboxView: NSView {
         self.totalCount = resolvedTotal
         self.titleID = titleID
         self.allowNetwork = allowNetwork
-        self.fullResCache.removeAll()
-        self.currentIndex = max(0, min(resolvedTotal - 1, index))
+        fullResCache.removeAll()
+        currentIndex = max(0, min(resolvedTotal - 1, index))
         updateContent()
         updateHints(status: status)
 
@@ -2634,6 +2636,7 @@ final class LauncherView: NSView {
         fmt.timeStyle = .short
         return fmt
     }()
+
     private var currentGlyphs = ControllerGlyphs()
     private var lastControllerStatus: ControllerStatus?
     private var sortMode: SortMode = .recent
@@ -3556,7 +3559,7 @@ final class LauncherView: NSView {
                 break
             case .readMore:
                 openDescriptionModal()
-            case .screenshots(let idx):
+            case let .screenshots(idx):
                 if activeHeroScreenshots.indices.contains(idx) {
                     openScreenshotLightbox(at: idx)
                 }
@@ -3608,7 +3611,7 @@ final class LauncherView: NSView {
                 collapseHeroDeepDive(animated: true)
                 SoundFX.play(.focus)
                 Haptics.play(.tick)
-            case (.actions(let idx), .left):
+            case let (.actions(idx), .left):
                 if idx > 0 {
                     setHeroFocusZone(.actions(idx - 1))
                     SoundFX.play(.focus)
@@ -3617,7 +3620,7 @@ final class LauncherView: NSView {
                     SoundFX.play(.blocked)
                     Haptics.play(.bump)
                 }
-            case (.actions(let idx), .right):
+            case let (.actions(idx), .right):
                 if idx < 1 {
                     setHeroFocusZone(.actions(idx + 1))
                     SoundFX.play(.focus)
@@ -4180,7 +4183,7 @@ final class LauncherView: NSView {
 
         let currentBackdropLayer = activeBackdropIndex == 0 ? heroBackdropA : heroBackdropB
         if activeHeroTitleID == titleID,
-           (!heroBackdropEnabled || (currentBackdropLayer.contents != nil && currentBackdropLayer.opacity > 0.01))
+           !heroBackdropEnabled || (currentBackdropLayer.contents != nil && currentBackdropLayer.opacity > 0.01)
         {
             return
         }
@@ -4221,7 +4224,7 @@ final class LauncherView: NSView {
     private func setHeroFocusZone(_ zone: HeroFocusZone?) {
         heroFocusZone = zone
         switch zone {
-        case .actions(let idx):
+        case let .actions(idx):
             heroDetailsView.setFocusedAction(idx)
             heroDetailsView.setFocusedReadMore(false)
             heroDetailsView.setFocusedScreenshot(nil)
@@ -4229,7 +4232,7 @@ final class LauncherView: NSView {
             heroDetailsView.setFocusedAction(nil)
             heroDetailsView.setFocusedReadMore(true)
             heroDetailsView.setFocusedScreenshot(nil)
-        case .screenshots(let idx):
+        case let .screenshots(idx):
             heroDetailsView.setFocusedAction(nil)
             heroDetailsView.setFocusedReadMore(false)
             heroDetailsView.setFocusedScreenshot(idx)
@@ -4316,11 +4319,10 @@ final class LauncherView: NSView {
             Haptics.play(.bump)
             return
         }
-        let current: Int
-        if case .screenshots(let idx) = heroFocusZone {
-            current = idx
+        let current: Int = if case let .screenshots(idx) = heroFocusZone {
+            idx
         } else {
-            current = 0
+            0
         }
         let next = current + delta
         guard next >= 0, next < activeHeroScreenshots.count else {
@@ -4414,7 +4416,7 @@ final class LauncherView: NSView {
                 CATransaction.setAnimationTimingFunction(timing)
                 CATransaction.setCompletionBlock { [weak self, weak prevLayer] in
                     guard let self, let prevLayer else { return }
-                    let activeLayer = self.activeBackdropIndex == 0 ? self.heroBackdropA : self.heroBackdropB
+                    let activeLayer = activeBackdropIndex == 0 ? heroBackdropA : heroBackdropB
                     if prevLayer !== activeLayer, prevLayer.opacity == 0 {
                         prevLayer.removeAnimation(forKey: "heroDrift")
                         prevLayer.contents = nil
@@ -4447,11 +4449,11 @@ final class LauncherView: NSView {
                 CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0))
                 CATransaction.setCompletionBlock { [weak self] in
                     guard let self else { return }
-                    if self.heroBackdropA.opacity == 0 {
-                        self.heroBackdropA.removeAnimation(forKey: "heroDrift")
+                    if heroBackdropA.opacity == 0 {
+                        heroBackdropA.removeAnimation(forKey: "heroDrift")
                     }
-                    if self.heroBackdropB.opacity == 0 {
-                        self.heroBackdropB.removeAnimation(forKey: "heroDrift")
+                    if heroBackdropB.opacity == 0 {
+                        heroBackdropB.removeAnimation(forKey: "heroDrift")
                     }
                 }
                 apply()
@@ -5164,13 +5166,12 @@ final class LauncherView: NSView {
             return
         }
 
-        let summaryText: String
-        if controllers.count > 4, showBatteryPercentage,
-           let minPct = controllers.compactMap(\.batteryPercent).min()
+        let summaryText = if controllers.count > 4, showBatteryPercentage,
+                             let minPct = controllers.compactMap(\.batteryPercent).min()
         {
-            summaryText = "×\(controllers.count) · min \(minPct)%"
+            "×\(controllers.count) · min \(minPct)%"
         } else {
-            summaryText = "×\(controllers.count)"
+            "×\(controllers.count)"
         }
         inputStatusStack.addArrangedSubview(
             makeInputStatusItem(
@@ -5286,12 +5287,11 @@ final class LauncherView: NSView {
 
         var footerHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)]
         if gridLayout.isHero, isHeroExpanded {
-            let primaryLabel: String
-            switch heroFocusZone {
-            case .actions(1): primaryLabel = "Options"
-            case .readMore: primaryLabel = "Read"
-            case .screenshots: primaryLabel = "View"
-            default: primaryLabel = "Play"
+            let primaryLabel = switch heroFocusZone {
+            case .actions(1): "Options"
+            case .readMore: "Read"
+            case .screenshots: "View"
+            default: "Play"
             }
             footerHints = [
                 (currentGlyphs.a, primaryLabel, "\(primaryLabel) (Return)", { [weak self] in self?.handlePrimaryConfirm() }),

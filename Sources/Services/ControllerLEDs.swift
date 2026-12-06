@@ -297,7 +297,11 @@ enum ControllerLEDs {
                 {
                     let isLeft = NintendoSwitchLEDDriver.joyConLeftProductIDs.contains(entry.pid)
                     if var pair = pairedJoyConPlayerBySide, pair.playerNumber == existingPlayer {
-                        if isLeft { pair.leftAssigned = true } else { pair.rightAssigned = true }
+                        if isLeft {
+                            pair.leftAssigned = true
+                        } else {
+                            pair.rightAssigned = true
+                        }
                         pairedJoyConPlayerBySide = (pair.leftAssigned && pair.rightAssigned) ? nil : pair
                         resolvedByKey[entry.key] = existingPlayer
                         continue
@@ -329,7 +333,11 @@ enum ControllerLEDs {
                        (isLeft && !pair.leftAssigned) || (!isLeft && !pair.rightAssigned)
                     {
                         playerNumber = pair.playerNumber
-                        if isLeft { pair.leftAssigned = true } else { pair.rightAssigned = true }
+                        if isLeft {
+                            pair.leftAssigned = true
+                        } else {
+                            pair.rightAssigned = true
+                        }
                         pairedJoyConPlayerBySide = (pair.leftAssigned && pair.rightAssigned) ? nil : pair
                     } else if let next = popTarget(primary: &nintendoTargets, fallback: &fallbackTargets, excluding: claimedPlayerNumbers) {
                         playerNumber = next.playerNumber

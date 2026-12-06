@@ -27,8 +27,8 @@ actor MetadataService {
             .urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("nxLaunch", isDirectory: true)
         self.cacheRoot = root
-        self.metadataDir = root.appendingPathComponent("metadata", isDirectory: true)
-        self.imagesDir = root.appendingPathComponent("images", isDirectory: true)
+        metadataDir = root.appendingPathComponent("metadata", isDirectory: true)
+        imagesDir = root.appendingPathComponent("images", isDirectory: true)
 
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
@@ -38,7 +38,7 @@ actor MetadataService {
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9",
         ]
-        self.session = URLSession(configuration: config)
+        session = URLSession(configuration: config)
     }
 
     /// Loads any already-cached metadata from disk for the given `titleIDs`.
@@ -115,7 +115,7 @@ actor MetadataService {
 
         let task = Task<[String: GameMetadata], Never> { [weak self] in
             guard let self else { return [:] }
-            return await self.performSync(targetIDs: missing, clearExistingImages: forceRefresh)
+            return await performSync(targetIDs: missing, clearExistingImages: forceRefresh)
         }
         inFlightSyncTask = task
         let result = await task.value
@@ -129,7 +129,7 @@ actor MetadataService {
         // Tier 1: TitleDB (exact match for Switch 1 0100... titles)
         do {
             let (data, response) = try await session.data(from: Self.titleDBURL)
-            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+            if let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) {
                 let now = Date()
                 let titleDBMatched = await Task.detached(priority: .utility) {
                     GameMetadata.filterTitleDBData(data, matching: targetIDs, fetchedAt: now)
@@ -180,7 +180,7 @@ actor MetadataService {
         encoder.outputFormatting = [.sortedKeys]
         let now = Date()
 
-        if clearExistingImages && !fetchedRecords.isEmpty {
+        if clearExistingImages, !fetchedRecords.isEmpty {
             releaseImageCaches()
             for id in fetchedRecords.keys {
                 let gameImgDir = imagesDir.appendingPathComponent(id, isDirectory: true)
@@ -222,10 +222,7 @@ actor MetadataService {
             }
             do {
                 let (data, response) = try await session.data(from: url)
-                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                    continue
-                }
-                guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+                guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode), let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
                     continue
                 }
                 let parsed = await Task.detached(priority: .utility) {
@@ -262,7 +259,7 @@ actor MetadataService {
         let id = titleID.uppercased()
         guard !id.isEmpty else { return (nil, []) }
 
-        if let cached = artworkCache[id], (cached.banner != nil || !cached.screenshots.isEmpty) {
+        if let cached = artworkCache[id], cached.banner != nil || !cached.screenshots.isEmpty {
             artworkOrder.removeAll { $0 == id }
             artworkOrder.append(id)
             return cached
@@ -351,7 +348,7 @@ actor MetadataService {
         do {
             let (data, response) = try await session.data(from: remoteURL)
             guard let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode),
+                  (200 ..< 300).contains(http.statusCode),
                   !data.isEmpty
             else {
                 return nil
