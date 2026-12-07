@@ -3000,6 +3000,9 @@ final class LauncherView: NSView {
         heroBottom.priority = .defaultHigh
         heroDetailsConstraints = [heroLeading, heroTop, heroTrailing, heroBottom]
 
+        let toastCenterY = toastContainer.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor, constant: 2)
+        toastCenterY.priority = .defaultHigh
+
         NSLayoutConstraint.activate([
             headerBar.leadingAnchor.constraint(equalTo: leadingAnchor),
             headerBar.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -3048,7 +3051,8 @@ final class LauncherView: NSView {
             toastStack.bottomAnchor.constraint(equalTo: toastContainer.bottomAnchor, constant: -9),
 
             toastContainer.centerXAnchor.constraint(equalTo: headerBar.centerXAnchor),
-            toastContainer.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor, constant: 2),
+            toastCenterY,
+            toastContainer.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 10),
             toastContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
         ])
 

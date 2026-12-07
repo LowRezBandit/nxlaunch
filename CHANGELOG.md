@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Notch-Safe Toast Positioning:** Updated top-center toast notifications (controller connection, library scan, and error toasts) to respect the top safe area so they are no longer obscured by the MacBook notch in fullscreen mode.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added

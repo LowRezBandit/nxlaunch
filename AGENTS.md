@@ -22,6 +22,7 @@ General Swift, Concurrency, Testing, Profiling, and macOS packaging standards ar
   - `make install` — Install to `/Applications/nxLaunch.app`.
   - `make test` — Run `swift test` (`ConfigTests`, `GameScannerTests`, `StateTests`).
   - `make clean` — Remove `build/`.
+  - `swiftformat --lint .` & `swiftlint lint` — Run after Swift edits (`swiftformat .` to auto-format).
 
 ## Repo-Specific Guardrails
 
