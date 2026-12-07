@@ -8,3 +8,4 @@
 --wraparguments before-first
 --wrapparameters before-first
 --importgrouping alpha
+--exclude build,.build,dist
