@@ -36,6 +36,10 @@ Grab an Xbox, PlayStation, or Switch controller—it connects automatically with
   <img src="docs/screenshots/hero-2.jpg" alt="Controller Navigation in Hero Mode" width="100%" />
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/launch-spotlight.jpg" alt="Game Details and Launch Spotlight" width="85%" />
+</p>
+
 ### Switch Layouts on the Fly
 
 Flip between compact **Grid** views (`Small` / `Medium`) for large libraries and widescreen **Shelf** or **Hero** views (`Medium` / `Hero`) for living-room browsing with a single button press.
@@ -59,10 +63,6 @@ Let the interface sample each highlighted game's artwork to shift the atmosphere
 ### Per-Game Options & Controller-First Settings
 
 Configure per-title launch options, metadata, and artwork previews before you press play—and manage your games folder, filters, audio, haptics, and themes straight from your controller without ever reaching for a mouse.
-
-<p align="center">
-  <img src="docs/screenshots/launch-spotlight.jpg" alt="Game Details and Launch Spotlight" width="85%" />
-</p>
 
 <p align="center">
   <img src="docs/screenshots/game-settings.jpg" alt="Per-Game Options" width="85%" />
