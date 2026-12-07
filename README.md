@@ -37,7 +37,7 @@ Grab an Xbox, PlayStation, or Switch controller—it connects automatically with
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/launch-spotlight.jpg" alt="Game Details and Launch Spotlight" width="85%" />
+  <img src="docs/screenshots/launch-spotlight.jpg" alt="Game Details and Launch Spotlight" width="100%" />
 </p>
 
 ### Switch Layouts on the Fly
