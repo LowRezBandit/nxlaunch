@@ -1231,12 +1231,16 @@ private final class HeroActionButton: NSView {
                 stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         } else {
+            let preferredWidth = widthAnchor.constraint(equalToConstant: 164)
+            preferredWidth.priority = .defaultHigh
             NSLayoutConstraint.activate([
                 heightAnchor.constraint(equalToConstant: 50),
                 widthAnchor.constraint(greaterThanOrEqualToConstant: 164),
                 widthAnchor.constraint(lessThanOrEqualToConstant: 260),
-                stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
-                stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -28),
+                preferredWidth,
+                stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 28),
+                stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -28),
+                stack.centerXAnchor.constraint(equalTo: centerXAnchor),
                 stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         }
