@@ -2545,6 +2545,7 @@ private final class LaunchScrimView: NSView {
 
 final class LauncherView: NSView {
     private let ambientGradient = CAGradientLayer()
+    private let heroBackdropContainer = CALayer()
     private let heroBackdropA = CALayer()
     private let heroBackdropB = CALayer()
     private var activeBackdropIndex = 0
@@ -2573,6 +2574,7 @@ final class LauncherView: NSView {
     private var playTimeByKey: [String: Double] = [:]
     private var onlineMetadataEnabled = true
     private var heroBackdropEnabled = true
+    private var awaitingInitialHeroBackdrop = true
     private var heroArtworkTask: Task<Void, Never>?
     private var activeHeroTitleID: String?
     private var backgroundStyle: LauncherBackgroundStyle = .dynamic
@@ -2733,14 +2735,18 @@ final class LauncherView: NSView {
         ambientGradient.endPoint = CGPoint(x: 0.5, y: 0.15)
         layer?.insertSublayer(ambientGradient, at: 0)
 
+        heroBackdropContainer.masksToBounds = true
+        heroBackdropContainer.allowsGroupOpacity = true
+        heroBackdropContainer.opacity = 0
+        layer?.insertSublayer(heroBackdropContainer, above: ambientGradient)
+
         for backdropLayer in [heroBackdropA, heroBackdropB] {
             backdropLayer.contentsGravity = .resizeAspectFill
             backdropLayer.masksToBounds = true
             backdropLayer.edgeAntialiasingMask = []
             backdropLayer.opacity = 0
+            heroBackdropContainer.addSublayer(backdropLayer)
         }
-        layer?.insertSublayer(heroBackdropA, above: ambientGradient)
-        layer?.insertSublayer(heroBackdropB, above: heroBackdropA)
 
         heroScrimLayer.colors = [
             Theme.background.withAlphaComponent(0.94).cgColor,
@@ -2751,8 +2757,8 @@ final class LauncherView: NSView {
         heroScrimLayer.locations = [0.0, 0.48, 0.88, 1.0]
         heroScrimLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
         heroScrimLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
-        heroScrimLayer.opacity = 0
-        layer?.insertSublayer(heroScrimLayer, above: heroBackdropB)
+        heroScrimLayer.opacity = 1
+        heroBackdropContainer.addSublayer(heroScrimLayer)
 
         heroLeftScrimLayer.colors = [
             Theme.background.withAlphaComponent(0.84).cgColor,
@@ -2762,8 +2768,8 @@ final class LauncherView: NSView {
         heroLeftScrimLayer.locations = [0.0, 0.45, 0.88]
         heroLeftScrimLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
         heroLeftScrimLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
-        heroLeftScrimLayer.opacity = 0
-        layer?.insertSublayer(heroLeftScrimLayer, above: heroScrimLayer)
+        heroLeftScrimLayer.opacity = 1
+        heroBackdropContainer.addSublayer(heroLeftScrimLayer)
 
         headerBar.translatesAutoresizingMaskIntoConstraints = false
 
@@ -3265,10 +3271,12 @@ final class LauncherView: NSView {
         CATransaction.setDisableActions(true)
         ambientGradient.frame = bounds
         let overscanBounds = bounds.insetBy(dx: -2, dy: -2)
-        heroBackdropA.frame = overscanBounds
-        heroBackdropB.frame = overscanBounds
-        heroScrimLayer.frame = overscanBounds
-        heroLeftScrimLayer.frame = overscanBounds
+        heroBackdropContainer.frame = overscanBounds
+        let containerBounds = heroBackdropContainer.bounds
+        heroBackdropA.frame = containerBounds
+        heroBackdropB.frame = containerBounds
+        heroScrimLayer.frame = containerBounds
+        heroLeftScrimLayer.frame = containerBounds
         CATransaction.commit()
         layoutGrid()
     }
@@ -3428,6 +3436,9 @@ final class LauncherView: NSView {
         let wasEmpty = cards.isEmpty
         self.sortMode = sortMode
         self.gridLayout = gridLayout
+        if wasEmpty, !games.isEmpty, !gridLayout.isHero {
+            awaitingInitialHeroBackdrop = false
+        }
         lastGridSize = .zero
         cards.forEach { $0.removeFromSuperview() }
         cards.removeAll()
@@ -4102,10 +4113,22 @@ final class LauncherView: NSView {
         guard heroBackdropEnabled != enabled else { return }
         heroBackdropEnabled = enabled
         if !enabled {
+            if awaitingInitialHeroBackdrop {
+                awaitingInitialHeroBackdrop = false
+                let avgColor = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+                updateAmbientColor(for: avgColor, animated: true)
+            }
             setHeroBackdropVisible(false, image: nil, animated: true)
         } else {
             refreshHeroStage(animated: true)
         }
+    }
+
+    func resolveInitialHeroBackdropIfNeeded() {
+        guard awaitingInitialHeroBackdrop, heroArtworkTask == nil else { return }
+        awaitingInitialHeroBackdrop = false
+        let avgColor = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+        updateAmbientColor(for: avgColor, animated: true)
     }
 
     func updateMetadata(_ metadata: [String: GameMetadata]) {
@@ -4141,6 +4164,11 @@ final class LauncherView: NSView {
 
     private func refreshHeroStage(animated: Bool) {
         guard gridLayout.isHero, let entry = selectedGame else {
+            if !cards.isEmpty, !gridLayout.isHero, awaitingInitialHeroBackdrop {
+                awaitingInitialHeroBackdrop = false
+                let avgColor = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+                updateAmbientColor(for: avgColor, animated: animated)
+            }
             heroArtworkTask?.cancel()
             heroArtworkTask = nil
             activeHeroTitleID = nil
@@ -4175,6 +4203,11 @@ final class LauncherView: NSView {
         heroDetailsView.isHidden = false
 
         guard !titleID.isEmpty else {
+            if awaitingInitialHeroBackdrop {
+                awaitingInitialHeroBackdrop = false
+                let avgColor = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+                updateAmbientColor(for: avgColor, animated: animated)
+            }
             heroArtworkTask?.cancel()
             activeHeroTitleID = nil
             activeHeroScreenshots = []
@@ -4185,9 +4218,17 @@ final class LauncherView: NSView {
             return
         }
 
+        if awaitingInitialHeroBackdrop, meta == nil {
+            return
+        }
+
         let currentBackdropLayer = activeBackdropIndex == 0 ? heroBackdropA : heroBackdropB
         if activeHeroTitleID == titleID,
-           !heroBackdropEnabled || (currentBackdropLayer.contents != nil && currentBackdropLayer.opacity > 0.01)
+           !heroBackdropEnabled || (
+               heroBackdropContainer.opacity > 0.01 &&
+                   currentBackdropLayer.contents != nil &&
+                   currentBackdropLayer.opacity > 0.01
+           )
         {
             return
         }
@@ -4219,8 +4260,16 @@ final class LauncherView: NSView {
                 let totalCount = max(artwork.screenshots.count, meta?.screenshotURLs.count ?? 0)
                 self.activeHeroTotalScreenshotCount = totalCount
                 self.heroDetailsView.setScreenshots(artwork.screenshots, totalCount: totalCount)
+                let wasAwaitingInitial = self.awaitingInitialHeroBackdrop
+                self.awaitingInitialHeroBackdrop = false
                 let showBackdrop = self.heroBackdropEnabled && artwork.banner != nil
                 self.setHeroBackdropVisible(showBackdrop, image: showBackdrop ? artwork.banner : nil, animated: true, direction: navDir)
+                if wasAwaitingInitial, !showBackdrop {
+                    let avgColor = self.cards.indices.contains(self.selectedIndex)
+                        ? self.cards[self.selectedIndex].currentAverageColor
+                        : nil
+                    self.updateAmbientColor(for: avgColor, animated: true)
+                }
             }
         }
     }
@@ -4375,15 +4424,24 @@ final class LauncherView: NSView {
             let nextIndex = 1 - activeBackdropIndex
             let nextLayer = layers[nextIndex]
             activeBackdropIndex = nextIndex
+            let containerWasHidden = heroBackdropContainer.opacity <= 0.01
 
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             nextLayer.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil) ?? image
-            nextLayer.opacity = animated ? 0.0 : 1.0
+            if containerWasHidden {
+                // Fade the container as a single group so the scrims are already at full strength
+                nextLayer.opacity = 1.0
+                prevLayer.opacity = 0.0
+                prevLayer.removeAnimation(forKey: "heroDrift")
+                prevLayer.contents = nil
+            } else {
+                nextLayer.opacity = animated ? 0.0 : 1.0
+            }
             CATransaction.commit()
 
             // Ensure incoming layer sits above outgoing layer for clean dissolve
-            layer?.insertSublayer(nextLayer, below: heroScrimLayer)
+            heroBackdropContainer.insertSublayer(nextLayer, below: heroScrimLayer)
 
             if nextLayer.animation(forKey: "heroDrift") == nil {
                 let drift = CABasicAnimation(keyPath: "transform.scale")
@@ -4409,10 +4467,9 @@ final class LauncherView: NSView {
             }
 
             let apply = {
+                self.heroBackdropContainer.opacity = 1.0
                 nextLayer.opacity = 1.0
                 prevLayer.opacity = 0.0
-                self.heroScrimLayer.opacity = 1.0
-                self.heroLeftScrimLayer.opacity = 1.0
             }
             if animated {
                 CATransaction.begin()
@@ -4437,38 +4494,33 @@ final class LauncherView: NSView {
                 prevLayer.contents = nil
             }
         } else {
-            let apply = {
+            let clearBackdropLayers = {
                 self.heroBackdropA.opacity = 0.0
                 self.heroBackdropB.opacity = 0.0
-                self.heroScrimLayer.opacity = 0.0
-                self.heroLeftScrimLayer.opacity = 0.0
-                if !animated {
-                    self.heroBackdropA.contents = nil
-                    self.heroBackdropB.contents = nil
-                }
+                self.heroBackdropA.contents = nil
+                self.heroBackdropB.contents = nil
+                self.heroBackdropA.removeAnimation(forKey: "heroDrift")
+                self.heroBackdropB.removeAnimation(forKey: "heroDrift")
             }
             if animated {
                 CATransaction.begin()
                 CATransaction.setAnimationDuration(0.26)
                 CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0))
                 CATransaction.setCompletionBlock { [weak self] in
-                    guard let self else { return }
-                    if heroBackdropA.opacity == 0 {
-                        heroBackdropA.removeAnimation(forKey: "heroDrift")
-                    }
-                    if heroBackdropB.opacity == 0 {
-                        heroBackdropB.removeAnimation(forKey: "heroDrift")
-                    }
+                    guard let self, heroBackdropContainer.opacity == 0 else { return }
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    clearBackdropLayers()
+                    CATransaction.commit()
                 }
-                apply()
+                heroBackdropContainer.opacity = 0.0
                 CATransaction.commit()
             } else {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                apply()
+                heroBackdropContainer.opacity = 0.0
+                clearBackdropLayers()
                 CATransaction.commit()
-                heroBackdropA.removeAnimation(forKey: "heroDrift")
-                heroBackdropB.removeAnimation(forKey: "heroDrift")
             }
         }
     }
@@ -4938,11 +4990,12 @@ final class LauncherView: NSView {
     }
 
     private func updateAmbientColor(for avgColor: NSColor?, animated: Bool) {
+        let suppressForInitialHeroLoad = awaitingInitialHeroBackdrop && gridLayout.isHero && heroBackdropEnabled
         let topColor: CGColor
         let bottomColor: CGColor
         switch backgroundStyle {
         case .dynamic:
-            if let avg = avgColor {
+            if !suppressForInitialHeroLoad, let avg = avgColor {
                 topColor =
                     avg.blended(withFraction: 0.5, of: Theme.background)?.cgColor ?? Theme.background.cgColor
             } else {
@@ -4953,7 +5006,7 @@ final class LauncherView: NSView {
             topColor = NSColor.black.cgColor
             bottomColor = NSColor.black.cgColor
         case .slate, .red, .blue, .green, .orange, .yellow, .purple, .pink:
-            if let swatch = backgroundStyle.swatchColor {
+            if !suppressForInitialHeroLoad, let swatch = backgroundStyle.swatchColor {
                 topColor =
                     swatch.blended(withFraction: 0.5, of: Theme.background)?.cgColor ?? Theme.background.cgColor
             } else {

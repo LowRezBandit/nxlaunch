@@ -936,18 +936,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 }
                             }
                         }
-                        guard allowOnline else { return }
+                        guard allowOnline else {
+                            await MainActor.run {
+                                targetLauncherView?.resolveInitialHeroBackdropIfNeeded()
+                            }
+                            return
+                        }
                         let synced = await MetadataService.shared.syncMissingMetadata(
                             for: titleIDs,
                             forceRefresh: forceMetadataRefresh
                         )
-                        guard !synced.isEmpty else { return }
                         await MainActor.run {
-                            if forceMetadataRefresh {
-                                targetLauncherView?.applyRefreshedMetadata(synced)
-                            } else {
-                                targetLauncherView?.updateMetadata(synced)
+                            if !synced.isEmpty {
+                                if forceMetadataRefresh {
+                                    targetLauncherView?.applyRefreshedMetadata(synced)
+                                } else {
+                                    targetLauncherView?.updateMetadata(synced)
+                                }
                             }
+                            targetLauncherView?.resolveInitialHeroBackdropIfNeeded()
                         }
                     }
                 }
