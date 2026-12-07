@@ -1454,6 +1454,7 @@ private final class HeroDetailsView: NSView {
     private let actionsStack = NSStackView()
     private let playButton = HeroActionButton(title: "Play", symbol: "play.fill")
     private let optionsButton = HeroActionButton(title: nil, symbol: "slider.horizontal.3")
+    private let statsStack = NSStackView()
     private let descriptionContainer = NSView()
     private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
     private let moreButton = HeroTextLinkButton()
@@ -1461,6 +1462,7 @@ private final class HeroDetailsView: NSView {
     private var screenshotTiles: [HeroScreenshotTileView] = []
     private var currentScreenshotCount = 0
     private var lastChipTexts: [String] = []
+    private var lastStatItems: [(symbol: String, text: String)] = []
     private(set) var hasReadMore = false
     var onPlay: (() -> Void)?
     var onOptions: (() -> Void)?
@@ -1513,6 +1515,16 @@ private final class HeroDetailsView: NSView {
         }
         moreButton.isHidden = true
 
+        statsStack.orientation = .horizontal
+        statsStack.alignment = .centerY
+        statsStack.spacing = 10
+        statsStack.setContentHuggingPriority(.required, for: .vertical)
+        statsStack.setContentHuggingPriority(.required, for: .horizontal)
+        statsStack.setContentCompressionResistancePriority(.required, for: .vertical)
+        statsStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        statsStack.translatesAutoresizingMaskIntoConstraints = false
+        statsStack.isHidden = true
+
         actionsStack.orientation = .horizontal
         actionsStack.alignment = .centerY
         actionsStack.spacing = 12
@@ -1523,6 +1535,8 @@ private final class HeroDetailsView: NSView {
         actionsStack.translatesAutoresizingMaskIntoConstraints = false
         actionsStack.addArrangedSubview(playButton)
         actionsStack.addArrangedSubview(optionsButton)
+        actionsStack.addArrangedSubview(statsStack)
+        actionsStack.setCustomSpacing(22, after: optionsButton)
 
         descriptionContainer.translatesAutoresizingMaskIntoConstraints = false
 
@@ -1611,13 +1625,7 @@ private final class HeroDetailsView: NSView {
         let titleChanged = titleLabel.stringValue != title
         titleLabel.stringValue = title
 
-        var chips = metadata?.metadataChips ?? (fallbackSubtitle.map { [$0] } ?? [])
-        if let lastPlayedText, !lastPlayedText.isEmpty {
-            chips.append(lastPlayedText)
-        }
-        if let playTimeText, !playTimeText.isEmpty {
-            chips.append(playTimeText)
-        }
+        let chips = metadata?.metadataChips ?? (fallbackSubtitle.map { [$0] } ?? [])
         let filteredChips = chips.filter { !$0.isEmpty }
         if filteredChips != lastChipTexts {
             lastChipTexts = filteredChips
@@ -1629,6 +1637,27 @@ private final class HeroDetailsView: NSView {
                 chipsStack.addArrangedSubview(makeChip(text))
             }
             chipsStack.isHidden = filteredChips.isEmpty
+        }
+
+        var statItems: [(symbol: String, text: String)] = []
+        if let lastPlayedText, !lastPlayedText.isEmpty {
+            statItems.append(("clock.arrow.circlepath", lastPlayedText))
+        }
+        if let playTimeText, !playTimeText.isEmpty {
+            statItems.append(("hourglass", playTimeText))
+        }
+        let statsChanged = statItems.count != lastStatItems.count ||
+            zip(statItems, lastStatItems).contains { $0.symbol != $1.symbol || $0.text != $1.text }
+        if statsChanged {
+            lastStatItems = statItems
+            for view in statsStack.arrangedSubviews {
+                statsStack.removeArrangedSubview(view)
+                view.removeFromSuperview()
+            }
+            for item in statItems {
+                statsStack.addArrangedSubview(makeStatChip(symbol: item.symbol, text: item.text))
+            }
+            statsStack.isHidden = statItems.isEmpty
         }
 
         let desc = metadata?.cleanDescription ?? ""
@@ -1669,7 +1698,7 @@ private final class HeroDetailsView: NSView {
 
     private func animateTextTransition(direction: CGFloat) {
         let offset = direction * 12
-        let layers = [titleLabel.layer, chipsStack.layer, descriptionContainer.layer].compactMap { $0 }
+        let layers = [titleLabel.layer, chipsStack.layer, statsStack.layer, descriptionContainer.layer].compactMap { $0 }
         let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
         for layer in layers {
             let slide = CABasicAnimation(keyPath: "transform.translation.x")
@@ -1709,6 +1738,47 @@ private final class HeroDetailsView: NSView {
             label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -13),
             label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 6),
             label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -6),
+        ])
+        return pill
+    }
+
+    private func makeStatChip(symbol: String, text: String) -> NSView {
+        let pill = NSView()
+        pill.wantsLayer = true
+        pill.layer?.backgroundColor = Theme.surface.withAlphaComponent(0.76).cgColor
+        pill.layer?.cornerRadius = 10
+        pill.layer?.cornerCurve = .continuous
+        pill.layer?.borderWidth = 1
+        pill.layer?.borderColor = Theme.subtleBorder.cgColor
+        pill.translatesAutoresizingMaskIntoConstraints = false
+
+        let iconView = NSImageView()
+        iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13.5, weight: .semibold))
+        iconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.78)
+        iconView.setContentHuggingPriority(.required, for: .horizontal)
+        iconView.setContentCompressionResistancePriority(.required, for: .horizontal)
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textColor = Theme.nxWhite.withAlphaComponent(0.94)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.translatesAutoresizingMaskIntoConstraints = false
+
+        let row = NSStackView(views: [iconView, label])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 7
+        row.translatesAutoresizingMaskIntoConstraints = false
+        pill.addSubview(row)
+
+        NSLayoutConstraint.activate([
+            pill.heightAnchor.constraint(equalToConstant: 34),
+            row.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 13),
+            row.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -14),
+            row.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
         ])
         return pill
     }
