@@ -26,7 +26,7 @@ private extension NSColor {
     }
 }
 
-private extension NSImage {
+extension NSImage {
     func averageColor() -> NSColor? {
         var rect = NSRect(origin: .zero, size: size)
         guard let cg = cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
@@ -406,6 +406,10 @@ final class GameCardView: NSView {
         }
     }
 
+    func restoreSelectionTransform(animated: Bool) {
+        applySelectionTransform(animated: animated)
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let existing = trackingAreaRef {
@@ -730,6 +734,10 @@ final class GameCardView: NSView {
     var currentAccentColor: NSColor? {
         loadIcon()
         return cachedBorderColor
+    }
+
+    var currentAccentColorIfLoaded: NSColor? {
+        cachedBorderColor
     }
 
     var currentIconImage: NSImage? {
@@ -3868,6 +3876,20 @@ final class LauncherView: NSView {
         }
     }
 
+    func selectGame(_ game: GameEntry) {
+        let key = LauncherState.key(for: game)
+        guard let idx = cards.firstIndex(where: { LauncherState.key(for: $0.entry) == key }),
+              idx != selectedIndex
+        else { return }
+        let previousIndex = selectedIndex
+        selectedIndex = idx
+        lastHeroNavDirection = idx > previousIndex ? 1 : -1
+        updateSelection(animated: false, previousIndex: previousIndex)
+        refreshStatusLabel()
+        updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: false)
+        onSelectionChanged?(cards[selectedIndex].entry)
+    }
+
     func playLaunchPressIn() {
         guard cards.indices.contains(selectedIndex) else { return }
         cards[selectedIndex].pressIn()
@@ -4769,6 +4791,9 @@ final class LauncherView: NSView {
         launchIconView.layer?.shadowOpacity = 0
         launchIconView.image = nil
         setChromeReceded(false, duration: 0, timing: CAMediaTimingFunction(name: .linear))
+        if cards.indices.contains(selectedIndex) {
+            cards[selectedIndex].restoreSelectionTransform(animated: true)
+        }
     }
 
     private func updateLaunchCancelHint() {
@@ -4785,7 +4810,8 @@ final class LauncherView: NSView {
         if let game {
             updateLaunchCancelHint()
             isReturningFromLaunch = false
-            let card = cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil
+            let card = cards.first { LauncherState.key(for: $0.entry) == LauncherState.key(for: game) }
+                ?? (cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil)
             let accentColor = card?.currentAccentColor ?? Theme.nxWhite
 
             launchTitleLabel.stringValue = game.title
@@ -5128,6 +5154,18 @@ final class LauncherView: NSView {
     func reloadIconCaches() {
         cards.forEach { $0.loadIcon() }
         refreshHeroStage(animated: false)
+    }
+
+    func screensaverItems(state: LauncherState) -> [ScreensaverGameItem] {
+        cards.map { card in
+            let key = LauncherState.key(for: card.entry)
+            return ScreensaverGameItem(
+                entry: card.entry,
+                icon: card.currentImage,
+                accentColor: card.currentAccentColorIfLoaded,
+                playTimeSeconds: state.playTimeSeconds[key]
+            )
+        }
     }
 
     func pauseClock() {

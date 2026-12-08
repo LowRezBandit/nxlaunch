@@ -40,6 +40,91 @@ enum LauncherBackgroundStyle: String, Codable, CaseIterable {
     }
 }
 
+enum ScreensaverTimeout: Int, Codable, CaseIterable, Equatable {
+    case off = 0
+    case twoMinutes = 120
+    case fiveMinutes = 300
+    case tenMinutes = 600
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(Int.self)
+        self = ScreensaverTimeout(rawValue: raw) ?? .fiveMinutes
+    }
+
+    var seconds: TimeInterval? {
+        self == .off ? nil : TimeInterval(rawValue)
+    }
+
+    var displayName: String {
+        switch self {
+        case .off: "Off"
+        case .twoMinutes: "2 min"
+        case .fiveMinutes: "5 min"
+        case .tenMinutes: "10 min"
+        }
+    }
+
+    func cycled(by step: Int) -> ScreensaverTimeout {
+        let all = Self.allCases
+        guard let index = all.firstIndex(of: self) else { return .fiveMinutes }
+        let nextIndex = (index + step + all.count) % all.count
+        return all[nextIndex]
+    }
+}
+
+enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
+    case constellation
+    case iconBounce
+    case attractMode
+    case pixelDust
+    case starfield
+    case mosaicWall
+    case colorAura
+    case waves
+    case random
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ScreensaverStyle(rawValue: raw) ?? .constellation
+    }
+
+    var displayName: String {
+        switch self {
+        case .constellation: "Constellation"
+        case .iconBounce: "Icon Bounce"
+        case .attractMode: "Attract Mode"
+        case .pixelDust: "Pixel Dust"
+        case .starfield: "Starfield"
+        case .mosaicWall: "Mosaic Wall"
+        case .colorAura: "Color Aura"
+        case .waves: "Waves"
+        case .random: "Random"
+        }
+    }
+
+    func resolved() -> ScreensaverStyle {
+        guard self == .random else { return self }
+        let concrete: [ScreensaverStyle] = [
+            .constellation,
+            .iconBounce,
+            .attractMode,
+            .pixelDust,
+            .starfield,
+            .mosaicWall,
+            .colorAura,
+            .waves,
+        ]
+        return concrete.randomElement() ?? .constellation
+    }
+
+    func cycled(by step: Int) -> ScreensaverStyle {
+        let all = Self.allCases
+        guard let index = all.firstIndex(of: self) else { return .constellation }
+        let nextIndex = (index + step + all.count) % all.count
+        return all[nextIndex]
+    }
+}
+
 struct LauncherConfig: Codable {
     static let compileSentinel = "@nxcompile"
     static let compileBundleID = "com.nxcompile.app"
@@ -55,6 +140,8 @@ struct LauncherConfig: Codable {
     var backgroundStyle: LauncherBackgroundStyle
     var onlineMetadataEnabled: Bool
     var heroBackdropEnabled: Bool
+    var screensaverTimeout: ScreensaverTimeout
+    var screensaverStyle: ScreensaverStyle
 
     enum CodingKeys: String, CodingKey {
         case gamesDir = "games_dir"
@@ -67,6 +154,8 @@ struct LauncherConfig: Codable {
         case backgroundStyle = "background_style"
         case onlineMetadataEnabled = "online_metadata_enabled"
         case heroBackdropEnabled = "hero_backdrop_enabled"
+        case screensaverTimeout = "screensaver_timeout"
+        case screensaverStyle = "screensaver_style"
     }
 
     static let defaultConfig = LauncherConfig(
@@ -79,7 +168,9 @@ struct LauncherConfig: Codable {
         fullscreen: true,
         backgroundStyle: .dynamic,
         onlineMetadataEnabled: true,
-        heroBackdropEnabled: true
+        heroBackdropEnabled: true,
+        screensaverTimeout: .fiveMinutes,
+        screensaverStyle: .constellation
     )
 
     init(
@@ -92,7 +183,9 @@ struct LauncherConfig: Codable {
         fullscreen: Bool = true,
         backgroundStyle: LauncherBackgroundStyle = .dynamic,
         onlineMetadataEnabled: Bool = true,
-        heroBackdropEnabled: Bool = true
+        heroBackdropEnabled: Bool = true,
+        screensaverTimeout: ScreensaverTimeout = .fiveMinutes,
+        screensaverStyle: ScreensaverStyle = .constellation
     ) {
         self.gamesDir = gamesDir
         self.onlyNxnative = onlyNxnative
@@ -104,6 +197,8 @@ struct LauncherConfig: Codable {
         self.backgroundStyle = backgroundStyle
         self.onlineMetadataEnabled = onlineMetadataEnabled
         self.heroBackdropEnabled = heroBackdropEnabled
+        self.screensaverTimeout = screensaverTimeout
+        self.screensaverStyle = screensaverStyle
     }
 
     init(from decoder: Decoder) throws {
@@ -118,6 +213,8 @@ struct LauncherConfig: Codable {
         backgroundStyle = try container.decodeIfPresent(LauncherBackgroundStyle.self, forKey: .backgroundStyle) ?? .dynamic
         onlineMetadataEnabled = try container.decodeIfPresent(Bool.self, forKey: .onlineMetadataEnabled) ?? true
         heroBackdropEnabled = try container.decodeIfPresent(Bool.self, forKey: .heroBackdropEnabled) ?? true
+        screensaverTimeout = try container.decodeIfPresent(ScreensaverTimeout.self, forKey: .screensaverTimeout) ?? .fiveMinutes
+        screensaverStyle = try container.decodeIfPresent(ScreensaverStyle.self, forKey: .screensaverStyle) ?? .constellation
     }
 
     static var configURL: URL {

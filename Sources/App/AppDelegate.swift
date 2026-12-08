@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var gameOptionsView: GameOptionsView!
     private var onboardingView: OnboardingView!
     private var folderPickerView: FolderPickerView!
+    private var screensaverView: ScreensaverView!
     private var config = LauncherConfig.loadOrCreate()
     private var state = LauncherState.load()
     private let controller = ControllerInput()
@@ -43,6 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activeGameKey: String?
     private var activeGameStartedAt: Date?
     private var lastGameExitAt: Date = .distantPast
+    private var lastActivityAt = Date()
+    private var idleCheckTimer: DispatchSourceTimer?
+    private var activityMonitor: Any?
+    private var returnToSettingsAfterScreensaver = false
     private var knownGameCount: Int?
     private var saveStateTask: Task<Void, Never>?
     private var windowedFrame: NSRect?
@@ -95,6 +100,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         pendingLaunchTask?.cancel()
         pendingLaunchTask = nil
+        pauseIdleTimer()
+        if let activityMonitor {
+            NSEvent.removeMonitor(activityMonitor)
+            self.activityMonitor = nil
+        }
+        screensaverView?.stop()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         releaseSleepAssertion()
     }
@@ -106,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidResignActive(_ notification: Notification) {
         controller.pause()
         launcherView.pauseClock()
+        pauseIdleTimer()
+        returnToSettingsAfterScreensaver = false
+        dismissScreensaver()
         if gameLauncher.isGameRunning {
             launcherView.releaseIconCaches()
         }
@@ -129,6 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcherView.setStatusMessage(nil)
         launcherView.updateControllerStatus(controller.currentStatus(), sortMode: state.sortMode, gridLayout: state.gridLayout)
         controller.resume()
+        recordUserActivity()
+        startIdleTimer()
         if config.keepScreenAwake {
             acquireSleepAssertion()
         }
@@ -188,6 +204,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         folderPickerView.autoresizingMask = [.width, .height]
         launcherView.addSubview(folderPickerView)
 
+        screensaverView = ScreensaverView(frame: launcherView.bounds)
+        screensaverView.autoresizingMask = [.width, .height]
+        screensaverView.onDismiss = { [weak self] in
+            self?.dismissScreensaver()
+        }
+        screensaverView.onLaunchGame = { [weak self] game in
+            guard let self else { return }
+            returnToSettingsAfterScreensaver = false
+            recordUserActivity()
+            launcherView.selectGame(game)
+            launch(game, fullscreenDirect: true, fromScreensaver: true)
+        }
+        launcherView.addSubview(screensaverView)
+
+        installActivityMonitor()
+        startIdleTimer()
+
         window.contentView = launcherView
         window.setFrame(initialFrame, display: true)
         window.makeKeyAndOrderFront(nil)
@@ -218,6 +251,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func bindInputs() {
         controller.onNavigate = { [weak self] dir, isRepeat in
             guard let self else { return }
+            recordUserActivity()
+            if screensaverView.isActive {
+                if !isRepeat {
+                    dismissScreensaver()
+                }
+                return
+            }
             NSCursor.setHiddenUntilMouseMoves(true)
             if isFolderPickerOpen {
                 switch dir {
@@ -260,6 +300,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onPlay = { [weak self] in
             guard let self else { return }
+            recordUserActivity()
+            if screensaverView.isActive {
+                screensaverView.handleConfirm()
+                return
+            }
             if isFolderPickerOpen {
                 folderPickerView.confirmCurrentRow()
             } else if isOnboardingOpen {
@@ -277,6 +322,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onBack = { [weak self] in
             guard let self else { return }
+            recordUserActivity()
+            if screensaverView.isActive {
+                dismissScreensaver()
+                return
+            }
             if isLaunchPending || gameLauncher.isLaunchingProcess {
                 cancelActiveLaunch()
             } else if isFolderPickerOpen {
@@ -294,8 +344,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         controller.onMenu = { [weak self] in
-            guard let self, !self.isFolderPickerOpen, !self.isOnboardingOpen, !self.isGameOptionsOpen,
-                  !self.launcherView.isModalOpen
+            guard let self else { return }
+            recordUserActivity()
+            if screensaverView.isActive {
+                dismissScreensaver()
+                return
+            }
+            guard !isFolderPickerOpen, !isOnboardingOpen, !isGameOptionsOpen,
+                  !launcherView.isModalOpen
             else { return }
             if isQuitPromptOpen {
                 setQuitPrompt(false)
@@ -304,6 +360,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.onGameOptions = { [weak self] in
             guard let self else { return }
+            recordUserActivity()
+            if screensaverView.isActive {
+                dismissScreensaver()
+                return
+            }
             if isGameOptionsOpen {
                 gameOptionsView.triggerPlay()
                 return
@@ -374,6 +435,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             gameOptionsView.updateControllerStatus(status)
             onboardingView.updateControllerStatus(status)
             folderPickerView.updateControllerStatus(status)
+            screensaverView.updateControllerHint(status: status)
         }
         controller.onConnectionEvent = { [weak self] connected in
             guard let self else { return }
@@ -433,6 +495,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.onKeyAction = { [weak self] keyCode, chars, isRepeat in
             guard let self else { return }
+            recordUserActivity()
+            if screensaverView.isActive {
+                if !isRepeat {
+                    if keyCode == 36 || keyCode == 76 {
+                        screensaverView.handleConfirm()
+                    } else {
+                        dismissScreensaver()
+                    }
+                }
+                return
+            }
             if isLaunchPending || gameLauncher.isLaunchingProcess {
                 if keyCode == 53 {
                     cancelActiveLaunch()
@@ -549,6 +622,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         launcherView.pageSelection(1)
                     } else if chars == "," {
                         setSettingsOpen(true)
+                    } else if chars == "s" {
+                        presentScreensaver()
                     }
                 }
             }
@@ -571,6 +646,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settingsView.onChooseCustomFolder = { [weak self] in
             self?.chooseCustomFolder()
+        }
+        settingsView.onPreviewScreensaver = { [weak self] in
+            guard let self else { return }
+            returnToSettingsAfterScreensaver = true
+            setSettingsOpen(false)
+            presentScreensaver()
         }
         settingsView.onRescanLibrary = { [weak self] in
             guard let self else { return }
@@ -645,6 +726,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         gameLauncher.onGameStarted = { [weak self] in
             guard let self else { return }
+            pauseIdleTimer()
+            dismissScreensaver()
             activeGameStartedAt = Date()
             launcherView.fadeLaunchContentToBlack()
             launcherView.setStatusMessage(nil)
@@ -667,6 +750,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             launcherView.resumeClock()
             applyLauncherPresentation()
             activateLauncher()
+            recordUserActivity()
+            startIdleTimer()
             // Re-assert presentation after macOS finishes any fullscreen Space teardown animation
             Task { @MainActor [weak self] in
                 for delayNs in [250_000_000 as UInt64, 350_000_000 as UInt64, 600_000_000 as UInt64] {
@@ -681,11 +766,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         gameLauncher.onLaunchFailed = { [weak self] msg in
+            guard let self else { return }
             SoundFX.play(.error)
-            self?.activeGameKey = nil
-            self?.activeGameStartedAt = nil
-            self?.launcherView.setLaunchingGame(nil)
-            self?.launcherView.showToast(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)
+            activeGameKey = nil
+            activeGameStartedAt = nil
+            launcherView.setLaunchingGame(nil)
+            launcherView.showToast(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)
+            recordUserActivity()
+            startIdleTimer()
         }
     }
 
@@ -714,13 +802,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func setSettingsOpen(_ open: Bool) {
+    private func setSettingsOpen(_ open: Bool, initialRow: SettingsView.Row = .gamesDir) {
         guard open != isSettingsOpen else { return }
         isSettingsOpen = open
         SoundFX.play(open ? .open : .back)
         Haptics.play(.tick)
         if open {
-            settingsView.present(with: config, controllerStatus: controller.currentStatus())
+            settingsView.present(with: config, controllerStatus: controller.currentStatus(), initialRow: initialRow)
         } else {
             settingsView.dismiss()
         }
@@ -763,6 +851,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             releaseSleepAssertion()
         }
+        restartIdleTimer()
     }
 
     private func applyWindowMode() {
@@ -1011,6 +1100,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Haptics.play(.bump)
             return
         }
+        launch(game, fullscreenDirect: fullscreenDirect)
+    }
+
+    private func launch(_ game: GameEntry, fullscreenDirect: Bool, fromScreensaver: Bool = false) {
+        guard !isLaunchPending, !gameLauncher.isGameRunning else { return }
+        if !fromScreensaver {
+            dismissScreensaver()
+        }
+        pauseIdleTimer()
         isLaunchPending = true
         SoundFX.play(.processing)
         Haptics.play(.launch)
@@ -1027,6 +1125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(nanoseconds: 60_000_000)
             guard let self, !Task.isCancelled else { return }
             launcherView.setLaunchingGame(game)
+            if fromScreensaver {
+                screensaverView.stop(animated: true)
+            }
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             guard !Task.isCancelled else { return }
             pendingLaunchTask = nil
@@ -1048,6 +1149,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Haptics.play(.tick)
         applyLauncherPresentation()
         launcherView.setLaunchingGame(nil)
+        startIdleTimer()
+    }
+
+    // MARK: - Screensaver & Idle Tracking
+
+    private func installActivityMonitor() {
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown]
+        activityMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.recordUserActivity()
+            return event
+        }
+    }
+
+    private func recordUserActivity() {
+        lastActivityAt = Date()
+    }
+
+    private func startIdleTimer() {
+        guard idleCheckTimer == nil,
+              config.screensaverTimeout.seconds != nil,
+              !gameLauncher.isGameRunning,
+              !gameLauncher.isLaunchingProcess,
+              !isLaunchPending
+        else { return }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + 5, repeating: 5.0, leeway: .seconds(1))
+        timer.setEventHandler { [weak self] in
+            self?.evaluateIdleTimeout()
+        }
+        idleCheckTimer = timer
+        timer.resume()
+    }
+
+    private func pauseIdleTimer() {
+        idleCheckTimer?.cancel()
+        idleCheckTimer = nil
+    }
+
+    private func restartIdleTimer() {
+        pauseIdleTimer()
+        recordUserActivity()
+        startIdleTimer()
+    }
+
+    private func evaluateIdleTimeout() {
+        guard let timeout = config.screensaverTimeout.seconds,
+              !screensaverView.isActive,
+              !gameLauncher.isGameRunning,
+              !gameLauncher.isLaunchingProcess,
+              !isLaunchPending,
+              !isSettingsOpen,
+              !isGameOptionsOpen,
+              !isOnboardingOpen,
+              !isFolderPickerOpen,
+              !isQuitPromptOpen,
+              !launcherView.isModalOpen
+        else { return }
+        if Date().timeIntervalSince(lastActivityAt) >= timeout {
+            presentScreensaver()
+        }
+    }
+
+    private func presentScreensaver() {
+        guard let screensaverView, !screensaverView.isActive, !gameLauncher.isGameRunning, !gameLauncher.isLaunchingProcess, !isLaunchPending else { return }
+        let items = launcherView.screensaverItems(state: state)
+        screensaverView.start(
+            games: items,
+            style: config.screensaverStyle,
+            allowNetwork: config.onlineMetadataEnabled,
+            controllerStatus: controller.currentStatus()
+        )
+    }
+
+    private func dismissScreensaver() {
+        guard let screensaverView, screensaverView.isActive else { return }
+        screensaverView.stop()
+        recordUserActivity()
+        if returnToSettingsAfterScreensaver {
+            returnToSettingsAfterScreensaver = false
+            setSettingsOpen(true, initialRow: .screensaverStyle)
+        }
     }
 
     private func acquireSleepAssertion() {

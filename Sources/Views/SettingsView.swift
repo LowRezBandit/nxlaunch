@@ -15,11 +15,14 @@ final class SettingsView: NSView {
         case backgroundStyle
         case heroBackdrop
         case fullscreen
+        case screensaverTimeout
+        case screensaverStyle
     }
 
     var onConfigChanged: ((LauncherConfig, Bool) -> Void)?
     var onChooseCustomFolder: (() -> Void)?
     var onRescanLibrary: (() -> Void)?
+    var onPreviewScreensaver: (() -> Void)?
     var onClose: (() -> Void)?
 
     private let card = NSView()
@@ -122,6 +125,8 @@ final class SettingsView: NSView {
                     "Background Theme",
                     "Hero Backdrop Images",
                     "Fullscreen Toggle",
+                    "Screensaver",
+                    "Screensaver Style · Select to Preview",
                 ]
             ),
         ]
@@ -221,9 +226,9 @@ final class SettingsView: NSView {
         lastMouseLocation = NSEvent.mouseLocation
     }
 
-    func present(with config: LauncherConfig, controllerStatus: ControllerStatus) {
+    func present(with config: LauncherConfig, controllerStatus: ControllerStatus, initialRow: Row = .gamesDir) {
         self.config = config
-        selectedRow = 0
+        selectedRow = initialRow.rawValue
         lastMouseLocation = NSEvent.mouseLocation
         rowViews.forEach { $0.clearHover() }
         refreshRows(animated: false)
@@ -332,6 +337,18 @@ final class SettingsView: NSView {
             Haptics.play(.tick)
             refreshRows()
             onConfigChanged?(config, false)
+        case .screensaverTimeout:
+            config.screensaverTimeout = config.screensaverTimeout.cycled(by: step)
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            refreshRows()
+            onConfigChanged?(config, false)
+        case .screensaverStyle:
+            config.screensaverStyle = config.screensaverStyle.cycled(by: step)
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            refreshRows()
+            onConfigChanged?(config, false)
         }
     }
 
@@ -353,6 +370,12 @@ final class SettingsView: NSView {
         case .onlyNxnative, .onlineMetadata, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
              .heroBackdrop, .fullscreen:
             toggleRow(row)
+        case .screensaverTimeout:
+            cycleCurrentRow(step: 1)
+        case .screensaverStyle:
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            onPreviewScreensaver?()
         }
     }
 
@@ -408,7 +431,7 @@ final class SettingsView: NSView {
             Haptics.play(.tick)
             refreshRows()
             onConfigChanged?(config, false)
-        case .gamesDir, .rescanLibrary, .backgroundStyle:
+        case .gamesDir, .rescanLibrary, .backgroundStyle, .screensaverTimeout, .screensaverStyle:
             break
         }
     }
@@ -523,6 +546,26 @@ final class SettingsView: NSView {
             isOn: config.fullscreen,
             selected: selectedRow == Row.fullscreen.rawValue,
             animated: animated
+        )
+        rowViews[Row.screensaverTimeout.rawValue].configure(
+            text: config.screensaverTimeout.displayName,
+            steppable: true,
+            selected: selectedRow == Row.screensaverTimeout.rawValue,
+            onStep: { [weak self] step in
+                guard let self else { return }
+                selectedRow = Row.screensaverTimeout.rawValue
+                cycleCurrentRow(step: step)
+            }
+        )
+        rowViews[Row.screensaverStyle.rawValue].configure(
+            text: config.screensaverStyle.displayName,
+            steppable: true,
+            selected: selectedRow == Row.screensaverStyle.rawValue,
+            onStep: { [weak self] step in
+                guard let self else { return }
+                selectedRow = Row.screensaverStyle.rawValue
+                cycleCurrentRow(step: step)
+            }
         )
     }
 }
