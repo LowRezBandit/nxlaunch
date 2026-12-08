@@ -21,9 +21,9 @@ A sleek, controller-first TV launcher for your **[nxnative](https://github.com/s
 
 ## Pick Up. Press Play.
 
-Mac mini hooked up to your living room TV? Or just tired of hunting through Finder windows to launch your compiled Switch ports? **nxLaunch** turns your macOS game folder into a responsive, 10-foot console dashboard.
+Mac hooked up to your living room TV? Or just tired of hunting through Finder windows to launch your compiled Switch ports? **nxLaunch** turns your nxnative game folder into a beautiful, 10-foot console dashboard.
 
-Boot straight into fullscreen, browse your library with a controller from the couch, tweak per-game launch options, and drop right back into the launcher the moment you quit a game.
+Boot straight into fullscreen, browse your library with a controller from the couch, tweak launch options per-game, and drop right back into the dashboard the moment you quit a game.
 
 ---
 
@@ -58,10 +58,6 @@ Let the interface sample each highlighted game's artwork to shift the atmosphere
 <p align="center">
   <img src="docs/screenshots/static-themes.gif" alt="Custom Static Color Themes" width="100%" />
 </p>
-
-### Idle Screensavers
-
-Step away from the couch without leaving a static menu on your TV. Choose from **8 built-in screensavers**—including **Constellation**, **Icon Bounce**, **Attract Mode** (eShop screenshots), **Pixel Dust**, **Starfield**, **Mosaic Wall**, **Color Aura**, and **Waves**—or set it to **Random**, and press **`A`** / **`Return`** anytime to launch straight into the featured game.
 
 ### Per-Game Options & Controller-First Settings
 
@@ -168,11 +164,6 @@ Need an easy way to build your Switch dumps into native macOS `.app` bundles fir
       <td><strong>Settings</strong></td>
       <td><kbd>☰ Menu</kbd></td>
       <td>Click Settings / <kbd>,</kbd></td>
-    </tr>
-    <tr>
-      <td><strong>Screensaver</strong></td>
-      <td>—</td>
-      <td><kbd>S</kbd></td>
     </tr>
     <tr>
       <td><strong>Quit / Back</strong></td>
