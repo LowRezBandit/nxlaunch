@@ -10,12 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Idle Screensavers:** Added an automatic idle screensaver system with configurable timeouts (`Off`, `2 min`, `5 min`, `10 min`), manual `S` shortcut, Settings preview (press `A` / `Return` on **Screensaver Style**), and direct launch of the spotlighted game (`A` / `Return` / click).
-- **Eight Screensaver Styles + Random:** Added **Constellation**, **Icon Bounce**, **Attract Mode** (eShop screenshots with Ken Burns motion), **Pixel Dust**, **Starfield**, **Mosaic Wall**, **Color Aura**, **Waves**, and **Random**, all sharing a 4K-ready **Clock / Title / Publisher · Year / Play** HUD and pausing automatically while a game is running.
+- **Idle Screensavers:** Added an automatic idle screensaver system with configurable timeouts.
+- **Eight Screensaver Styles + Random:** Added **Constellation**, **Icon Bounce**, **Attract Mode** (eShop screenshots), **Pixel Dust**, **Starfield**, **Mosaic Wall**, **Color Aura**, **Waves**, and **Random**, all sharing a **Clock / Title / Publisher · Year / Play** HUD.
 
 ### Changed
 
-- **Hero Play Row:** Moved the *Last Played* and *Time Played* chips inline with the Play button row and refined Play button width.
+- **Hero Play Row:** Moved the _Last Played_ and _Time Played_ chips inline with the Play button row and refined Play button width.
 
 ### Fixed
 
