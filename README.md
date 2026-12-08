@@ -10,7 +10,6 @@ A sleek, controller-first TV launcher for your **[nxnative](https://github.com/s
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![CI](https://github.com/LowRezBandit/nxlaunch/actions/workflows/ci.yml/badge.svg)](https://github.com/LowRezBandit/nxlaunch/actions/workflows/ci.yml)
-[![GitHub Issues](https://img.shields.io/github/issues/LowRezBandit/nxlaunch)](https://github.com/LowRezBandit/nxlaunch/issues)
 
 <br />
 
