@@ -59,6 +59,10 @@ Let the interface sample each highlighted game's artwork to shift the atmosphere
   <img src="docs/screenshots/static-themes.gif" alt="Custom Static Color Themes" width="100%" />
 </p>
 
+### Idle Screensavers
+
+Step away from the couch without leaving a static menu on your TV. Choose from **8 built-in screensavers**—including **Constellation**, **Icon Bounce**, **Attract Mode** (eShop screenshots), **Pixel Dust**, **Starfield**, **Mosaic Wall**, **Color Aura**, and **Waves**—or set it to **Random**, and press **`A`** / **`Return`** anytime to launch straight into the featured game.
+
 ### Per-Game Options & Controller-First Settings
 
 Configure per-title launch options, metadata, and artwork previews before you press play—and manage your games folder, filters, audio, haptics, and themes straight from your controller without ever reaching for a mouse.
@@ -164,6 +168,11 @@ Need an easy way to build your Switch dumps into native macOS `.app` bundles fir
       <td><strong>Settings</strong></td>
       <td><kbd>☰ Menu</kbd></td>
       <td>Click Settings / <kbd>,</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Screensaver</strong></td>
+      <td>—</td>
+      <td><kbd>S</kbd></td>
     </tr>
     <tr>
       <td><strong>Quit / Back</strong></td>

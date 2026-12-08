@@ -6,9 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-08
+
+### Added
+
+- **Idle Screensavers:** Added an automatic idle screensaver system with configurable timeouts (`Off`, `2 min`, `5 min`, `10 min`), manual `S` shortcut, Settings preview (press `A` / `Return` on **Screensaver Style**), and direct launch of the spotlighted game (`A` / `Return` / click).
+- **Eight Screensaver Styles + Random:** Added **Constellation**, **Icon Bounce**, **Attract Mode** (eShop screenshots with Ken Burns motion), **Pixel Dust**, **Starfield**, **Mosaic Wall**, **Color Aura**, **Waves**, and **Random**, all sharing a 4K-ready **Clock / Title / Publisher · Year / Play** HUD and pausing automatically while a game is running.
+
+### Changed
+
+- **Hero Play Row:** Moved the *Last Played* and *Time Played* chips inline with the Play button row and refined Play button width.
+
 ### Fixed
 
 - **Notch-Safe Toast Positioning:** Updated top-center toast notifications (controller connection, library scan, and error toasts) to respect the top safe area so they are no longer obscured by the MacBook notch in fullscreen mode.
+- **Hero Backdrop Render Order:** Fixed backdrop render order when opening the app.
+- **Screensaver Launch Cancel:** Restored the selected card's zoomed/lifted state when cancelling a game launch triggered from a screensaver.
 
 ## [1.3.0] - 2026-12-07
 
