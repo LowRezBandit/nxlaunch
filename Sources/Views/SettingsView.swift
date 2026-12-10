@@ -8,15 +8,15 @@ final class SettingsView: NSView {
         case onlyNxnative
         case onlineMetadata
         case rescanLibrary
-        case soundsEnabled
-        case hapticsEnabled
-        case keepScreenAwake
-        case showBatteryPercentage
+        case fullscreen
         case backgroundStyle
         case heroBackdrop
-        case fullscreen
         case screensaverTimeout
         case screensaverStyle
+        case keepScreenAwake
+        case soundsEnabled
+        case hapticsEnabled
+        case showBatteryPercentage
     }
 
     var onConfigChanged: ((LauncherConfig, Bool) -> Void)?
@@ -36,6 +36,7 @@ final class SettingsView: NSView {
     private var lastMouseLocation: NSPoint?
     private var lastCustomGamesDir: String?
     private var config = LauncherConfig.defaultConfig
+    private var lastControllerStatus: ControllerStatus?
 
     private let presetDirs = [
         "~/Applications/nxnative",
@@ -105,28 +106,28 @@ final class SettingsView: NSView {
                 "LIBRARY",
                 [
                     "Games Folder",
-                    "Scan only nxnative Games",
-                    "Game Info & Artwork",
+                    "nxnative Games Only",
+                    "Online Game Info & Art",
                     "Refresh Game Info & Art",
                 ]
             ),
             (
-                "PREFERENCES",
+                "DISPLAY & SCREENSAVER",
                 [
-                    "UI Sounds",
-                    "Controller Haptics",
-                    "Keep Screen Awake",
-                    "Show Controller Battery %",
+                    "Fullscreen Mode",
+                    "Background Theme",
+                    "Hero Backdrop Images",
+                    "Screensaver Timer",
+                    "Screensaver Style",
+                    "Prevent Display Sleep",
                 ]
             ),
             (
-                "APPEARANCE",
+                "CONTROLS & AUDIO",
                 [
-                    "Background Theme",
-                    "Hero Backdrop Images",
-                    "Fullscreen Toggle",
-                    "Screensaver",
-                    "Screensaver Style · Select to Preview",
+                    "UI Sounds",
+                    "Controller Haptics",
+                    "Controller Battery %",
                 ]
             ),
         ]
@@ -155,6 +156,7 @@ final class SettingsView: NSView {
                         selectedRow = rowIndex
                         SoundFX.play(.focus)
                         refreshRows()
+                        updateHintsIfPossible()
                     }
                     return true
                 }
@@ -287,6 +289,7 @@ final class SettingsView: NSView {
         SoundFX.play(.focus)
         Haptics.play(.tick)
         refreshRows()
+        updateHintsIfPossible()
     }
 
     private func availablePresets() -> [String] {
@@ -322,8 +325,8 @@ final class SettingsView: NSView {
             onConfigChanged?(config, true)
         case .rescanLibrary:
             break
-        case .onlyNxnative, .onlineMetadata, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
-             .heroBackdrop, .fullscreen:
+        case .onlyNxnative, .onlineMetadata, .fullscreen, .heroBackdrop, .keepScreenAwake, .soundsEnabled,
+             .hapticsEnabled, .showBatteryPercentage:
             toggleRow(row)
         case .backgroundStyle:
             let options = LauncherBackgroundStyle.allCases
@@ -367,8 +370,8 @@ final class SettingsView: NSView {
             // Horizontal picker is changed with Left/Right; A confirms without advancing
             SoundFX.play(.check)
             Haptics.play(.tick)
-        case .onlyNxnative, .onlineMetadata, .soundsEnabled, .hapticsEnabled, .keepScreenAwake, .showBatteryPercentage,
-             .heroBackdrop, .fullscreen:
+        case .onlyNxnative, .onlineMetadata, .fullscreen, .heroBackdrop, .keepScreenAwake, .soundsEnabled,
+             .hapticsEnabled, .showBatteryPercentage:
             toggleRow(row)
         case .screensaverTimeout:
             cycleCurrentRow(step: 1)
@@ -436,12 +439,23 @@ final class SettingsView: NSView {
         }
     }
 
+    private func updateHintsIfPossible() {
+        guard let lastControllerStatus else { return }
+        updateHints(controllerStatus: lastControllerStatus)
+    }
+
     func updateHints(controllerStatus: ControllerStatus) {
+        lastControllerStatus = controllerStatus
+        let currentRow = Row(rawValue: selectedRow)
+        let confirmLabel = currentRow == .screensaverStyle ? "Preview" : "Select / Toggle"
+        let confirmKeyboard = currentRow == .screensaverStyle ? "Return: Preview" : "Return: Select / Toggle"
+
         let hints: [(symbol: String, controllerText: String, keyboardText: String)] = [
             ("dpad", "Navigate / Cycle", "Arrows: Navigate / Cycle"),
-            (controllerStatus.glyphs.a, "Select / Toggle", "Return: Select / Toggle"),
+            (controllerStatus.glyphs.a, confirmLabel, confirmKeyboard),
             (controllerStatus.glyphs.b, "Close", "Esc: Close"),
         ]
+
         LauncherView.populateHintStack(
             hintsStack, hints: hints, isControllerConnected: controllerStatus.connected
         )
@@ -504,24 +518,9 @@ final class SettingsView: NSView {
             steppable: false,
             selected: selectedRow == Row.rescanLibrary.rawValue
         )
-        rowViews[Row.soundsEnabled.rawValue].configure(
-            isOn: config.soundsEnabled,
-            selected: selectedRow == Row.soundsEnabled.rawValue,
-            animated: animated
-        )
-        rowViews[Row.hapticsEnabled.rawValue].configure(
-            isOn: config.hapticsEnabled,
-            selected: selectedRow == Row.hapticsEnabled.rawValue,
-            animated: animated
-        )
-        rowViews[Row.keepScreenAwake.rawValue].configure(
-            isOn: config.keepScreenAwake,
-            selected: selectedRow == Row.keepScreenAwake.rawValue,
-            animated: animated
-        )
-        rowViews[Row.showBatteryPercentage.rawValue].configure(
-            isOn: config.showBatteryPercentage,
-            selected: selectedRow == Row.showBatteryPercentage.rawValue,
+        rowViews[Row.fullscreen.rawValue].configure(
+            isOn: config.fullscreen,
+            selected: selectedRow == Row.fullscreen.rawValue,
             animated: animated
         )
         rowViews[Row.backgroundStyle.rawValue].configure(
@@ -540,11 +539,6 @@ final class SettingsView: NSView {
         rowViews[Row.heroBackdrop.rawValue].configure(
             isOn: config.heroBackdropEnabled,
             selected: selectedRow == Row.heroBackdrop.rawValue,
-            animated: animated
-        )
-        rowViews[Row.fullscreen.rawValue].configure(
-            isOn: config.fullscreen,
-            selected: selectedRow == Row.fullscreen.rawValue,
             animated: animated
         )
         rowViews[Row.screensaverTimeout.rawValue].configure(
@@ -566,6 +560,26 @@ final class SettingsView: NSView {
                 selectedRow = Row.screensaverStyle.rawValue
                 cycleCurrentRow(step: step)
             }
+        )
+        rowViews[Row.keepScreenAwake.rawValue].configure(
+            isOn: config.keepScreenAwake,
+            selected: selectedRow == Row.keepScreenAwake.rawValue,
+            animated: animated
+        )
+        rowViews[Row.soundsEnabled.rawValue].configure(
+            isOn: config.soundsEnabled,
+            selected: selectedRow == Row.soundsEnabled.rawValue,
+            animated: animated
+        )
+        rowViews[Row.hapticsEnabled.rawValue].configure(
+            isOn: config.hapticsEnabled,
+            selected: selectedRow == Row.hapticsEnabled.rawValue,
+            animated: animated
+        )
+        rowViews[Row.showBatteryPercentage.rawValue].configure(
+            isOn: config.showBatteryPercentage,
+            selected: selectedRow == Row.showBatteryPercentage.rawValue,
+            animated: animated
         )
     }
 }
@@ -842,7 +856,6 @@ private final class SettingsRowView: NSView {
 
             toggleSwitch.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
             toggleSwitch.centerYAnchor.constraint(equalTo: centerYAnchor),
-
         ])
     }
 

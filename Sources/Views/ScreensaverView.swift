@@ -14,6 +14,7 @@ struct ScreensaverGameItem {
 final class ScreensaverView: NSView {
     private struct FloatingNode {
         let layer: CALayer
+        let fadeLayer: CALayer
         let itemIndex: Int
         var x: CGFloat
         var y: CGFloat
@@ -23,7 +24,7 @@ final class ScreensaverView: NSView {
         let bobAmplitude: CGFloat
         let bobFrequency: CGFloat
         let phase: CGFloat
-        let baseOpacity: Float
+        let baseDepthFade: CGFloat
     }
 
     private struct StarfieldNode {
@@ -118,6 +119,7 @@ final class ScreensaverView: NSView {
     private var resolvedIcons: [Int: NSImage] = [:]
     private var resolvedAccents: [Int: NSColor] = [:]
     private var nodes: [FloatingNode] = []
+    private var constellationMistBlobs: [CAGradientLayer] = []
     private var spotlightOrder: [Int] = []
     private var spotlightCursor = 0
     private var currentSpotlightIndex: Int?
@@ -133,9 +135,8 @@ final class ScreensaverView: NSView {
     private var hudOffsetYConstraint: NSLayoutConstraint?
     private var trackingArea: NSTrackingArea?
 
-    private let spotlightDuration: CFTimeInterval = 12.0
-    private let attractShowcaseDuration: CFTimeInterval = 18.0
-    private let attractSlideDuration: CFTimeInterval = 6.0
+    private let spotlightDuration: CFTimeInterval = 20.0
+    private let attractSlideDuration: CFTimeInterval = 5.0
     private let activationGracePeriod: TimeInterval = 0.45
 
     private lazy var clockFormatter: DateFormatter = {
@@ -500,6 +501,10 @@ final class ScreensaverView: NSView {
             node.layer.removeFromSuperlayer()
         }
         nodes.removeAll()
+        for mist in constellationMistBlobs {
+            mist.removeFromSuperlayer()
+        }
+        constellationMistBlobs.removeAll()
         for star in starfieldNodes {
             star.layer.removeFromSuperlayer()
         }
@@ -595,9 +600,33 @@ final class ScreensaverView: NSView {
             node.layer.removeFromSuperlayer()
         }
         nodes.removeAll()
+        for mist in constellationMistBlobs {
+            mist.removeFromSuperlayer()
+        }
+        constellationMistBlobs.removeAll()
 
         let w = max(bounds.width, 1280)
         let h = max(bounds.height, 800)
+
+        let mistSide = max(w, h) * 0.72
+        for idx in 0 ..< 4 {
+            let mist = CAGradientLayer()
+            mist.type = .radial
+            mist.startPoint = CGPoint(x: 0.5, y: 0.5)
+            mist.endPoint = CGPoint(x: 1.0, y: 1.0)
+            mist.bounds = CGRect(x: 0, y: 0, width: mistSide, height: mistSide)
+            mist.locations = [0.0, 0.48, 1.0]
+            mist.zPosition = idx.isMultiple(of: 2) ? 0.5 : 1.5
+            let mistColor = idx.isMultiple(of: 2) ? Theme.nxWhite : currentAccentColor
+            let peakAlpha: CGFloat = idx.isMultiple(of: 2) ? 0.065 : 0.105
+            mist.colors = [
+                mistColor.withAlphaComponent(peakAlpha).cgColor,
+                mistColor.withAlphaComponent(peakAlpha * 0.42).cgColor,
+                Theme.background.withAlphaComponent(0.0).cgColor,
+            ]
+            constellationLayer.addSublayer(mist)
+            constellationMistBlobs.append(mist)
+        }
 
         let totalNodes = items.isEmpty ? 6 : min(max(items.count, 10), 22)
         for i in 0 ..< totalNodes {
@@ -611,17 +640,17 @@ final class ScreensaverView: NSView {
             case 0: // Far plane
                 size = CGFloat.random(in: 54 ... 72)
                 speed = CGFloat.random(in: 10 ... 16)
-                depthFade = 0.78
+                depthFade = 0.86
                 amplitude = CGFloat.random(in: 6 ... 12)
             case 1: // Mid plane
                 size = CGFloat.random(in: 82 ... 108)
                 speed = CGFloat.random(in: 18 ... 26)
-                depthFade = 0.52
+                depthFade = 0.66
                 amplitude = CGFloat.random(in: 10 ... 18)
             default: // Near plane
                 size = CGFloat.random(in: 118 ... 146)
                 speed = CGFloat.random(in: 28 ... 38)
-                depthFade = 0.24
+                depthFade = 0.42
                 amplitude = CGFloat.random(in: 14 ... 24)
             }
 
@@ -655,6 +684,7 @@ final class ScreensaverView: NSView {
             nodes.append(
                 FloatingNode(
                     layer: nodeLayer,
+                    fadeLayer: fadeLayer,
                     itemIndex: itemIndex,
                     x: startX,
                     y: baseY,
@@ -664,10 +694,11 @@ final class ScreensaverView: NSView {
                     bobAmplitude: amplitude,
                     bobFrequency: CGFloat.random(in: 0.25 ... 0.55),
                     phase: CGFloat.random(in: 0 ... (2 * .pi)),
-                    baseOpacity: 1.0
+                    baseDepthFade: depthFade
                 )
             )
         }
+        stepConstellationMist(now: CACurrentMediaTime(), width: w, height: h)
         CATransaction.commit()
     }
 
@@ -827,16 +858,23 @@ final class ScreensaverView: NSView {
         case .constellation, .random:
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            let t = CGFloat(now)
             for idx in nodes.indices {
                 nodes[idx].x += nodes[idx].speedX * dt
                 if nodes[idx].x > w + nodes[idx].size {
                     nodes[idx].x = -nodes[idx].size
                 }
-                let bob = sin(CGFloat(now) * nodes[idx].bobFrequency + nodes[idx].phase) * nodes[idx].bobAmplitude
+                let bob = sin(t * nodes[idx].bobFrequency + nodes[idx].phase) * nodes[idx].bobAmplitude
                 nodes[idx].y = nodes[idx].baseY + bob
                 nodes[idx].layer.position = CGPoint(x: nodes[idx].x, y: nodes[idx].y)
+
+                let cloudWave = 0.5 + 0.5 * sin(nodes[idx].x * 0.0028 + t * 0.22 + nodes[idx].phase * 0.4)
+                    * cos(nodes[idx].y * 0.0034 - t * 0.16)
+                let mistFade = min(nodes[idx].baseDepthFade + cloudWave * 0.32, 0.94)
+                nodes[idx].fadeLayer.backgroundColor = Theme.background.withAlphaComponent(mistFade).cgColor
             }
-            let breathe = 1.0 + 0.018 * sin(CGFloat(now) * 0.9)
+            stepConstellationMist(now: now, width: w, height: h)
+            let breathe = 1.0 + 0.018 * sin(t * 0.9)
             spotlightContainer.setAffineTransform(CGAffineTransform(scaleX: breathe, y: breathe))
             CATransaction.commit()
 
@@ -886,7 +924,7 @@ final class ScreensaverView: NSView {
             }
         case .attractMode:
             spotlightElapsed += dt
-            if spotlightElapsed >= attractShowcaseDuration {
+            if spotlightElapsed >= spotlightDuration {
                 spotlightElapsed = 0
                 attractSlideElapsed = 0
                 advanceSpotlight(animated: true)
@@ -922,14 +960,14 @@ final class ScreensaverView: NSView {
         case .colorAura:
             stepColorAura(now: now, width: w, height: h)
             spotlightElapsed += dt
-            if spotlightElapsed >= 15.0 {
+            if spotlightElapsed >= spotlightDuration {
                 spotlightElapsed = 0
                 advanceSpotlight(animated: true)
             }
         case .waves:
             stepWaves(now: now, width: w, height: h)
             spotlightElapsed += dt
-            if spotlightElapsed >= 15.0 {
+            if spotlightElapsed >= spotlightDuration {
                 spotlightElapsed = 0
                 advanceSpotlight(animated: true)
             }
@@ -1298,6 +1336,22 @@ final class ScreensaverView: NSView {
             mosaicTiles[idx].tintLayer.backgroundColor = Theme.background.withAlphaComponent(tintAlpha).cgColor
         }
         CATransaction.commit()
+    }
+
+    private func stepConstellationMist(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
+        let anchors: [(cx: CGFloat, cy: CGFloat, fx: CGFloat, fy: CGFloat)] = [
+            (0.28, 0.65, 0.09, 0.07),
+            (0.68, 0.42, 0.07, 0.10),
+            (0.45, 0.30, 0.11, 0.06),
+            (0.78, 0.72, 0.08, 0.09),
+        ]
+        let t = CGFloat(now)
+        for (idx, mist) in constellationMistBlobs.enumerated() where anchors.indices.contains(idx) {
+            let a = anchors[idx]
+            let x = (a.cx + sin(t * a.fx + CGFloat(idx) * 1.5) * 0.16) * width
+            let y = (a.cy + cos(t * a.fy + CGFloat(idx) * 2.1) * 0.14) * height
+            mist.position = CGPoint(x: x, y: y)
+        }
     }
 
     private func buildStarfield() {

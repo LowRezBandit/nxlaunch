@@ -64,11 +64,31 @@ Let the interface sample each highlighted game's artwork to shift the atmosphere
 Configure per-title launch options, metadata, and artwork previews before you press play—and manage your games folder, filters, audio, haptics, and themes straight from your controller without ever reaching for a mouse.
 
 <p align="center">
-  <img src="docs/screenshots/game-settings.jpg" alt="Per-Game Options" width="85%" />
+  <img src="docs/screenshots/game-settings.jpg" alt="Per-Game Options" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="85%" />
+  <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="100%" />
+</p>
+
+### Screensaver Ambience
+
+Take a break between games and relax with 8 specially crafted screensavers.
+
+<p align="center">
+  <img src="docs/screenshots/screensaver-3.jpg" alt="Controller-First Settings" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/screensaver-2.jpg" alt="Controller-First Settings" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/screensaver-1.jpg" alt="Controller-First Settings" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/screensaver-4.jpg" alt="Controller-First Settings" width="100%" />
 </p>
 
 ### Pure Native Speed, Zero Overhead
