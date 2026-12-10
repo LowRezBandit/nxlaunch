@@ -67,6 +67,50 @@ final class ScreensaverView: NSView {
         let phase: CGFloat
     }
 
+    private enum KaleidoscopeMotif: CaseIterable {
+        case lotus
+        case crystal
+        case crescent
+        case chevron
+        case spiroLoop
+    }
+
+    private enum KaleidoscopeArcStyle: CaseIterable {
+        case arc
+        case chord
+        case dashedOrbit
+    }
+
+    private struct SeededGenerator: RandomNumberGenerator {
+        private var state: UInt64
+
+        init(seed: UInt64) {
+            state = seed == 0 ? 0x9E37_79B9_7F4A_7C15 : seed
+        }
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    private struct KaleidoscopeRing {
+        let replicator: CAReplicatorLayer
+        let shardLayer: CAShapeLayer
+        let accentShardLayer: CAShapeLayer
+        let arcLayer: CAShapeLayer
+        let motif: KaleidoscopeMotif
+        let accentMotif: KaleidoscopeMotif
+        let arcStyle: KaleidoscopeArcStyle
+        let baseRadiusRatio: CGFloat
+        let rotationSpeed: CGFloat
+        let baseScale: CGFloat
+        let phase: CGFloat
+    }
+
     var onDismiss: (() -> Void)?
     var onLaunchGame: ((GameEntry) -> Void)?
 
@@ -85,6 +129,12 @@ final class ScreensaverView: NSView {
     private var colorAuraBlobs: [CAGradientLayer] = []
     private let wavesLayer = CALayer()
     private var waveNodes: [WaveNode] = []
+    private let kaleidoscopeLayer = CALayer()
+    private let kaleidoscopeMandalaContainer = CALayer()
+    private var kaleidoscopeRings: [KaleidoscopeRing] = []
+    private var kaleidoscopeCoreLayer: CAShapeLayer?
+    private var kaleidoscopeFoldCount = 8
+    private var kaleidoscopeCorePoints = 8
     private let spotlightContainer = CALayer()
     private let spotlightGlowLayer = CALayer()
     private let spotlightIconLayer = CALayer()
@@ -215,6 +265,8 @@ final class ScreensaverView: NSView {
         mosaicScrimLayer.isHidden = true
         colorAuraLayer.isHidden = true
         wavesLayer.isHidden = true
+        kaleidoscopeLayer.isHidden = true
+        kaleidoscopeLayer.addSublayer(kaleidoscopeMandalaContainer)
 
         layer?.addSublayer(auraLayer)
         layer?.addSublayer(constellationLayer)
@@ -224,6 +276,7 @@ final class ScreensaverView: NSView {
         layer?.addSublayer(mosaicScrimLayer)
         layer?.addSublayer(colorAuraLayer)
         layer?.addSublayer(wavesLayer)
+        layer?.addSublayer(kaleidoscopeLayer)
 
         spotlightContainer.opacity = 0
         spotlightGlowLayer.cornerCurve = .continuous
@@ -333,8 +386,10 @@ final class ScreensaverView: NSView {
         mosaicScrimLayer.frame = bounds
         colorAuraLayer.frame = bounds
         wavesLayer.frame = bounds
+        kaleidoscopeLayer.frame = bounds
         layoutColorAuraBlobs()
         layoutWaves()
+        layoutKaleidoscope()
         layoutSpotlightFrames()
         CATransaction.commit()
     }
@@ -343,7 +398,7 @@ final class ScreensaverView: NSView {
         let side: CGFloat = switch currentStyle {
         case .constellation, .iconBounce, .starfield, .mosaicWall, .random:
             min(max(bounds.width * 0.22, 180), 280)
-        case .attractMode, .pixelDust, .colorAura, .waves:
+        case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope:
             min(max(bounds.width * 0.125, 148), 184)
         }
         spotlightContainer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
@@ -355,7 +410,7 @@ final class ScreensaverView: NSView {
             auraLayer.startPoint = CGPoint(x: 0.62, y: 0.48)
         case .starfield, .mosaicWall:
             auraLayer.startPoint = CGPoint(x: 0.55, y: 0.35)
-        case .attractMode, .pixelDust, .colorAura, .waves:
+        case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope:
             spotlightContainer.position = CGPoint(
                 x: max(bounds.width - 56 - side * 0.5, side),
                 y: 48 + side * 0.5
@@ -418,6 +473,7 @@ final class ScreensaverView: NSView {
         mosaicScrimLayer.isHidden = activeStyle != .mosaicWall
         colorAuraLayer.isHidden = activeStyle != .colorAura
         wavesLayer.isHidden = activeStyle != .waves
+        kaleidoscopeLayer.isHidden = activeStyle != .kaleidoscope
         attractInfoStack.alphaValue = 1
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -443,6 +499,8 @@ final class ScreensaverView: NSView {
             buildColorAura()
         case .waves:
             buildWaves()
+        case .kaleidoscope:
+            buildKaleidoscope()
         }
         layoutSpotlightFrames()
         spotlightContainer.setAffineTransform(.identity)
@@ -526,11 +584,18 @@ final class ScreensaverView: NSView {
             wave.crestLayer.removeFromSuperlayer()
         }
         waveNodes.removeAll()
+        for ring in kaleidoscopeRings {
+            ring.replicator.removeFromSuperlayer()
+        }
+        kaleidoscopeRings.removeAll()
+        kaleidoscopeCoreLayer?.removeFromSuperlayer()
+        kaleidoscopeCoreLayer = nil
         pixelDustLayer.isHidden = true
         mosaicPerspectiveLayer.isHidden = true
         mosaicScrimLayer.isHidden = true
         colorAuraLayer.isHidden = true
         wavesLayer.isHidden = true
+        kaleidoscopeLayer.isHidden = true
         spotlightContainer.opacity = 0
         attractBackdropContainer.isHidden = true
         for imgLayer in [attractLayerA, attractLayerB] {
@@ -741,6 +806,13 @@ final class ScreensaverView: NSView {
 
         playHintRow.isHidden = false
         applySpotlightVisuals(icon: icon, accent: accent, animated: animated)
+        if currentStyle == .kaleidoscope {
+            if animated {
+                transitionKaleidoscope(seedTitle: item.entry.title, accent: accent)
+            } else {
+                buildKaleidoscope(seedTitle: item.entry.title)
+            }
+        }
 
         let updateInfo = { [weak self] in
             guard let self else { return }
@@ -776,6 +848,8 @@ final class ScreensaverView: NSView {
             updateColorAuraPalette(accent: accent, animated: animated)
         } else if currentStyle == .waves {
             updateWavesPalette(accent: accent, animated: animated)
+        } else if currentStyle == .kaleidoscope {
+            updateKaleidoscopePalette(accent: accent, animated: animated)
         }
 
         guard currentStyle != .starfield, currentStyle != .mosaicWall else {
@@ -971,6 +1045,13 @@ final class ScreensaverView: NSView {
                 spotlightElapsed = 0
                 advanceSpotlight(animated: true)
             }
+        case .kaleidoscope:
+            stepKaleidoscope(now: now, width: w, height: h)
+            spotlightElapsed += dt
+            if spotlightElapsed >= spotlightDuration {
+                spotlightElapsed = 0
+                advanceSpotlight(animated: true)
+            }
         }
     }
 
@@ -1116,6 +1197,420 @@ final class ScreensaverView: NSView {
             wave.crestLayer.shadowColor = color.cgColor
             CATransaction.commit()
         }
+    }
+
+    // MARK: - Kaleidoscope / Mandala
+
+    private func kaleidoscopeSeed(title: String, date: Date = Date()) -> UInt64 {
+        let timeBucket = Int(date.timeIntervalSince1970)
+        let input = "\(timeBucket):\(title)"
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in input.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        return hash
+    }
+
+    private func buildKaleidoscope(seedTitle: String? = nil) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for ring in kaleidoscopeRings {
+            ring.replicator.removeFromSuperlayer()
+        }
+        kaleidoscopeRings.removeAll()
+        kaleidoscopeCoreLayer?.removeFromSuperlayer()
+        kaleidoscopeCoreLayer = nil
+
+        let title = seedTitle ?? currentSpotlightIndex.flatMap { items.indices.contains($0) ? items[$0].entry.title : nil } ?? "nxLaunch"
+        var rng = SeededGenerator(seed: kaleidoscopeSeed(title: title))
+
+        let foldOptions = [6, 8, 10, 12]
+        kaleidoscopeFoldCount = foldOptions.randomElement(using: &rng) ?? 8
+        kaleidoscopeCorePoints = [6, 8, 10, 12].randomElement(using: &rng) ?? kaleidoscopeFoldCount
+        let foldAngle = (CGFloat.pi * 2.0) / CGFloat(kaleidoscopeFoldCount)
+
+        let ringCount = Int.random(in: 3 ... 4, using: &rng)
+        let radiusSpan: [CGFloat] = ringCount == 4 ? [0.14, 0.24, 0.35, 0.45] : [0.16, 0.30, 0.44]
+        let motifs = KaleidoscopeMotif.allCases
+        let arcStyles = KaleidoscopeArcStyle.allCases
+
+        let core = CAShapeLayer()
+        core.lineWidth = 1.8
+        core.shadowRadius = 18
+        core.shadowOpacity = 0.75
+        core.shadowOffset = .zero
+        kaleidoscopeMandalaContainer.addSublayer(core)
+        kaleidoscopeCoreLayer = core
+
+        for idx in 0 ..< ringCount {
+            let replicator = CAReplicatorLayer()
+            replicator.instanceCount = kaleidoscopeFoldCount
+            replicator.instanceTransform = CATransform3DMakeRotation(foldAngle, 0, 0, 1)
+            kaleidoscopeMandalaContainer.addSublayer(replicator)
+
+            let shardLayer = CAShapeLayer()
+            shardLayer.lineWidth = 1.4
+            shardLayer.shadowRadius = 14
+            shardLayer.shadowOpacity = 0.55
+            shardLayer.shadowOffset = .zero
+            replicator.addSublayer(shardLayer)
+
+            let accentShardLayer = CAShapeLayer()
+            accentShardLayer.lineWidth = 1.1
+            replicator.addSublayer(accentShardLayer)
+
+            let arcStyle = arcStyles.randomElement(using: &rng) ?? .arc
+            let arcLayer = CAShapeLayer()
+            arcLayer.fillColor = nil
+            arcLayer.lineWidth = 1.25
+            arcLayer.lineCap = .round
+            if arcStyle == .dashedOrbit {
+                arcLayer.lineDashPattern = [4, 7]
+            }
+            replicator.addSublayer(arcLayer)
+
+            let direction: CGFloat = idx.isMultiple(of: 2) ? 1.0 : -1.0
+            let speed = direction * CGFloat.random(in: 0.04 ... 0.13, using: &rng)
+            let radiusJitter = CGFloat.random(in: -0.015 ... 0.015, using: &rng)
+            let phase = CGFloat.random(in: 0 ... (CGFloat.pi * 2.0), using: &rng)
+            let motif = motifs.randomElement(using: &rng) ?? .lotus
+            let accentMotif = motifs.randomElement(using: &rng) ?? .crystal
+
+            kaleidoscopeRings.append(
+                KaleidoscopeRing(
+                    replicator: replicator,
+                    shardLayer: shardLayer,
+                    accentShardLayer: accentShardLayer,
+                    arcLayer: arcLayer,
+                    motif: motif,
+                    accentMotif: accentMotif,
+                    arcStyle: arcStyle,
+                    baseRadiusRatio: radiusSpan[idx] + radiusJitter,
+                    rotationSpeed: speed,
+                    baseScale: 1.0,
+                    phase: phase
+                )
+            )
+        }
+
+        layoutKaleidoscope()
+        updateKaleidoscopePalette(accent: currentAccentColor, animated: false)
+        stepKaleidoscope(now: CACurrentMediaTime(), width: max(bounds.width, 1280), height: max(bounds.height, 800))
+        CATransaction.commit()
+    }
+
+    private func transitionKaleidoscope(seedTitle: String, accent: NSColor) {
+        let fadeOut = CABasicAnimation(keyPath: "opacity")
+        fadeOut.fromValue = kaleidoscopeMandalaContainer.opacity
+        fadeOut.toValue = 0.0
+        fadeOut.duration = 0.45
+        fadeOut.timingFunction = CAMediaTimingFunction(name: .easeOut)
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, isActive, currentStyle == .kaleidoscope else { return }
+            currentAccentColor = accent
+            buildKaleidoscope(seedTitle: seedTitle)
+            let fadeIn = CABasicAnimation(keyPath: "opacity")
+            fadeIn.fromValue = 0.0
+            fadeIn.toValue = 1.0
+            fadeIn.duration = 0.65
+            fadeIn.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            kaleidoscopeMandalaContainer.opacity = 1.0
+            kaleidoscopeMandalaContainer.add(fadeIn, forKey: "kaleidoscopeMorphFade")
+        }
+        kaleidoscopeMandalaContainer.opacity = 0.0
+        kaleidoscopeMandalaContainer.add(fadeOut, forKey: "kaleidoscopeMorphFade")
+        CATransaction.commit()
+    }
+
+    private func layoutKaleidoscope() {
+        guard currentStyle == .kaleidoscope else { return }
+        let w = max(bounds.width, 1280)
+        let h = max(bounds.height, 800)
+        let minDim = min(w, h)
+        let center = CGPoint(x: minDim * 0.5, y: minDim * 0.5)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        kaleidoscopeMandalaContainer.bounds = CGRect(x: 0, y: 0, width: minDim, height: minDim)
+        // Slightly offset right so the left-side clock and HUD remain unobstructed
+        kaleidoscopeMandalaContainer.position = CGPoint(x: w * 0.60, y: h * 0.50)
+
+        if let core = kaleidoscopeCoreLayer {
+            let coreRadius = minDim * 0.065
+            core.bounds = CGRect(x: -coreRadius, y: -coreRadius, width: coreRadius * 2, height: coreRadius * 2)
+            core.position = center
+        }
+
+        for ring in kaleidoscopeRings {
+            ring.replicator.bounds = kaleidoscopeMandalaContainer.bounds
+            ring.replicator.position = center
+            ring.shardLayer.frame = kaleidoscopeMandalaContainer.bounds
+            ring.accentShardLayer.frame = kaleidoscopeMandalaContainer.bounds
+            ring.arcLayer.frame = kaleidoscopeMandalaContainer.bounds
+        }
+        CATransaction.commit()
+    }
+
+    private func updateKaleidoscopePalette(accent: NSColor, animated: Bool) {
+        let srgb = accent.usingColorSpace(.sRGB) ?? accent
+        let h = srgb.hueComponent
+        let s = max(srgb.saturationComponent, 0.65)
+        let b = max(srgb.brightnessComponent, 0.62)
+
+        let palette: [NSColor] = [
+            NSColor(hue: (h + 0.94).truncatingRemainder(dividingBy: 1.0), saturation: s, brightness: min(b * 1.05, 1), alpha: 1),
+            NSColor(hue: h, saturation: s, brightness: b, alpha: 1),
+            NSColor(hue: (h + 0.08).truncatingRemainder(dividingBy: 1.0), saturation: s * 0.88, brightness: min(b * 1.12, 1), alpha: 1),
+        ]
+
+        let coreFill = palette[1].withAlphaComponent(0.22).cgColor
+        let coreStroke = palette[1].withAlphaComponent(0.75).cgColor
+        if let core = kaleidoscopeCoreLayer {
+            if animated {
+                animateShapeColor(layer: core, keyPath: "fillColor", to: coreFill, duration: 2.2)
+                animateShapeColor(layer: core, keyPath: "strokeColor", to: coreStroke, duration: 2.2)
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            core.fillColor = coreFill
+            core.strokeColor = coreStroke
+            core.shadowColor = palette[1].cgColor
+            CATransaction.commit()
+        }
+
+        for (idx, ring) in kaleidoscopeRings.enumerated() {
+            let color = palette[idx % palette.count]
+            let secondary = palette[(idx + 1) % palette.count]
+            let shardFill = color.withAlphaComponent(0.15 + CGFloat(idx) * 0.03).cgColor
+            let shardStroke = color.withAlphaComponent(0.58 + CGFloat(idx) * 0.08).cgColor
+            let accentFill = secondary.withAlphaComponent(0.22).cgColor
+            let accentStroke = secondary.withAlphaComponent(0.50).cgColor
+            let arcStroke = secondary.withAlphaComponent(0.38).cgColor
+
+            if animated {
+                animateShapeColor(layer: ring.shardLayer, keyPath: "fillColor", to: shardFill, duration: 2.2)
+                animateShapeColor(layer: ring.shardLayer, keyPath: "strokeColor", to: shardStroke, duration: 2.2)
+                animateShapeColor(layer: ring.accentShardLayer, keyPath: "fillColor", to: accentFill, duration: 2.2)
+                animateShapeColor(layer: ring.accentShardLayer, keyPath: "strokeColor", to: accentStroke, duration: 2.2)
+                animateShapeColor(layer: ring.arcLayer, keyPath: "strokeColor", to: arcStroke, duration: 2.2)
+            }
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            ring.shardLayer.fillColor = shardFill
+            ring.shardLayer.strokeColor = shardStroke
+            ring.shardLayer.shadowColor = color.cgColor
+            ring.accentShardLayer.fillColor = accentFill
+            ring.accentShardLayer.strokeColor = accentStroke
+            ring.arcLayer.strokeColor = arcStroke
+            CATransaction.commit()
+        }
+    }
+
+    private func animateShapeColor(layer: CAShapeLayer, keyPath: String, to target: CGColor, duration: CFTimeInterval) {
+        let anim = CABasicAnimation(keyPath: keyPath)
+        anim.fromValue = layer.value(forKey: keyPath)
+        anim.toValue = target
+        anim.duration = duration
+        anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(anim, forKey: "kaleidoscope_\(keyPath)")
+    }
+
+    private func stepKaleidoscope(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
+        let t = CGFloat(now)
+        let minDim = min(width, height)
+        let center = CGPoint(x: minDim * 0.5, y: minDim * 0.5)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let core = kaleidoscopeCoreLayer {
+            let coreRadius = minDim * 0.065
+            let coreMorph = 0.5 + 0.5 * sin(t * 0.45)
+            core.path = morphingRosettePath(
+                radius: coreRadius,
+                pinch: 0.34 * coreMorph,
+                points: kaleidoscopeCorePoints
+            )
+            core.setAffineTransform(CGAffineTransform(rotationAngle: t * 0.09))
+        }
+
+        let foldAngle = (CGFloat.pi * 2.0) / CGFloat(max(kaleidoscopeFoldCount, 1))
+        for ring in kaleidoscopeRings {
+            let angle = t * ring.rotationSpeed + ring.phase
+            let breath = ring.baseScale + 0.035 * sin(t * 0.42 + ring.phase)
+            let transform = CATransform3DScale(
+                CATransform3DMakeRotation(angle, 0, 0, 1),
+                breath,
+                breath,
+                1
+            )
+            ring.replicator.transform = transform
+
+            let morphA = 0.5 + 0.5 * sin(t * 0.30 + ring.phase)
+            let morphB = 0.5 + 0.5 * cos(t * 0.22 + ring.phase * 1.4)
+            let radius = minDim * ring.baseRadiusRatio * (0.94 + 0.12 * morphB)
+
+            let morph = (a: morphA, b: morphB)
+            ring.shardLayer.path = kaleidoscopeMotifPath(
+                motif: ring.motif,
+                center: center,
+                radius: radius,
+                scale: 1.0,
+                morph: morph
+            )
+
+            ring.accentShardLayer.path = kaleidoscopeMotifPath(
+                motif: ring.accentMotif,
+                center: center,
+                radius: radius * (0.72 + 0.08 * morphA),
+                scale: 0.55,
+                morph: (a: 1.0 - morphB, b: morphA)
+            )
+
+            ring.arcLayer.path = kaleidoscopeArcPath(
+                style: ring.arcStyle,
+                center: center,
+                radius: radius * (0.88 + 0.10 * morphA),
+                foldAngle: foldAngle,
+                morph: morph
+            )
+        }
+        CATransaction.commit()
+    }
+
+    private func kaleidoscopeMotifPath(
+        motif: KaleidoscopeMotif,
+        center: CGPoint,
+        radius: CGFloat,
+        scale: CGFloat,
+        morph: (a: CGFloat, b: CGFloat)
+    ) -> CGPath {
+        let morphA = morph.a
+        let morphB = morph.b
+        let path = CGMutablePath()
+        switch motif {
+        case .lotus:
+            let len = radius * (0.50 + 0.22 * morphA) * scale
+            let halfW = radius * (0.14 + 0.16 * (1.0 - morphA)) * scale
+            let ctrlY = radius * 0.08 * (morphB - 0.5)
+            let basePt = CGPoint(x: center.x, y: center.y + radius - len * 0.52)
+            let tipPt = CGPoint(x: center.x, y: center.y + radius + len * 0.48)
+            path.move(to: basePt)
+            path.addQuadCurve(to: tipPt, control: CGPoint(x: center.x + halfW, y: center.y + radius + ctrlY))
+            path.addQuadCurve(to: basePt, control: CGPoint(x: center.x - halfW, y: center.y + radius + ctrlY))
+            path.closeSubpath()
+
+        case .crystal:
+            let dH = radius * (0.24 + 0.12 * morphB) * scale
+            let dW = radius * (0.12 + 0.08 * morphA) * scale
+            let pinch = 0.45 + 0.55 * morphB
+            path.move(to: CGPoint(x: center.x, y: center.y + radius - dH))
+            path.addQuadCurve(
+                to: CGPoint(x: center.x + dW, y: center.y + radius),
+                control: CGPoint(x: center.x + dW * pinch, y: center.y + radius - dH * pinch)
+            )
+            path.addQuadCurve(
+                to: CGPoint(x: center.x, y: center.y + radius + dH),
+                control: CGPoint(x: center.x + dW * pinch, y: center.y + radius + dH * pinch)
+            )
+            path.addQuadCurve(
+                to: CGPoint(x: center.x - dW, y: center.y + radius),
+                control: CGPoint(x: center.x - dW * pinch, y: center.y + radius + dH * pinch)
+            )
+            path.addQuadCurve(
+                to: CGPoint(x: center.x, y: center.y + radius - dH),
+                control: CGPoint(x: center.x - dW * pinch, y: center.y + radius - dH * pinch)
+            )
+            path.closeSubpath()
+
+        case .crescent:
+            let span = radius * (0.24 + 0.10 * morphA) * scale
+            let outerArch = radius * (0.18 + 0.12 * morphB) * scale
+            let innerArch = outerArch * (0.35 + 0.25 * morphA)
+            let left = CGPoint(x: center.x - span, y: center.y + radius)
+            let right = CGPoint(x: center.x + span, y: center.y + radius)
+            path.move(to: left)
+            path.addQuadCurve(to: right, control: CGPoint(x: center.x, y: center.y + radius + outerArch))
+            path.addQuadCurve(to: left, control: CGPoint(x: center.x, y: center.y + radius + innerArch))
+            path.closeSubpath()
+
+        case .chevron:
+            let wingW = radius * (0.20 + 0.12 * morphA) * scale
+            let height = radius * (0.22 + 0.10 * morphB) * scale
+            let notch = height * (0.45 + 0.25 * morphA)
+            path.move(to: CGPoint(x: center.x, y: center.y + radius + height))
+            path.addLine(to: CGPoint(x: center.x + wingW, y: center.y + radius - height * 0.4))
+            path.addLine(to: CGPoint(x: center.x, y: center.y + radius + notch * 0.2))
+            path.addLine(to: CGPoint(x: center.x - wingW, y: center.y + radius - height * 0.4))
+            path.closeSubpath()
+
+        case .spiroLoop:
+            let loopW = radius * (0.16 + 0.10 * morphB) * scale
+            let loopH = radius * (0.24 + 0.12 * morphA) * scale
+            let waist = loopW * (0.22 + 0.28 * morphA)
+            let cy = center.y + radius
+            path.move(to: CGPoint(x: center.x, y: cy + loopH))
+            path.addCurve(
+                to: CGPoint(x: center.x, y: cy - loopH),
+                control1: CGPoint(x: center.x + loopW, y: cy + loopH * 0.4),
+                control2: CGPoint(x: center.x - waist, y: cy - loopH * 0.4)
+            )
+            path.addCurve(
+                to: CGPoint(x: center.x, y: cy + loopH),
+                control1: CGPoint(x: center.x + waist, y: cy - loopH * 0.4),
+                control2: CGPoint(x: center.x - loopW, y: cy + loopH * 0.4)
+            )
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    private func kaleidoscopeArcPath(
+        style: KaleidoscopeArcStyle,
+        center: CGPoint,
+        radius: CGFloat,
+        foldAngle: CGFloat,
+        morph: (a: CGFloat, b: CGFloat)
+    ) -> CGPath {
+        let morphA = morph.a
+        let morphB = morph.b
+        let path = CGMutablePath()
+        let halfSweep = foldAngle * (0.32 + 0.16 * morphB)
+        let startA = CGFloat.pi * 0.5 - halfSweep
+        let endA = CGFloat.pi * 0.5 + halfSweep
+
+        switch style {
+        case .arc, .dashedOrbit:
+            path.addArc(center: center, radius: radius, startAngle: startA, endAngle: endA, clockwise: false)
+        case .chord:
+            let p1 = CGPoint(x: center.x + cos(startA) * radius, y: center.y + sin(startA) * radius)
+            let p2 = CGPoint(x: center.x + cos(endA) * radius, y: center.y + sin(endA) * radius)
+            let midR = radius * (0.86 + 0.20 * morphA)
+            let ctrl = CGPoint(x: center.x, y: center.y + midR)
+            path.move(to: p1)
+            path.addQuadCurve(to: p2, control: ctrl)
+        }
+        return path
+    }
+
+    private func morphingRosettePath(radius: CGFloat, pinch: CGFloat, points: Int) -> CGPath {
+        let path = CGMutablePath()
+        let steps = points * 2
+        for i in 0 ..< steps {
+            let angle = (CGFloat(i) / CGFloat(steps)) * CGFloat.pi * 2.0
+            let r = i.isMultiple(of: 2) ? radius : radius * (1.0 - pinch)
+            let pt = CGPoint(x: cos(angle) * r, y: sin(angle) * r)
+            if i == 0 {
+                path.move(to: pt)
+            } else {
+                path.addLine(to: pt)
+            }
+        }
+        path.closeSubpath()
+        return path
     }
 
     // MARK: - Color Aura

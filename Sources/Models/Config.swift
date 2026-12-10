@@ -81,6 +81,7 @@ enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
     case mosaicWall
     case colorAura
     case waves
+    case kaleidoscope
     case random
 
     init(from decoder: Decoder) throws {
@@ -98,6 +99,7 @@ enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
         case .mosaicWall: "Mosaic Wall"
         case .colorAura: "Color Aura"
         case .waves: "Waves"
+        case .kaleidoscope: "Kaleidoscope"
         case .random: "Random"
         }
     }
@@ -113,6 +115,7 @@ enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
             .mosaicWall,
             .colorAura,
             .waves,
+            .kaleidoscope,
         ]
         return concrete.randomElement() ?? .constellation
     }

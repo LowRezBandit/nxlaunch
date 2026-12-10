@@ -49,10 +49,10 @@ struct ConfigTests {
 
     @Test("ScreensaverStyle decodes known values, falls back on unknown, cycles, and resolves random")
     func screensaverStyleBehavior() throws {
-        let json = #"["constellation", "iconBounce", "attractMode", "pixelDust", "starfield", "mosaicWall", "colorAura", "waves", "random", "unknown_style"]"#
+        let json = #"["constellation", "iconBounce", "attractMode", "pixelDust", "starfield", "mosaicWall", "colorAura", "waves", "kaleidoscope", "random", "unknown_style"]"#
         let data = try #require(json.data(using: .utf8))
         let decoded = try JSONDecoder().decode([ScreensaverStyle].self, from: data)
-        #expect(decoded == [.constellation, .iconBounce, .attractMode, .pixelDust, .starfield, .mosaicWall, .colorAura, .waves, .random, .constellation])
+        #expect(decoded == [.constellation, .iconBounce, .attractMode, .pixelDust, .starfield, .mosaicWall, .colorAura, .waves, .kaleidoscope, .random, .constellation])
 
         #expect(ScreensaverStyle.constellation.cycled(by: 1) == .iconBounce)
         #expect(ScreensaverStyle.iconBounce.cycled(by: 1) == .attractMode)
@@ -61,7 +61,8 @@ struct ConfigTests {
         #expect(ScreensaverStyle.starfield.cycled(by: 1) == .mosaicWall)
         #expect(ScreensaverStyle.mosaicWall.cycled(by: 1) == .colorAura)
         #expect(ScreensaverStyle.colorAura.cycled(by: 1) == .waves)
-        #expect(ScreensaverStyle.waves.cycled(by: 1) == .random)
+        #expect(ScreensaverStyle.waves.cycled(by: 1) == .kaleidoscope)
+        #expect(ScreensaverStyle.kaleidoscope.cycled(by: 1) == .random)
         #expect(ScreensaverStyle.random.cycled(by: 1) == .constellation)
         #expect(ScreensaverStyle.constellation.cycled(by: -1) == .random)
 
