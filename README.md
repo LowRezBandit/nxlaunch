@@ -21,7 +21,7 @@ A sleek, controller-first TV launcher for your **[nxnative](https://github.com/s
 
 ## Pick Up and Press Play.
 
-Hooked up your Mac to the living room TV? Or just tired of hunting through Finder to launch nxnative Switch ports? **nxLaunch** turns your nxnative game folder into a beautiful console dashboard.
+Hooked up your Mac to the living room TV? Or just tired of hunting through Finder to launch you nxnative Switch games? **nxLaunch** turns your nxnative game folder into a beautiful console dashboard.
 
 Jump straight into fullscreen, browse your library with a controller, tweak a games' launch options, and drop right back into the nxLaunch the moment you finish a game.
 
