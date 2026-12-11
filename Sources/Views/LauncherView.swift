@@ -926,7 +926,29 @@ private final class ClickableHintView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        setPressed(true)
         onTap?()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        setPressed(false)
+    }
+
+    private func setPressed(_ pressed: Bool) {
+        let scale: CGFloat = pressed ? 0.97 : 1.0
+        let size = bounds.size
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.06
+            ctx.allowsImplicitAnimation = true
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer?.setAffineTransform(
+                CGAffineTransform(
+                    translationX: size.width * (1 - scale) / 2,
+                    y: size.height * (1 - scale) / 2
+                )
+                .scaledBy(x: scale, y: scale)
+            )
+        }
     }
 }
 
