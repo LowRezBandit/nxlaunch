@@ -59,7 +59,7 @@ final class InputRouter {
                 d.dismissScreensaver()
                 return
             }
-            guard !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isGameOptionsOpen,
+            guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isGameOptionsOpen,
                   !d.launcherView.isModalOpen
             else { return }
             if d.isQuitPromptOpen {
@@ -78,8 +78,8 @@ final class InputRouter {
                 d.gameOptionsView.triggerPlay()
                 return
             }
-            guard !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
-                  !d.launcherView.isModalOpen
+            guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
+                  !d.isSettingsOpen, !d.launcherView.isModalOpen
             else { return }
             d.setGameOptionsOpen(true)
         }
@@ -89,8 +89,8 @@ final class InputRouter {
                 d.folderPickerView.goUp()
                 return
             }
-            guard !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen, !d.isGameOptionsOpen,
-                  !d.launcherView.isModalOpen
+            guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
+                  !d.isGameOptionsOpen, !d.launcherView.isModalOpen
             else { return }
             d.rescanGames(playFeedback: true)
         }
@@ -104,14 +104,16 @@ final class InputRouter {
                 d.gameOptionsView.resetFocusedOrAll()
                 return
             }
-            guard !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen, !d.launcherView.isModalOpen else {
+            guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
+                  !d.launcherView.isModalOpen
+            else {
                 return
             }
             d.toggleSortMode()
         }
         controller.onToggleGrid = { [weak self] in
             guard let d = self?.delegate,
-                  !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
+                  !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
                   !d.isSettingsOpen, !d.isGameOptionsOpen, !d.launcherView.isModalOpen
             else { return }
             d.toggleGridLayout()
@@ -226,7 +228,7 @@ final class InputRouter {
     }
 
     private func handleControllerPage(_ delta: Int) {
-        guard let d = delegate else { return }
+        guard let d = delegate, !d.isLaunchActive else { return }
         if d.isFolderPickerOpen {
             d.folderPickerView.pageSelection(delta)
             return
