@@ -56,6 +56,8 @@ final class ControllerInput {
     var onConnectionEvent: ((Bool) -> Void)?
 
     private var isPaused = false
+    private var hasReportedConnected = false
+    private var attachedControllerIDs = Set<ObjectIdentifier>()
     private var activeDirection: NavDirection?
     private var repeatTask: Task<Void, Never>?
     private var batteryObservations: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
@@ -117,6 +119,9 @@ final class ControllerInput {
         isPaused = false
         // Sync current button state so a button held during transition doesn't fire
         for controller in GCController.controllers() {
+            if !attachedControllerIDs.contains(ObjectIdentifier(controller)) {
+                attach(controller)
+            }
             if let gp = controller.extendedGamepad {
                 wasAPressed = wasAPressed || gp.buttonA.isPressed
                 wasBPressed = wasBPressed || gp.buttonB.isPressed
@@ -131,6 +136,7 @@ final class ControllerInput {
                 wasLeftThumbstickPressed = wasLeftThumbstickPressed || (gp.leftThumbstickButton?.isPressed ?? false)
             }
         }
+        syncPlayerIndices()
         notifyConnection()
     }
 
@@ -206,12 +212,15 @@ final class ControllerInput {
             Haptics.play(.tick)
             onConnectionEvent?(true)
         }
+        syncPlayerIndices()
         notifyConnection()
     }
 
     @objc private func controllerDisconnected(_ note: Notification) {
         if let controller = note.object as? GCController {
-            batteryObservations.removeValue(forKey: ObjectIdentifier(controller))
+            let key = ObjectIdentifier(controller)
+            attachedControllerIDs.remove(key)
+            batteryObservations.removeValue(forKey: key)
         }
         stopRepeat()
         activeDirection = nil
@@ -220,6 +229,7 @@ final class ControllerInput {
             SoundFX.play(.disconnect)
             onConnectionEvent?(false)
         }
+        syncPlayerIndices()
         notifyConnection()
     }
 
@@ -262,17 +272,20 @@ final class ControllerInput {
     }
 
     private func notifyConnection() {
-        onStatusChanged?(currentStatus())
+        let status = currentStatus()
+        hasReportedConnected = status.connected
+        onStatusChanged?(status)
     }
 
     private func attach(_ controller: GCController) {
         guard let gp = controller.extendedGamepad else { return }
+        let key = ObjectIdentifier(controller)
+        attachedControllerIDs.insert(key)
         gp.valueChangedHandler = { [weak self] gamepad, _ in
             Task { @MainActor [weak self] in
                 self?.handleGamepad(gamepad)
             }
         }
-        let key = ObjectIdentifier(controller)
         batteryObservations.removeValue(forKey: key)
         if let battery = controller.battery {
             let stateObs = battery.observe(\.batteryState, options: [.new]) { [weak self] _, _ in
@@ -291,6 +304,10 @@ final class ControllerInput {
 
     private func handleGamepad(_ gp: GCExtendedGamepad) {
         guard !isPaused else { return }
+        if !hasReportedConnected {
+            syncPlayerIndices()
+            notifyConnection()
+        }
 
         let left = gp.dpad.left.isPressed || gp.leftThumbstick.xAxis.value < -stickDeadzone
         let right = gp.dpad.right.isPressed || gp.leftThumbstick.xAxis.value > stickDeadzone

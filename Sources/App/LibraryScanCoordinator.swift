@@ -10,7 +10,7 @@ final class LibraryScanCoordinator {
     func rescan(
         config: LauncherConfig,
         state: LauncherState,
-        controllerStatus: ControllerStatus,
+        controllerStatusProvider: @escaping () -> ControllerStatus,
         launcherView: LauncherView,
         playFeedback: Bool = false,
         forceMetadataRefresh: Bool = false,
@@ -60,7 +60,7 @@ final class LibraryScanCoordinator {
                 )
                 launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
                 launcherView.updateControllerStatus(
-                    controllerStatus,
+                    controllerStatusProvider(),
                     sortMode: state.sortMode,
                     gridLayout: state.gridLayout
                 )
@@ -87,7 +87,7 @@ final class LibraryScanCoordinator {
                     rescan(
                         config: config,
                         state: state,
-                        controllerStatus: controllerStatus,
+                        controllerStatusProvider: controllerStatusProvider,
                         launcherView: launcherView,
                         playFeedback: queuedFeedback,
                         beforeScan: beforeScan

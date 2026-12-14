@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-14
+
+### Fixed
+
+- **Controller Detection on Launch:** Fixed a startup race where the initial library scan could overwrite connected controller status with a pre-scan keyboard snapshot, keeping button glyphs and the top-right status icon stuck on keyboard when launching with a controller already connected.
+- **Launch Overlay Controller Gating:** Blocked secondary controller buttons (`Menu`, `Options`, `Rescan`, `Sort`, `View`, and `Page`) while the game launch overlay is active, leaving only `Back` (`B`) / `Esc` cancellation active.
+
 ## [1.5.0] - 2026-12-14
 
 ### Added

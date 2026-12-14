@@ -40,8 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         setupWindow()
         bindCoordinators()
         setupDisplayAndAudio()
-        rescanGames(playFeedback: false)
         controller.start()
+        rescanGames(playFeedback: false)
         if !state.hasCompletedOnboarding {
             setOnboardingOpen(true)
         }
@@ -634,7 +634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         scanCoordinator.rescan(
             config: config,
             state: state,
-            controllerStatus: controller.currentStatus(),
+            controllerStatusProvider: { [controller] in controller.currentStatus() },
             launcherView: launcherView,
             playFeedback: playFeedback,
             forceMetadataRefresh: forceMetadataRefresh,
