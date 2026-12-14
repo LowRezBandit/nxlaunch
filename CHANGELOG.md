@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-14
+
+### Added
+
+- **Video & Sound Settings Tab:** Settings is now tabbed (**General** / **Video & Sound**). Switch tabs with LB/RB (or LT/RT), Tab or `[` / `]`, or by clicking a tab.
+- **TV Display Settings:** Change the resolution (e.g. `1920×1080 (HiDPI)`), refresh rate (fractional rates such as `59.94Hz` are kept), and HDR state of the display hosting nxLaunch from the controller. Left/Right stages a mode; A applies it.
+- **Audio Output Switching:** Switch the active macOS audio output device directly from **Video & Sound** (`Output Device`).
+- **Keep-or-Revert Countdown:** Every display, HDR, or audio output change asks for confirmation and reverts automatically after 15 seconds, so an unsupported mode never leaves you with a blank screen or silent output.
+- **Desktop Display & Audio Restore:** The original display and audio configuration is saved before the first change and restored on quit (**Restore Desktop Settings on Quit**, on by default), on demand (**Revert to Desktop Settings**), and on the next launch after a crash or force-quit.
+- **Kaleidoscope Screensaver:** Added **Kaleidoscope** as a ninth idle screensaver style (also included in **Random**).
+
 ## [1.4.0] - 2026-12-08
 
 ### Added

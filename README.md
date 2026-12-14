@@ -61,7 +61,7 @@ Let the interface check each game's artwork to shift the atmosphere as you brows
 
 ### Game Launch Options & Controller-First Settings
 
-Configure any games' launch options before you start playing. Manage your games and launcher experience straight from your controller without ever reaching for a mouse.
+Configure any games' launch options before you start playing. Manage your games and launcher experience straight from your controller without ever reaching for a mouse. From **Video & Sound**, you can also switch TV resolution, refresh rate, HDR, and audio output with automatic keep-or-revert safety and desktop restore on quit.
 
 <p align="center">
   <img src="docs/screenshots/game-settings.jpg" alt="Per-Game Options" width="100%" />
@@ -73,7 +73,7 @@ Configure any games' launch options before you start playing. Manage your games 
 
 ### Screensaver Ambience
 
-Take a break between games and relax with 8 specially crafted screensavers.
+Take a break between games and relax with 9 specially crafted screensavers.
 
 <p align="center">
   <img src="docs/screenshots/screensaver-3.jpg" alt="Controller-First Settings" width="100%" />
