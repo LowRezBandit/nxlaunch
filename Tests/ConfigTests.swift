@@ -38,13 +38,26 @@ struct ConfigTests {
         #expect(config.soundsEnabled == true)
         #expect(config.hapticsEnabled == true)
         #expect(config.keepScreenAwake == true)
-        #expect(config.showBatteryPercentage == true)
+        #expect(config.batteryDisplayMode == .battery)
         #expect(config.fullscreen == true)
         #expect(config.backgroundStyle == .blue)
         #expect(config.onlineMetadataEnabled == true)
         #expect(config.heroBackdropEnabled == true)
         #expect(config.screensaverTimeout == .fiveMinutes)
         #expect(config.screensaverStyle == .constellation)
+        #expect(config.restoreDisplayOnQuit == true)
+    }
+
+    @Test("restoreDisplayOnQuit decodes explicit false and round-trips")
+    func restoreDisplayOnQuitDecoding() throws {
+        let json = #"{"restore_display_on_quit": false}"#
+        let data = try #require(json.data(using: .utf8))
+        let config = try JSONDecoder().decode(LauncherConfig.self, from: data)
+        #expect(config.restoreDisplayOnQuit == false)
+
+        let roundTripped = try JSONDecoder().decode(LauncherConfig.self, from: JSONEncoder().encode(config))
+        #expect(roundTripped.restoreDisplayOnQuit == false)
+        #expect(LauncherConfig.defaultConfig.restoreDisplayOnQuit == true)
     }
 
     @Test("ScreensaverStyle decodes known values, falls back on unknown, cycles, and resolves random")
@@ -94,7 +107,7 @@ struct ConfigTests {
             soundsEnabled: false,
             hapticsEnabled: false,
             keepScreenAwake: false,
-            showBatteryPercentage: false,
+            batteryDisplayMode: .percentage,
             fullscreen: false,
             backgroundStyle: .purple,
             onlineMetadataEnabled: false,
@@ -110,7 +123,7 @@ struct ConfigTests {
         #expect(decoded.soundsEnabled == false)
         #expect(decoded.hapticsEnabled == false)
         #expect(decoded.keepScreenAwake == false)
-        #expect(decoded.showBatteryPercentage == false)
+        #expect(decoded.batteryDisplayMode == .percentage)
         #expect(decoded.fullscreen == false)
         #expect(decoded.backgroundStyle == .purple)
         #expect(decoded.onlineMetadataEnabled == false)
@@ -140,5 +153,56 @@ struct ConfigTests {
 
         defaults.set("applications", forKey: "outputMode")
         #expect(LauncherConfig.compileGamesDir(from: defaults) == "/Applications")
+    }
+
+    @Test("Round-trips saved display and audio preferences and defaults cleanly when omitted")
+    func savedDisplayAndAudioPreferences() throws {
+        let displayPref = SavedDisplayPreference(
+            identity: DisplayIdentity(vendorNumber: 1552, modelNumber: 4096, serialNumber: 42),
+            width: 3840,
+            height: 2160,
+            pixelWidth: 3840,
+            pixelHeight: 2160,
+            refreshRate: 120,
+            hdrEnabled: true
+        )
+        let audioPref = SavedAudioPreference(uid: "AppleUSBAudioEngine:123", name: "USB DAC")
+        let original = LauncherConfig(
+            gamesDir: ["~/Applications/nxnative"],
+            onlyNxnative: true,
+            savedDisplayPreferences: [displayPref],
+            savedAudioPreference: audioPref
+        )
+
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(LauncherConfig.self, from: data)
+        #expect(decoded.savedDisplayPreferences == [displayPref])
+        #expect(decoded.savedAudioPreference == audioPref)
+
+        let legacyData = Data(#"{ "only_nxnative": true }"#.utf8)
+        let legacyDecoded = try JSONDecoder().decode(LauncherConfig.self, from: legacyData)
+        #expect(legacyDecoded.savedDisplayPreferences.isEmpty)
+        #expect(legacyDecoded.savedAudioPreference == nil)
+    }
+
+    @MainActor
+    @Test("Matches mirrored display preferences without leaking to unmirrored desktop display")
+    func mirroredDisplayPreferenceMatching() {
+        let desktop = DisplayIdentity(vendorNumber: 1, modelNumber: 1, serialNumber: 1, isMirrored: false)
+        let desktopMirrored = DisplayIdentity(vendorNumber: 1, modelNumber: 1, serialNumber: 1, isMirrored: true)
+        let tv = DisplayIdentity(vendorNumber: 20972, modelNumber: 38483, serialNumber: 65536, isMirrored: false)
+
+        let tvPref = SavedDisplayPreference(
+            identity: tv,
+            width: 1920,
+            height: 1080,
+            pixelWidth: 1920,
+            pixelHeight: 1080,
+            refreshRate: 120,
+            hdrEnabled: false
+        )
+
+        #expect(DisplayManager.matchingPreference(for: desktop, mirrorMemberIdentities: [], in: [tvPref]) == nil)
+        #expect(DisplayManager.matchingPreference(for: desktopMirrored, mirrorMemberIdentities: [tv], in: [tvPref]) == tvPref)
     }
 }

@@ -128,6 +128,85 @@ enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
     }
 }
 
+struct DisplayIdentity: Codable, Equatable, Hashable, Sendable {
+    var vendorNumber: UInt32
+    var modelNumber: UInt32
+    var serialNumber: UInt32
+    var isMirrored: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case vendorNumber = "vendor_number"
+        case modelNumber = "model_number"
+        case serialNumber = "serial_number"
+        case isMirrored = "is_mirrored"
+    }
+
+    init(vendorNumber: UInt32, modelNumber: UInt32, serialNumber: UInt32, isMirrored: Bool = false) {
+        self.vendorNumber = vendorNumber
+        self.modelNumber = modelNumber
+        self.serialNumber = serialNumber
+        self.isMirrored = isMirrored
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        vendorNumber = try container.decode(UInt32.self, forKey: .vendorNumber)
+        modelNumber = try container.decode(UInt32.self, forKey: .modelNumber)
+        serialNumber = try container.decode(UInt32.self, forKey: .serialNumber)
+        isMirrored = try container.decodeIfPresent(Bool.self, forKey: .isMirrored) ?? false
+    }
+}
+
+struct SavedDisplayPreference: Codable, Equatable, Sendable {
+    var identity: DisplayIdentity
+    var width: Int
+    var height: Int
+    var pixelWidth: Int
+    var pixelHeight: Int
+    var refreshRate: Double
+    var hdrEnabled: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case identity
+        case width
+        case height
+        case pixelWidth = "pixel_width"
+        case pixelHeight = "pixel_height"
+        case refreshRate = "refresh_rate"
+        case hdrEnabled = "hdr_enabled"
+    }
+}
+
+enum BatteryDisplayMode: String, Codable, CaseIterable, Equatable, Sendable {
+    case off
+    case battery
+    case percentage
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = BatteryDisplayMode(rawValue: raw) ?? .battery
+    }
+
+    var displayName: String {
+        switch self {
+        case .off: "Off"
+        case .battery: "Icon"
+        case .percentage: "%"
+        }
+    }
+
+    func cycled(by step: Int) -> BatteryDisplayMode {
+        let all = Self.allCases
+        guard let index = all.firstIndex(of: self) else { return .battery }
+        return all[(index + step + all.count) % all.count]
+    }
+}
+
+struct SavedAudioPreference: Codable, Equatable, Sendable {
+    var uid: String?
+    var name: String
+}
+
 struct LauncherConfig: Codable {
     static let compileSentinel = "@nxcompile"
     static let compileBundleID = "com.nxcompile.app"
@@ -138,13 +217,16 @@ struct LauncherConfig: Codable {
     var soundsEnabled: Bool
     var hapticsEnabled: Bool
     var keepScreenAwake: Bool
-    var showBatteryPercentage: Bool
+    var batteryDisplayMode: BatteryDisplayMode
     var fullscreen: Bool
     var backgroundStyle: LauncherBackgroundStyle
     var onlineMetadataEnabled: Bool
     var heroBackdropEnabled: Bool
     var screensaverTimeout: ScreensaverTimeout
     var screensaverStyle: ScreensaverStyle
+    var restoreDisplayOnQuit: Bool
+    var savedDisplayPreferences: [SavedDisplayPreference]
+    var savedAudioPreference: SavedAudioPreference?
 
     enum CodingKeys: String, CodingKey {
         case gamesDir = "games_dir"
@@ -152,13 +234,20 @@ struct LauncherConfig: Codable {
         case soundsEnabled = "sounds_enabled"
         case hapticsEnabled = "haptics_enabled"
         case keepScreenAwake = "keep_screen_awake"
-        case showBatteryPercentage = "show_battery_percentage"
+        case batteryDisplayMode = "battery_display_mode"
         case fullscreen
         case backgroundStyle = "background_style"
         case onlineMetadataEnabled = "online_metadata_enabled"
         case heroBackdropEnabled = "hero_backdrop_enabled"
         case screensaverTimeout = "screensaver_timeout"
         case screensaverStyle = "screensaver_style"
+        case restoreDisplayOnQuit = "restore_display_on_quit"
+        case savedDisplayPreferences = "saved_display_preferences"
+        case savedAudioPreference = "saved_audio_preference"
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey {
+        case showBatteryPercentage = "show_battery_percentage"
     }
 
     static let defaultConfig = LauncherConfig(
@@ -167,13 +256,16 @@ struct LauncherConfig: Codable {
         soundsEnabled: true,
         hapticsEnabled: true,
         keepScreenAwake: true,
-        showBatteryPercentage: true,
+        batteryDisplayMode: .battery,
         fullscreen: true,
         backgroundStyle: .dynamic,
         onlineMetadataEnabled: true,
         heroBackdropEnabled: true,
         screensaverTimeout: .fiveMinutes,
-        screensaverStyle: .constellation
+        screensaverStyle: .constellation,
+        restoreDisplayOnQuit: true,
+        savedDisplayPreferences: [],
+        savedAudioPreference: nil
     )
 
     init(
@@ -182,50 +274,82 @@ struct LauncherConfig: Codable {
         soundsEnabled: Bool = true,
         hapticsEnabled: Bool = true,
         keepScreenAwake: Bool = true,
-        showBatteryPercentage: Bool = true,
+        batteryDisplayMode: BatteryDisplayMode = .battery,
         fullscreen: Bool = true,
         backgroundStyle: LauncherBackgroundStyle = .dynamic,
         onlineMetadataEnabled: Bool = true,
         heroBackdropEnabled: Bool = true,
         screensaverTimeout: ScreensaverTimeout = .fiveMinutes,
-        screensaverStyle: ScreensaverStyle = .constellation
+        screensaverStyle: ScreensaverStyle = .constellation,
+        restoreDisplayOnQuit: Bool = true,
+        savedDisplayPreferences: [SavedDisplayPreference] = [],
+        savedAudioPreference: SavedAudioPreference? = nil
     ) {
         self.gamesDir = gamesDir
         self.onlyNxnative = onlyNxnative
         self.soundsEnabled = soundsEnabled
         self.hapticsEnabled = hapticsEnabled
         self.keepScreenAwake = keepScreenAwake
-        self.showBatteryPercentage = showBatteryPercentage
+        self.batteryDisplayMode = batteryDisplayMode
         self.fullscreen = fullscreen
         self.backgroundStyle = backgroundStyle
         self.onlineMetadataEnabled = onlineMetadataEnabled
         self.heroBackdropEnabled = heroBackdropEnabled
         self.screensaverTimeout = screensaverTimeout
         self.screensaverStyle = screensaverStyle
+        self.restoreDisplayOnQuit = restoreDisplayOnQuit
+        self.savedDisplayPreferences = savedDisplayPreferences
+        self.savedAudioPreference = savedAudioPreference
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        gamesDir = try container.decodeIfPresent([String].self, forKey: .gamesDir) ?? ["~/Applications/nxnative"]
+        gamesDir =
+            try container.decodeIfPresent([String].self, forKey: .gamesDir) ?? ["~/Applications/nxnative"]
         onlyNxnative = try container.decodeIfPresent(Bool.self, forKey: .onlyNxnative) ?? true
         soundsEnabled = try container.decodeIfPresent(Bool.self, forKey: .soundsEnabled) ?? true
         hapticsEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
         keepScreenAwake = try container.decodeIfPresent(Bool.self, forKey: .keepScreenAwake) ?? true
-        showBatteryPercentage = try container.decodeIfPresent(Bool.self, forKey: .showBatteryPercentage) ?? true
+        if let mode = try container.decodeIfPresent(
+            BatteryDisplayMode.self, forKey: .batteryDisplayMode
+        ) {
+            batteryDisplayMode = mode
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
+            let legacyShowPct = try legacy.decodeIfPresent(Bool.self, forKey: .showBatteryPercentage)
+            batteryDisplayMode = legacyShowPct == true ? .percentage : .battery
+        }
         fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? true
-        backgroundStyle = try container.decodeIfPresent(LauncherBackgroundStyle.self, forKey: .backgroundStyle) ?? .dynamic
-        onlineMetadataEnabled = try container.decodeIfPresent(Bool.self, forKey: .onlineMetadataEnabled) ?? true
-        heroBackdropEnabled = try container.decodeIfPresent(Bool.self, forKey: .heroBackdropEnabled) ?? true
-        screensaverTimeout = try container.decodeIfPresent(ScreensaverTimeout.self, forKey: .screensaverTimeout) ?? .fiveMinutes
-        screensaverStyle = try container.decodeIfPresent(ScreensaverStyle.self, forKey: .screensaverStyle) ?? .constellation
+        backgroundStyle =
+            try container.decodeIfPresent(LauncherBackgroundStyle.self, forKey: .backgroundStyle)
+                ?? .dynamic
+        onlineMetadataEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .onlineMetadataEnabled) ?? true
+        heroBackdropEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .heroBackdropEnabled) ?? true
+        screensaverTimeout =
+            try container.decodeIfPresent(ScreensaverTimeout.self, forKey: .screensaverTimeout)
+                ?? .fiveMinutes
+        screensaverStyle =
+            try container.decodeIfPresent(ScreensaverStyle.self, forKey: .screensaverStyle)
+                ?? .constellation
+        restoreDisplayOnQuit =
+            try container.decodeIfPresent(Bool.self, forKey: .restoreDisplayOnQuit) ?? true
+        savedDisplayPreferences =
+            try container.decodeIfPresent([SavedDisplayPreference].self, forKey: .savedDisplayPreferences)
+                ?? []
+        savedAudioPreference = try container.decodeIfPresent(
+            SavedAudioPreference.self, forKey: .savedAudioPreference
+        )
     }
 
     static var configURL: URL {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        return home
-            .appendingPathComponent(".config", isDirectory: true)
-            .appendingPathComponent("nxlaunch", isDirectory: true)
-            .appendingPathComponent("config.json", isDirectory: false)
+        return
+            home
+                .appendingPathComponent(".config", isDirectory: true)
+                .appendingPathComponent("nxlaunch", isDirectory: true)
+                .appendingPathComponent("config.json", isDirectory: false)
     }
 
     static func loadOrCreate() -> LauncherConfig {
@@ -233,18 +357,19 @@ struct LauncherConfig: Codable {
         let fm = FileManager.default
 
         if !fm.fileExists(atPath: url.path) {
-            let initialConfig = nxCompileGamesDir() != nil
-                ? LauncherConfig(
-                    gamesDir: [compileSentinel],
-                    onlyNxnative: defaultConfig.onlyNxnative,
-                    soundsEnabled: defaultConfig.soundsEnabled,
-                    hapticsEnabled: defaultConfig.hapticsEnabled,
-                    keepScreenAwake: defaultConfig.keepScreenAwake,
-                    showBatteryPercentage: defaultConfig.showBatteryPercentage,
-                    fullscreen: defaultConfig.fullscreen,
-                    backgroundStyle: defaultConfig.backgroundStyle
-                )
-                : defaultConfig
+            let initialConfig =
+                nxCompileGamesDir() != nil
+                    ? LauncherConfig(
+                        gamesDir: [compileSentinel],
+                        onlyNxnative: defaultConfig.onlyNxnative,
+                        soundsEnabled: defaultConfig.soundsEnabled,
+                        hapticsEnabled: defaultConfig.hapticsEnabled,
+                        keepScreenAwake: defaultConfig.keepScreenAwake,
+                        batteryDisplayMode: defaultConfig.batteryDisplayMode,
+                        fullscreen: defaultConfig.fullscreen,
+                        backgroundStyle: defaultConfig.backgroundStyle
+                    )
+                    : defaultConfig
             let dir = url.deletingLastPathComponent()
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
@@ -276,13 +401,16 @@ struct LauncherConfig: Codable {
     /// Returns the nxCompile output directory if installed, or nil otherwise.
     static func nxCompileGamesDir() -> String? {
         let fm = FileManager.default
-        let homeApps = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        let homeApps = fm.homeDirectoryForCurrentUser.appendingPathComponent(
+            "Applications", isDirectory: true
+        )
         let systemPath = "/Applications/\(compileAppName)"
         let userPath = homeApps.appendingPathComponent(compileAppName).path
 
-        let isInstalled = NSWorkspace.shared.urlForApplication(withBundleIdentifier: compileBundleID) != nil
-            || fm.fileExists(atPath: systemPath)
-            || fm.fileExists(atPath: userPath)
+        let isInstalled =
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: compileBundleID) != nil
+                || fm.fileExists(atPath: systemPath)
+                || fm.fileExists(atPath: userPath)
         guard isInstalled else { return nil }
 
         return compileGamesDir(from: UserDefaults(suiteName: compileBundleID))
@@ -290,7 +418,9 @@ struct LauncherConfig: Codable {
 
     static func compileGamesDir(from defaults: UserDefaults?) -> String {
         let outputMode = defaults?.string(forKey: "outputMode") ?? "applications"
-        let customPath = defaults?.string(forKey: "gamesRootPath")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let customPath =
+            defaults?.string(forKey: "gamesRootPath")?.trimmingCharacters(in: .whitespacesAndNewlines)
+                ?? ""
         if outputMode == "custom", !customPath.isEmpty {
             return customPath
         }
@@ -299,9 +429,10 @@ struct LauncherConfig: Codable {
 
     func expandedDirectories() -> [URL] {
         gamesDir.map { raw in
-            let resolved = raw == Self.compileSentinel
-                ? (Self.nxCompileGamesDir() ?? "/Applications")
-                : raw
+            let resolved =
+                raw == Self.compileSentinel
+                    ? (Self.nxCompileGamesDir() ?? "/Applications")
+                    : raw
             let expanded = (resolved as NSString).expandingTildeInPath
             return URL(fileURLWithPath: expanded, isDirectory: true)
         }

@@ -33,7 +33,7 @@ jobs:
         run: swiftformat --lint .
 
       - name: Lint
-        run: swiftlint lint
+        run: swiftlint lint --strict
 
       - name: Build
         run: swift build

@@ -122,11 +122,11 @@ struct MetadataTests {
 
     @Test("LauncherConfig decodes online_metadata_enabled with default true")
     func configOnlineMetadataDecoding() throws {
-        let legacyData = try #require("{}".data(using: .utf8))
+        let legacyData = Data("{}".utf8)
         let legacy = try JSONDecoder().decode(LauncherConfig.self, from: legacyData)
         #expect(legacy.onlineMetadataEnabled == true)
 
-        let disabledData = try #require(#"{"online_metadata_enabled": false}"#.data(using: .utf8))
+        let disabledData = Data(#"{"online_metadata_enabled": false}"#.utf8)
         let disabled = try JSONDecoder().decode(LauncherConfig.self, from: disabledData)
         #expect(disabled.onlineMetadataEnabled == false)
     }

@@ -47,3 +47,17 @@ General Swift, Concurrency, Testing, Profiling, and macOS packaging standards ar
 ### 4. Testing
 
 - Write all unit tests with Apple's `Testing` framework (`@Suite`, `@Test`, `#expect`, `#require`) in focused files under `Tests/` (never `XCTest` unless testing UI with `XCUIApplication`).
+
+### 5. Modularity & File Organization
+
+- **File Size Discipline:** Aim to keep Swift files under **400 lines** (hard ceiling **600 lines**); extract cohesive types before appending new subsystems to an existing file.
+- **Composition Over `internal` Leaks:** Extract self-contained child views, renderers, or coordinators with explicit inputs/callbacks rather than `Class+Part.swift` extensions that force `private` state to become `internal`.
+- **Folder Tree:** Keep app lifecycle & top-level coordinators in `Sources/App/`, data models in `Sources/Models/`, services in `Sources/Services/`, shared UI primitives in `Sources/Views/Shared/`, and feature views/subcomponents in `Sources/Views/<Feature>/` (e.g., `Launcher/`, `Screensaver/`, `Settings/`, `GameOptions/`, `Onboarding/`).
+
+### 6. Zero Quick Fixes & Root-Cause Engineering
+
+- **Root-Cause Fixes Only:** Diagnose and fix the underlying cause of bugs, layout glitches, and race conditions; never apply band-aid patches, symptom suppression, or duplicate special-case `if` branches instead of fixing the shared abstraction.
+- **No Timing Hacks:** Never use `DispatchQueue.*.asyncAfter`, `Task.sleep`, or `sleep`/`usleep` as arbitrary delays to mask race conditions or AppKit layout timing; use proper state transitions, structured concurrency coordination, or `layout()` / `viewDidLayout()`.
+- **No Suppressed Diagnostics or Errors:** Never use `swiftlint:disable`, empty `catch {}` blocks, `nonisolated(unsafe)`, or `@unchecked Sendable` to silence warnings or compiler checks.
+- **No Deferred Workaround Markers:** Never leave `TODO`, `FIXME`, `HACK`, or `WORKAROUND` comments in `Sources/` or `Tests/`—complete the clean implementation or track follow-up work in GitHub Issues.
+- **No Weakened Tests:** Never skip, delete, or relax assertions in tests to make CI pass.

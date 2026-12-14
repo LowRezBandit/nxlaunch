@@ -1,0 +1,421 @@
+import AppKit
+import QuartzCore
+
+final class GameCardView: NSView {
+    private static let highlightBorderWidth: CGFloat = 4.0
+
+    let entry: GameEntry
+    private let cardBox = NSView()
+    private let borderContainerLayer = CALayer()
+    private let borderMaskLayer = CALayer()
+    private let borderGradientLayer = CAGradientLayer()
+    private let imageView = NSImageView()
+    private let titleClipView = NSView()
+    private let titleLabel = NSTextField(labelWithString: "")
+    private var isSelected = false
+    private var isHovered = false
+    private var shelfLift = false
+    private var heroZoom = false
+    private var useNeutralBorder = false
+    private var trackingAreaRef: NSTrackingArea?
+    private var cachedBorderColor: NSColor?
+    private var cachedAverageColor: NSColor?
+    private var iconLoadTask: Task<Void, Never>?
+    var onSelect: (() -> Void)?
+    var onActivate: (() -> Void)?
+    var onOptions: (() -> Void)?
+    var onIconLoaded: (() -> Void)?
+
+    var currentImage: NSImage? {
+        imageView.image
+    }
+
+    init(entry: GameEntry) {
+        self.entry = entry
+        super.init(frame: .zero)
+        setup()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    deinit {
+        iconLoadTask?.cancel()
+    }
+
+    private func setup() {
+        wantsLayer = true
+
+        cardBox.wantsLayer = true
+        cardBox.layer?.backgroundColor = NSColor.clear.cgColor
+        cardBox.layer?.cornerCurve = .continuous
+        cardBox.layer?.masksToBounds = true
+
+        borderMaskLayer.backgroundColor = nil
+        borderMaskLayer.borderWidth = Self.highlightBorderWidth
+        borderMaskLayer.borderColor = NSColor.white.cgColor
+        borderMaskLayer.cornerCurve = .continuous
+
+        borderGradientLayer.type = .conic
+        borderGradientLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
+        borderGradientLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        borderGradientLayer.locations = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+
+        borderContainerLayer.opacity = 0
+        borderContainerLayer.mask = borderMaskLayer
+        borderContainerLayer.addSublayer(borderGradientLayer)
+
+        imageView.wantsLayer = true
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.layer?.cornerCurve = .continuous
+        imageView.layer?.masksToBounds = true
+        cardBox.addSubview(imageView)
+        cardBox.layer?.addSublayer(borderContainerLayer)
+        addSubview(cardBox)
+
+        titleClipView.wantsLayer = true
+        titleClipView.layer?.masksToBounds = true
+        titleClipView.layer?.opacity = 0
+        addSubview(titleClipView)
+
+        titleLabel.wantsLayer = true
+        titleLabel.stringValue = entry.title
+        titleLabel.font = .systemFont(ofSize: 21, weight: .semibold)
+        titleLabel.textColor = Theme.nxWhite
+        titleLabel.alignment = .center
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.maximumNumberOfLines = 1
+        titleClipView.addSubview(titleLabel)
+
+        loadIcon()
+    }
+
+    private var selectedScale: CGFloat {
+        if heroZoom {
+            return 1.50
+        }
+        return shelfLift ? 1.12 : 1.07
+    }
+
+    override func layout() {
+        super.layout()
+        let maxScale: CGFloat = heroZoom ? 1.12 : selectedScale
+        let baseSize = max(48, min(bounds.width / maxScale, bounds.height / maxScale))
+        let fontSize = min(24, max(15, round(baseSize * 0.115)))
+        let titleH = ceil(fontSize * 1.35)
+        let minGap = max(12, round(baseSize * 0.065))
+        let iconSize = max(
+            48, floor(min(bounds.width / maxScale, (bounds.height - titleH - minGap) / maxScale))
+        )
+        let scaleExpand = ceil(iconSize * (maxScale - 1) / 2)
+        let boxX = floor((bounds.width - iconSize) / 2)
+        let boxY = titleH + minGap + scaleExpand
+
+        titleLabel.font = .systemFont(ofSize: fontSize, weight: .semibold)
+        cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
+
+        // CALayer borders draw inward, so inset by border width + equal padding
+        let borderWidth = min(5.0, max(2.5, round(iconSize * 0.022 * 2) / 2))
+        let inset = borderWidth * 2
+        let imageSize = max(0, iconSize - inset * 2)
+        // Match nxCompile's 185.4 / 824 = 0.225 squircle ratio with concentric outer ring corners
+        let imageRadius = imageSize * 0.225
+        let outerRadius = imageRadius + inset
+        cardBox.layer?.cornerRadius = outerRadius
+        imageView.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
+        imageView.layer?.cornerRadius = imageRadius
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        borderContainerLayer.frame = cardBox.bounds
+        borderMaskLayer.frame = cardBox.bounds
+        borderMaskLayer.borderWidth = borderWidth
+        borderMaskLayer.cornerRadius = outerRadius
+        // Oversize by sqrt(2) so 360-degree rotation never exposes corners
+        let diag = ceil(iconSize * 1.45)
+        borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
+        borderGradientLayer.position = CGPoint(x: cardBox.bounds.midX, y: cardBox.bounds.midY)
+        CATransaction.commit()
+
+        titleClipView.isHidden = heroZoom
+        titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
+        GameCardIconLoader.updateTitleMarquee(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
+        applySelectionTransform(animated: false)
+    }
+
+    func setSelected(_ selected: Bool, shelfLift: Bool = false, heroZoom: Bool = false, animated: Bool) {
+        guard selected != isSelected || shelfLift != self.shelfLift || heroZoom != self.heroZoom else { return }
+        let shelfChanged = shelfLift != self.shelfLift || heroZoom != self.heroZoom
+        isSelected = selected
+        self.shelfLift = shelfLift
+        self.heroZoom = heroZoom
+        layer?.zPosition = selected ? 10 : 0
+        if selected, let parent = superview {
+            parent.addSubview(self, positioned: .above, relativeTo: nil)
+        }
+        if shelfChanged {
+            titleClipView.isHidden = heroZoom
+            needsLayout = true
+        }
+        applySelectionTransform(animated: animated)
+        GameCardIconLoader.updateTitleMarquee(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
+    }
+
+    func setUseNeutralBorder(_ neutral: Bool, animated: Bool) {
+        guard neutral != useNeutralBorder else { return }
+        useNeutralBorder = neutral
+        if isSelected {
+            applySelectionTransform(animated: animated)
+        }
+    }
+
+    func restoreSelectionTransform(animated: Bool) {
+        applySelectionTransform(animated: animated)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        if !isSelected {
+            applySelectionTransform(animated: true)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if !isSelected {
+            applySelectionTransform(animated: true)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onSelect?()
+        if event.clickCount >= 2 {
+            onActivate?()
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onSelect?()
+        let menu = NSMenu()
+        let launchItem = NSMenuItem(
+            title: "Launch \(entry.title)", action: #selector(handleContextLaunch), keyEquivalent: ""
+        )
+        launchItem.target = self
+        let optionsItem = NSMenuItem(
+            title: "Game Options…", action: #selector(handleContextOptions), keyEquivalent: ""
+        )
+        optionsItem.target = self
+        let revealItem = NSMenuItem(
+            title: "Show in Finder", action: #selector(handleContextReveal), keyEquivalent: ""
+        )
+        revealItem.target = self
+        menu.addItem(launchItem)
+        menu.addItem(optionsItem)
+        menu.addItem(revealItem)
+        return menu
+    }
+
+    @objc private func handleContextLaunch() {
+        onActivate?()
+    }
+
+    @objc private func handleContextOptions() {
+        onOptions?()
+    }
+
+    @objc private func handleContextReveal() {
+        NSWorkspace.shared.activateFileViewerSelecting([entry.appURL])
+    }
+
+    func pressIn() {
+        let size = cardBox.bounds.size
+        let scale: CGFloat = 0.97
+        let liftY: CGFloat = (isSelected && shelfLift) ? 4 : 0
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.06
+            ctx.allowsImplicitAnimation = true
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            cardBox.layer?.setAffineTransform(
+                CGAffineTransform(
+                    translationX: size.width * (1 - scale) / 2,
+                    y: size.height * (1 - scale) / 2 + liftY
+                )
+                .scaledBy(x: scale, y: scale)
+            )
+        }
+    }
+
+    private func applySelectionTransform(animated: Bool) {
+        let scale: CGFloat = isSelected ? selectedScale : (isHovered ? 1.02 : 1.0)
+        let liftY: CGFloat = (isSelected && shelfLift) ? 4 : 0
+        let highlight = useNeutralBorder ? Theme.nxWhite : (cachedBorderColor ?? Theme.cream)
+        let midStep = highlight.withBrightnessFactor(0.74)
+        let deepStep = highlight.withBrightnessFactor(0.48)
+        let selectedBorder = highlight.cgColor
+        titleLabel.textColor = Theme.nxWhite
+        let size = cardBox.bounds.size
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        borderGradientLayer.colors = [
+            highlight.cgColor,
+            midStep.cgColor,
+            deepStep.cgColor,
+            midStep.cgColor,
+            highlight.cgColor,
+            midStep.cgColor,
+            deepStep.cgColor,
+            midStep.cgColor,
+            highlight.cgColor,
+        ]
+        CATransaction.commit()
+
+        let apply = {
+            self.borderContainerLayer.opacity = self.isSelected ? 1.0 : 0.0
+            self.titleClipView.layer?.opacity = self.isSelected ? 1.0 : 0.0
+            self.cardBox.layer?.setAffineTransform(
+                CGAffineTransform(
+                    translationX: size.width * (1 - scale) / 2,
+                    y: size.height * (1 - scale) / 2 + liftY
+                )
+                .scaledBy(x: scale, y: scale)
+            )
+            self.layer?.shadowColor = self.isSelected ? selectedBorder : NSColor.black.cgColor
+            self.layer?.shadowRadius = self.isSelected ? 22 : (self.isHovered ? 13 : 10)
+            self.layer?.shadowOffset = CGSize(width: 0, height: -4)
+            self.layer?.shadowOpacity = self.isSelected ? 0.55 : (self.isHovered ? 0.55 : 0.45)
+        }
+
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                ctx.allowsImplicitAnimation = true
+                apply()
+            }
+        } else {
+            apply()
+        }
+
+        layer?.removeAnimation(forKey: "glowPulse")
+        borderGradientLayer.removeAnimation(forKey: "borderSpin")
+        if isSelected {
+            let pulse = CABasicAnimation(keyPath: "shadowOpacity")
+            pulse.fromValue = Float(0.38)
+            pulse.toValue = Float(0.70)
+            pulse.duration = 1.6
+            pulse.autoreverses = true
+            pulse.repeatCount = .infinity
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer?.add(pulse, forKey: "glowPulse")
+
+            // Negative Z rotation flows clockwise in AppKit's non-flipped coordinate system
+            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+            spin.fromValue = 0.0
+            spin.toValue = -Double.pi * 2.0
+            spin.duration = 3.5
+            spin.repeatCount = .infinity
+            spin.timingFunction = CAMediaTimingFunction(name: .linear)
+            borderGradientLayer.add(spin, forKey: "borderSpin")
+        }
+    }
+
+    /// Nudges the card briefly in the attempted direction when hitting a grid boundary.
+    func bump(_ direction: NavDirection) {
+        guard let layer else { return }
+        let offset: CGFloat = 10
+        let dx: CGFloat
+        let dy: CGFloat
+        switch direction {
+        case .left: dx = -offset; dy = 0
+        case .right: dx = offset; dy = 0
+        case .up: dx = 0; dy = offset
+        case .down: dx = 0; dy = -offset
+        }
+        let anim = CAKeyframeAnimation(keyPath: "transform")
+        let rest = CATransform3DIdentity
+        let nudged = CATransform3DMakeTranslation(dx, dy, 0)
+        anim.values = [
+            NSValue(caTransform3D: rest),
+            NSValue(caTransform3D: nudged),
+            NSValue(caTransform3D: rest),
+        ]
+        anim.keyTimes = [0, 0.35, 1]
+        anim.duration = 0.20
+        anim.timingFunctions = [
+            CAMediaTimingFunction(name: .easeOut),
+            CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0),
+        ]
+        layer.add(anim, forKey: "boundaryBump")
+    }
+
+    func releaseIcon() {
+        iconLoadTask?.cancel()
+        iconLoadTask = nil
+        imageView.image = nil
+        imageView.layer?.backgroundColor = nil
+        cachedBorderColor = nil
+        cachedAverageColor = nil
+    }
+
+    func loadIcon() {
+        guard imageView.image == nil, iconLoadTask == nil else { return }
+        let iconURL = entry.iconURL
+        let appURL = entry.appURL
+
+        iconLoadTask = Task { [weak self] in
+            guard let loaded = await GameCardIconLoader.load(iconURL: iconURL, appURL: appURL), let self, !Task.isCancelled else { return }
+            iconLoadTask = nil
+            imageView.image = loaded.image
+            imageView.layer?.backgroundColor =
+                loaded.isNearSquare ? NSColor.clear.cgColor : Theme.surface.cgColor
+            cachedAverageColor = loaded.averageColor
+            cachedBorderColor = loaded.accentColor
+            imageView.alphaValue = 0
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.15
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                self.imageView.animator().alphaValue = 1
+            }, completionHandler: nil)
+            if isSelected {
+                applySelectionTransform(animated: false)
+            }
+            onIconLoaded?()
+        }
+    }
+
+    var currentAverageColor: NSColor? {
+        loadIcon()
+        return cachedAverageColor
+    }
+
+    var currentAccentColor: NSColor? {
+        loadIcon()
+        return cachedBorderColor
+    }
+
+    var currentAccentColorIfLoaded: NSColor? {
+        cachedBorderColor
+    }
+
+    var currentIconImage: NSImage? {
+        loadIcon()
+        return imageView.image
+    }
+}

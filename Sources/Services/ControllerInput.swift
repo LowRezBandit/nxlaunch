@@ -58,6 +58,7 @@ final class ControllerInput {
     private var isPaused = false
     private var activeDirection: NavDirection?
     private var repeatTask: Task<Void, Never>?
+    private var batteryObservations: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
 
     private var wasAPressed = false
     private var wasBPressed = false
@@ -170,7 +171,7 @@ final class ControllerInput {
                 let pct = max(0, min(100, Int(round(bat.batteryLevel * 100))))
                 isCharging = bat.batteryState == .charging
                 batteryPercent = pct
-                batteryText = isCharging ? "\(pct)% ⚡" : "\(pct)%"
+                batteryText = "\(pct)%"
             }
 
             controllers.append(
@@ -209,6 +210,9 @@ final class ControllerInput {
     }
 
     @objc private func controllerDisconnected(_ note: Notification) {
+        if let controller = note.object as? GCController {
+            batteryObservations.removeValue(forKey: ObjectIdentifier(controller))
+        }
         stopRepeat()
         activeDirection = nil
         syncPlayerIndices()
@@ -267,6 +271,21 @@ final class ControllerInput {
             Task { @MainActor [weak self] in
                 self?.handleGamepad(gamepad)
             }
+        }
+        let key = ObjectIdentifier(controller)
+        batteryObservations.removeValue(forKey: key)
+        if let battery = controller.battery {
+            let stateObs = battery.observe(\.batteryState, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    self?.notifyConnection()
+                }
+            }
+            let levelObs = battery.observe(\.batteryLevel, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    self?.notifyConnection()
+                }
+            }
+            batteryObservations[key] = [stateObs, levelObs]
         }
     }
 

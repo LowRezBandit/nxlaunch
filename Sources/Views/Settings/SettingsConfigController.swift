@@ -1,0 +1,172 @@
+import Foundation
+
+enum SettingsConfigController {
+    struct SectionSpec {
+        let tab: SettingsView.Tab
+        let header: String
+        let items: [String]
+    }
+
+    static let sections: [SectionSpec] = [
+        SectionSpec(
+            tab: .library,
+            header: "LIBRARY",
+            items: [
+                "Games Folder",
+                "nxnative Games Only",
+                "Online Game Info & Art",
+                "Refresh Game Info & Art",
+            ]
+        ),
+        SectionSpec(
+            tab: .appearance,
+            header: "DISPLAY",
+            items: [
+                "Fullscreen Mode",
+                "Background Theme",
+                "Hero Backdrop Images",
+            ]
+        ),
+        SectionSpec(
+            tab: .appearance,
+            header: "SCREENSAVER",
+            items: [
+                "Screensaver Timer",
+                "Screensaver Style",
+                "Prevent Display Sleep",
+            ]
+        ),
+        SectionSpec(
+            tab: .controllers,
+            header: "CONTROLS & AUDIO",
+            items: [
+                "UI Sounds",
+                "Controller Haptics",
+                "Contoller Battery Display",
+            ]
+        ),
+    ]
+
+    private static let presetDirs = [
+        "~/Applications/nxnative",
+        "~/Applications",
+        "/Applications",
+    ]
+
+    static func availablePresets(
+        currentDir: String?,
+        lastCustomGamesDir: inout String?
+    ) -> [String] {
+        var presets = presetDirs
+        if LauncherConfig.nxCompileGamesDir() != nil {
+            presets.append(LauncherConfig.compileSentinel)
+        }
+        if let current = currentDir, !presets.contains(current) {
+            lastCustomGamesDir = current
+        }
+        if let custom = lastCustomGamesDir, !presets.contains(custom) {
+            presets.append(custom)
+        }
+        return presets
+    }
+
+    static func displayLabel(for rawDir: String) -> String {
+        if rawDir == LauncherConfig.compileSentinel {
+            let resolved = LauncherConfig.nxCompileGamesDir() ?? "/Applications"
+            return "nxCompile (\(resolved))"
+        }
+        switch rawDir {
+        case "~/Applications/nxnative":
+            return "nxnative (~/Applications/nxnative)"
+        case "~/Applications":
+            return "User Applications (~/Applications)"
+        case "/Applications":
+            return "System Applications (/Applications)"
+        default:
+            return "Custom (\(rawDir))"
+        }
+    }
+
+    /// Applies a step cycle to `row`. Returns `(changed, needsRescan)` or `nil` if the row does not cycle.
+    static func cycle(
+        row: SettingsView.Row,
+        step: Int,
+        isRepeat: Bool,
+        config: inout LauncherConfig,
+        lastCustomGamesDir: inout String?
+    ) -> (needsRescan: Bool, sound: SoundCue)? {
+        switch row {
+        case .gamesDir:
+            guard !isRepeat else { return nil }
+            let presets = availablePresets(
+                currentDir: config.gamesDir.first, lastCustomGamesDir: &lastCustomGamesDir
+            )
+            let current = config.gamesDir.first ?? presets[0]
+            if let idx = presets.firstIndex(of: current) {
+                let nextIdx = (idx + step + presets.count) % presets.count
+                config.gamesDir = [presets[nextIdx]]
+            } else {
+                config.gamesDir = [presets[0]]
+            }
+            return (true, .check)
+        case .rescanLibrary:
+            return nil
+        case .onlyNxnative, .onlineMetadata, .fullscreen, .heroBackdrop, .keepScreenAwake,
+             .soundsEnabled,
+             .hapticsEnabled:
+            return toggle(row: row, config: &config)
+        case .showBatteryPercentage:
+            config.batteryDisplayMode = config.batteryDisplayMode.cycled(by: step)
+            return (false, .check)
+        case .backgroundStyle:
+            let options = LauncherBackgroundStyle.allCases
+            if let idx = options.firstIndex(of: config.backgroundStyle) {
+                let nextIdx = (idx + step + options.count) % options.count
+                config.backgroundStyle = options[nextIdx]
+            } else {
+                config.backgroundStyle = .dynamic
+            }
+            return (false, .check)
+        case .screensaverTimeout:
+            config.screensaverTimeout = config.screensaverTimeout.cycled(by: step)
+            return (false, .check)
+        case .screensaverStyle:
+            config.screensaverStyle = config.screensaverStyle.cycled(by: step)
+            return (false, .check)
+        }
+    }
+
+    static func toggle(
+        row: SettingsView.Row,
+        config: inout LauncherConfig
+    ) -> (needsRescan: Bool, sound: SoundCue)? {
+        switch row {
+        case .onlyNxnative:
+            config.onlyNxnative.toggle()
+            return (true, config.onlyNxnative ? .toggleOn : .toggleOff)
+        case .onlineMetadata:
+            config.onlineMetadataEnabled.toggle()
+            return (false, config.onlineMetadataEnabled ? .toggleOn : .toggleOff)
+        case .soundsEnabled:
+            config.soundsEnabled.toggle()
+            SoundFX.isEnabled = config.soundsEnabled
+            return (false, config.soundsEnabled ? .toggleOn : .toggleOff)
+        case .hapticsEnabled:
+            config.hapticsEnabled.toggle()
+            Haptics.isEnabled = config.hapticsEnabled
+            return (false, config.hapticsEnabled ? .toggleOn : .toggleOff)
+        case .keepScreenAwake:
+            config.keepScreenAwake.toggle()
+            return (false, config.keepScreenAwake ? .toggleOn : .toggleOff)
+        case .heroBackdrop:
+            config.heroBackdropEnabled.toggle()
+            return (false, config.heroBackdropEnabled ? .toggleOn : .toggleOff)
+        case .fullscreen:
+            config.fullscreen.toggle()
+            return (false, config.fullscreen ? .toggleOn : .toggleOff)
+        case .gamesDir, .rescanLibrary, .backgroundStyle, .screensaverTimeout, .screensaverStyle,
+             .showBatteryPercentage:
+            return nil
+        }
+    }
+}

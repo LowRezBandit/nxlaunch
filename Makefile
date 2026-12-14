@@ -24,7 +24,8 @@ SWIFT_FLAGS = \
 	-framework GameController \
 	-framework CoreHaptics \
 	-framework IOKit \
-	-framework Network
+	-framework Network \
+	-framework CoreAudio
 
 SOUNDS = $(wildcard Resources/sounds/minimal/*.mp3)
 

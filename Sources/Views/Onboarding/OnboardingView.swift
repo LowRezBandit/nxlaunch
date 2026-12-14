@@ -20,6 +20,7 @@ final class OnboardingView: NSView {
     private let skipButton = NSButton()
     private let contentStack = NSStackView()
     private let hintsStack = NSStackView()
+    private let welcomeView = OnboardingWelcomeView()
 
     private var step: Step = .welcome
     private var selectedIndex = 0
@@ -33,11 +34,6 @@ final class OnboardingView: NSView {
     private var hasUserPickedFolder = false
     private var scanTask: Task<Void, Never>?
     private var lastMouseLocation: NSPoint?
-
-    private let welcomeStatusLabel = NSTextField(labelWithString: "")
-    private let welcomeStatusIcon = NSImageView()
-    private let welcomeGamesLabel = NSTextField(labelWithString: "")
-    private let welcomeGamesIcon = NSImageView()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -64,8 +60,7 @@ final class OnboardingView: NSView {
         isHidden = true
 
         card.wantsLayer = true
-        card.layer?.backgroundColor =
-            NSColor(srgbRed: 0.105, green: 0.105, blue: 0.118, alpha: 1.0).cgColor
+        card.layer?.backgroundColor = Theme.surface.cgColor
         card.layer?.cornerRadius = 24
         card.layer?.cornerCurve = .continuous
         card.layer?.borderWidth = 1
@@ -165,13 +160,13 @@ final class OnboardingView: NSView {
         ).scaledBy(x: startScale, y: startScale)
         if let cardLayer = card.layer {
             cardLayer.setAffineTransform(.identity)
-            let anim = CABasicAnimation(keyPath: "transform")
-            anim.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(startTransform))
-            anim.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-            anim.duration = 0.22
-            anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            anim.fillMode = .backwards
-            cardLayer.add(anim, forKey: "transform")
+            cardLayer.animateKeyPath(
+                "transform",
+                from: NSValue(caTransform3D: CATransform3DMakeAffineTransform(startTransform)),
+                to: NSValue(caTransform3D: CATransform3DIdentity),
+                duration: 0.22,
+                timing: CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            )
         }
 
         NSAnimationContext.runAnimationGroup { ctx in
@@ -198,7 +193,7 @@ final class OnboardingView: NSView {
         controllerStatus = status
         updateHints()
         if step == .welcome {
-            updateWelcomeStatusPill()
+            welcomeView.updateControllerStatus(status.connected)
         }
     }
 
@@ -208,7 +203,7 @@ final class OnboardingView: NSView {
         onConfigChanged?(config, true)
         startFolderCountScan()
         if step == .folder {
-            selectedIndex = folderPresets().count + 2
+            selectedIndex = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
             rebuildStep()
         }
     }
@@ -228,14 +223,10 @@ final class OnboardingView: NSView {
     }
 
     func cycleCurrentRow(step delta: Int) {
-        switch step {
-        case .welcome, .appearance:
-            break
-        case .folder:
-            let toggleIdx = folderPresets().count + 1
-            if selectedIndex == toggleIdx {
-                toggleOnlyNxnative()
-            }
+        guard step == .folder else { return }
+        let toggleIdx = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first).count + 1
+        if selectedIndex == toggleIdx {
+            toggleOnlyNxnative()
         }
     }
 
@@ -244,7 +235,7 @@ final class OnboardingView: NSView {
         case .welcome:
             advanceTo(.folder)
         case .folder:
-            let presets = folderPresets()
+            let presets = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first)
             if selectedIndex < presets.count {
                 hasUserPickedFolder = true
                 config.gamesDir = [presets[selectedIndex]]
@@ -301,7 +292,7 @@ final class OnboardingView: NSView {
            let active = config.gamesDir.first,
            (folderCounts[active] ?? 0) > 0
         {
-            selectedIndex = folderPresets().count + 2
+            selectedIndex = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
         } else {
             selectedIndex = 0
         }
@@ -324,77 +315,13 @@ final class OnboardingView: NSView {
         rebuildStep()
     }
 
-    private func toggleFullscreen() {
-        config.fullscreen.toggle()
-        SoundFX.play(config.fullscreen ? .toggleOn : .toggleOff)
-        Haptics.play(.tick)
-        onConfigChanged?(config, false)
-        rebuildStep()
-    }
-
-    private func cycleBackground(step delta: Int) {
-        let options = LauncherBackgroundStyle.allCases
-        if let idx = options.firstIndex(of: config.backgroundStyle) {
-            let nextIdx = (idx + delta + options.count) % options.count
-            config.backgroundStyle = options[nextIdx]
-        } else {
-            config.backgroundStyle = .dynamic
-        }
-        SoundFX.play(.check)
-        Haptics.play(.tick)
-        onConfigChanged?(config, false)
-        rebuildStep()
-    }
-
-    private func folderPresets() -> [String] {
-        var list: [String] = []
-        if LauncherConfig.nxCompileGamesDir() != nil {
-            list.append(LauncherConfig.compileSentinel)
-        }
-        let defaults = ["~/Applications/nxnative", "~/Applications", "/Applications"]
-        for dir in defaults {
-            list.append(dir)
-        }
-        if let current = config.gamesDir.first, !list.contains(current) {
-            list.insert(current, at: 0)
-        }
-        return list
-    }
-
-    private func displayLabel(for rawDir: String) -> String {
-        if rawDir == LauncherConfig.compileSentinel {
-            let resolved = LauncherConfig.nxCompileGamesDir() ?? "/Applications"
-            return "nxCompile (\(resolved))"
-        }
-        switch rawDir {
-        case "~/Applications/nxnative":
-            return "nxnative (~/Applications/nxnative)"
-        case "~/Applications":
-            return "User Applications (~/Applications)"
-        case "/Applications":
-            return "System Applications (/Applications)"
-        default:
-            return "Custom (\(rawDir))"
-        }
-    }
-
     private func startFolderCountScan() {
         scanTask?.cancel()
         isScanningCounts = true
-        let presets = folderPresets()
+        let presets = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first)
         let onlyNxnative = config.onlyNxnative
         scanTask = Task {
-            let counts = await Task.detached(priority: .userInitiated) { () -> [String: Int] in
-                var result: [String: Int] = [:]
-                for preset in presets {
-                    if Task.isCancelled {
-                        return result
-                    }
-                    let probeConfig = LauncherConfig(gamesDir: [preset], onlyNxnative: onlyNxnative)
-                    result[preset] = GameScanner.scan(config: probeConfig).count
-                }
-                return result
-            }.value
+            let counts = await OnboardingFolderScanner.scanCounts(presets: presets, onlyNxnative: onlyNxnative)
             guard !Task.isCancelled else { return }
             self.folderCounts = counts
             self.isScanningCounts = false
@@ -407,7 +334,11 @@ final class OnboardingView: NSView {
                 self.onConfigChanged?(self.config, true)
             }
             if self.step == .welcome {
-                self.updateWelcomeGamesPill()
+                self.welcomeView.updateGamesSummary(
+                    isScanning: false,
+                    activeDir: self.config.gamesDir.first ?? "~/Applications/nxnative",
+                    folderCounts: self.folderCounts
+                )
             } else if self.step == .folder {
                 self.rebuildStep()
             }
@@ -431,7 +362,18 @@ final class OnboardingView: NSView {
 
         switch step {
         case .welcome:
-            buildWelcomeStep()
+            welcomeView.updateControllerStatus(controllerStatus.connected)
+            welcomeView.updateGamesSummary(
+                isScanning: isScanningCounts,
+                activeDir: config.gamesDir.first ?? "~/Applications/nxnative",
+                folderCounts: folderCounts
+            )
+            contentStack.addArrangedSubview(welcomeView)
+            contentStack.setCustomSpacing(22, after: welcomeView)
+            let startRow = makeActionRow(title: "Get Started", badge: nil, isPrimary: true, index: 0)
+            contentStack.addArrangedSubview(startRow)
+            startRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+            rowViews.append(startRow)
         case .folder:
             buildFolderStep()
         case .appearance:
@@ -440,138 +382,8 @@ final class OnboardingView: NSView {
         refreshRowSelection()
     }
 
-    private func buildWelcomeStep() {
-        if let appIcon = NSApp.applicationIconImage {
-            let iconView = NSImageView(image: appIcon)
-            iconView.imageScaling = .scaleProportionallyUpOrDown
-            iconView.translatesAutoresizingMaskIntoConstraints = false
-            iconView.widthAnchor.constraint(equalToConstant: 88).isActive = true
-            iconView.heightAnchor.constraint(equalToConstant: 88).isActive = true
-            contentStack.addArrangedSubview(iconView)
-            contentStack.setCustomSpacing(16, after: iconView)
-        }
-
-        let title = makeTitle("Welcome to nxLaunch")
-        let subtitle = makeSubtitle("Your nxnative game console experience for macOS.")
-        contentStack.addArrangedSubview(title)
-        contentStack.setCustomSpacing(6, after: title)
-        contentStack.addArrangedSubview(subtitle)
-        contentStack.setCustomSpacing(20, after: subtitle)
-
-        let statusPill = NSView()
-        statusPill.wantsLayer = true
-        statusPill.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
-        statusPill.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        statusPill.layer?.borderWidth = 1
-        statusPill.layer?.cornerRadius = 12
-        statusPill.layer?.cornerCurve = .continuous
-        statusPill.translatesAutoresizingMaskIntoConstraints = false
-
-        let pillRow = NSStackView()
-        pillRow.orientation = .horizontal
-        pillRow.spacing = 10
-        pillRow.alignment = .centerY
-        pillRow.translatesAutoresizingMaskIntoConstraints = false
-
-        welcomeStatusIcon.contentTintColor = Theme.nxWhite
-        welcomeStatusIcon.symbolConfiguration = .init(pointSize: 18, weight: .medium)
-        welcomeStatusLabel.font = .systemFont(ofSize: 16, weight: .medium)
-        welcomeStatusLabel.textColor = Theme.nxWhite
-
-        pillRow.addArrangedSubview(welcomeStatusIcon)
-        pillRow.addArrangedSubview(welcomeStatusLabel)
-        statusPill.addSubview(pillRow)
-        NSLayoutConstraint.activate([
-            pillRow.leadingAnchor.constraint(equalTo: statusPill.leadingAnchor, constant: 18),
-            pillRow.trailingAnchor.constraint(equalTo: statusPill.trailingAnchor, constant: -18),
-            pillRow.topAnchor.constraint(equalTo: statusPill.topAnchor, constant: 10),
-            pillRow.bottomAnchor.constraint(equalTo: statusPill.bottomAnchor, constant: -10),
-        ])
-        contentStack.addArrangedSubview(statusPill)
-        contentStack.setCustomSpacing(10, after: statusPill)
-        updateWelcomeStatusPill()
-
-        let gamesPill = NSView()
-        gamesPill.wantsLayer = true
-        gamesPill.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
-        gamesPill.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        gamesPill.layer?.borderWidth = 1
-        gamesPill.layer?.cornerRadius = 12
-        gamesPill.layer?.cornerCurve = .continuous
-        gamesPill.translatesAutoresizingMaskIntoConstraints = false
-
-        let gamesRow = NSStackView()
-        gamesRow.orientation = .horizontal
-        gamesRow.spacing = 10
-        gamesRow.alignment = .centerY
-        gamesRow.translatesAutoresizingMaskIntoConstraints = false
-
-        welcomeGamesIcon.symbolConfiguration = .init(pointSize: 17, weight: .medium)
-        welcomeGamesLabel.font = .systemFont(ofSize: 15, weight: .medium)
-
-        gamesRow.addArrangedSubview(welcomeGamesIcon)
-        gamesRow.addArrangedSubview(welcomeGamesLabel)
-        gamesPill.addSubview(gamesRow)
-        NSLayoutConstraint.activate([
-            gamesRow.leadingAnchor.constraint(equalTo: gamesPill.leadingAnchor, constant: 18),
-            gamesRow.trailingAnchor.constraint(equalTo: gamesPill.trailingAnchor, constant: -18),
-            gamesRow.topAnchor.constraint(equalTo: gamesPill.topAnchor, constant: 9),
-            gamesRow.bottomAnchor.constraint(equalTo: gamesPill.bottomAnchor, constant: -9),
-        ])
-        contentStack.addArrangedSubview(gamesPill)
-        contentStack.setCustomSpacing(22, after: gamesPill)
-        updateWelcomeGamesPill()
-
-        let startRow = makeActionRow(title: "Get Started", badge: nil, isPrimary: true, index: 0)
-        contentStack.addArrangedSubview(startRow)
-        startRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-        rowViews.append(startRow)
-    }
-
-    private func updateWelcomeStatusPill() {
-        if controllerStatus.connected {
-            let sym = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)
-            welcomeStatusIcon.image = sym
-            welcomeStatusIcon.contentTintColor = NSColor.systemGreen
-            welcomeStatusLabel.stringValue = "Controller Ready"
-        } else {
-            let sym = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)
-            welcomeStatusIcon.image = sym
-            welcomeStatusIcon.contentTintColor = NSColor.systemGreen
-            welcomeStatusLabel.stringValue = "Keyboard & Mouse Ready"
-        }
-    }
-
-    private func updateWelcomeGamesPill() {
-        if isScanningCounts {
-            welcomeGamesIcon.image = NSImage(
-                systemSymbolName: "magnifyingglass", accessibilityDescription: nil
-            )
-            welcomeGamesIcon.contentTintColor = NSColor(white: 1.0, alpha: 0.70)
-            welcomeGamesLabel.textColor = NSColor(white: 1.0, alpha: 0.75)
-            welcomeGamesLabel.stringValue = "Scanning for installed games…"
-            return
-        }
-        let activeDir = config.gamesDir.first ?? "~/Applications/nxnative"
-        let count = folderCounts[activeDir] ?? 0
-        if count > 0 {
-            welcomeGamesIcon.image = NSImage(
-                systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil
-            )
-            welcomeGamesIcon.contentTintColor = NSColor.systemGreen
-            welcomeGamesLabel.textColor = Theme.nxWhite
-            let noun = count == 1 ? "game" : "games"
-            welcomeGamesLabel.stringValue = "Found \(count) \(noun) in \(displayLabel(for: activeDir))"
-        } else {
-            welcomeGamesIcon.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
-            welcomeGamesIcon.contentTintColor = NSColor(white: 1.0, alpha: 0.65)
-            welcomeGamesLabel.textColor = NSColor(white: 1.0, alpha: 0.75)
-            welcomeGamesLabel.stringValue = "No games detected yet — choose your games folder next"
-        }
-    }
-
     private func buildFolderStep() {
-        let presets = folderPresets()
+        let presets = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first)
         let allZero = !isScanningCounts && presets.allSatisfy { (folderCounts[$0] ?? 0) == 0 }
         let subtitleText = if allZero, config.onlyNxnative {
             "No nxnative games found — try another folder or turn off 'Scan only nxnative Games'."
@@ -598,7 +410,7 @@ final class OnboardingView: NSView {
             let hasGames = (folderCounts[preset] ?? 0) > 0
             let isActive = (preset == activeDir)
             let row = makeActionRow(
-                title: displayLabel(for: preset),
+                title: OnboardingFolderScanner.displayLabel(for: preset),
                 badge: isActive ? "Selected · \(countText)" : countText,
                 badgeHighlighted: hasGames,
                 checkmark: hasGames,
@@ -611,10 +423,7 @@ final class OnboardingView: NSView {
         }
 
         let customRow = makeActionRow(
-            title: "Choose Custom Folder…",
-            badge: "Browse",
-            isPrimary: false,
-            index: presets.count
+            title: "Choose Custom Folder…", badge: "Browse", isPrimary: false, index: presets.count
         )
         contentStack.addArrangedSubview(customRow)
         customRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
@@ -633,10 +442,7 @@ final class OnboardingView: NSView {
         rowViews.append(filterRow)
 
         let continueRow = makeActionRow(
-            title: "Continue",
-            badge: nil,
-            isPrimary: true,
-            index: presets.count + 2
+            title: "Continue", badge: nil, isPrimary: true, index: presets.count + 2
         )
         contentStack.addArrangedSubview(continueRow)
         continueRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
@@ -644,9 +450,7 @@ final class OnboardingView: NSView {
     }
 
     private func buildAppearanceStep() {
-        if let checkSym = NSImage(
-            systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil
-        ) {
+        if let checkSym = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil) {
             let iconView = NSImageView(image: checkSym)
             iconView.contentTintColor = NSColor.systemGreen
             iconView.symbolConfiguration = .init(pointSize: 52, weight: .medium)
@@ -666,12 +470,7 @@ final class OnboardingView: NSView {
         contentStack.addArrangedSubview(subtitle)
         contentStack.setCustomSpacing(24, after: subtitle)
 
-        let finishRow = makeActionRow(
-            title: "Start Playing",
-            badge: nil,
-            isPrimary: true,
-            index: 0
-        )
+        let finishRow = makeActionRow(title: "Start Playing", badge: nil, isPrimary: true, index: 0)
         contentStack.addArrangedSubview(finishRow)
         finishRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
         rowViews.append(finishRow)
@@ -747,177 +546,8 @@ final class OnboardingView: NSView {
         }
         hints.append((controllerStatus.glyphs.a, "Select", "Return: Select"))
         hints.append((controllerStatus.glyphs.b, backLabel, "Esc: \(backLabel)"))
-        LauncherView.populateHintStack(
+        HintStackBuilder.populateHintStack(
             hintsStack, hints: hints, isControllerConnected: controllerStatus.connected
         )
-    }
-}
-
-private final class OnboardingRowView: NSView {
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let badgeLabel = NSTextField(labelWithString: "")
-    private let checkIcon = NSImageView()
-    private let toggleSwitch = ToggleSwitchView()
-    private let isPrimary: Bool
-    private let badgeHighlighted: Bool
-    private var isHovered = false
-    private var isRowSelected = false
-    private var trackingAreaRef: NSTrackingArea?
-
-    var onSelect: (() -> Void)?
-    var onActivate: (() -> Void)?
-
-    init(
-        title: String,
-        badge: String?,
-        badgeHighlighted: Bool,
-        checkmark: Bool,
-        toggleState: Bool? = nil,
-        isPrimary: Bool
-    ) {
-        self.isPrimary = isPrimary
-        self.badgeHighlighted = badgeHighlighted
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1.5
-        translatesAutoresizingMaskIntoConstraints = false
-
-        titleLabel.stringValue = title
-        titleLabel.font = .systemFont(
-            ofSize: isPrimary ? 19 : 18, weight: isPrimary ? .semibold : .medium
-        )
-        titleLabel.alignment = isPrimary ? .center : .left
-        titleLabel.lineBreakMode = .byTruncatingMiddle
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(titleLabel)
-
-        checkIcon.image = NSImage(
-            systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil
-        )
-        checkIcon.symbolConfiguration = .init(pointSize: 16, weight: .semibold)
-        checkIcon.contentTintColor = NSColor.systemGreen
-        checkIcon.isHidden = !checkmark
-        checkIcon.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(checkIcon)
-
-        badgeLabel.stringValue = badge ?? ""
-        badgeLabel.font = .systemFont(ofSize: 14, weight: .semibold)
-        badgeLabel.alignment = .right
-        badgeLabel.isHidden = (badge == nil || toggleState != nil)
-        badgeLabel.setContentHuggingPriority(.required, for: .horizontal)
-        badgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        badgeLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(badgeLabel)
-
-        toggleSwitch.isHidden = (toggleState == nil)
-        if let toggleState {
-            toggleSwitch.setOn(toggleState, animated: false)
-            toggleSwitch.onToggle = { [weak self] in
-                self?.onActivate?()
-            }
-        }
-        addSubview(toggleSwitch)
-
-        var constraints: [NSLayoutConstraint] = [
-            heightAnchor.constraint(equalToConstant: 48),
-            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ]
-
-        if isPrimary {
-            constraints.append(titleLabel.centerXAnchor.constraint(equalTo: centerXAnchor))
-        } else if toggleState != nil {
-            constraints.append(contentsOf: [
-                titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-                toggleSwitch.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-                toggleSwitch.centerYAnchor.constraint(equalTo: centerYAnchor),
-                titleLabel.trailingAnchor.constraint(
-                    lessThanOrEqualTo: toggleSwitch.leadingAnchor, constant: -12
-                ),
-            ])
-        } else {
-            constraints.append(contentsOf: [
-                titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-                badgeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-                badgeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-                badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 108),
-                checkIcon.trailingAnchor.constraint(equalTo: badgeLabel.leadingAnchor, constant: -8),
-                checkIcon.centerYAnchor.constraint(equalTo: centerYAnchor),
-                titleLabel.trailingAnchor.constraint(
-                    lessThanOrEqualTo: checkIcon.leadingAnchor, constant: -10
-                ),
-            ])
-        }
-
-        NSLayoutConstraint.activate(constraints)
-        applyStyle()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-        applyStyle()
-        onSelect?()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        applyStyle()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onActivate?()
-    }
-
-    func setSelected(_ selected: Bool) {
-        isRowSelected = selected
-        applyStyle()
-    }
-
-    private func applyStyle() {
-        if isPrimary {
-            layer?.backgroundColor =
-                NSColor(white: 1.0, alpha: isRowSelected ? 0.22 : (isHovered ? 0.14 : 0.10)).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: isRowSelected ? 0.85 : 0.25).cgColor
-            titleLabel.textColor = .white
-            return
-        }
-        if isRowSelected {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.11).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.65).cgColor
-            titleLabel.textColor = .white
-            badgeLabel.textColor =
-                badgeHighlighted
-                    ? Theme.nxWhite
-                    : NSColor(white: 1.0, alpha: 0.75)
-        } else {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.06 : 0.03).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.07).cgColor
-            titleLabel.textColor = NSColor(white: 1.0, alpha: 0.80)
-            badgeLabel.textColor =
-                badgeHighlighted
-                    ? NSColor(white: 1.0, alpha: 0.75)
-                    : NSColor(white: 1.0, alpha: 0.45)
-        }
     }
 }

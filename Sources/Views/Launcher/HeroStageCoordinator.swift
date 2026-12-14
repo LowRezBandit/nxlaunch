@@ -1,0 +1,415 @@
+import AppKit
+import QuartzCore
+
+enum HeroFocusZone {
+    case actions(Int)
+    case readMore
+    case screenshots(Int)
+}
+
+@MainActor
+final class HeroStageCoordinator {
+    let backdropView = HeroBackdropView()
+    let detailsView = HeroDetailsView()
+    let screenshotLightbox = ScreenshotLightboxView()
+    let descriptionModal = DescriptionModalView()
+
+    var detailsLeadingConstraint: NSLayoutConstraint?
+    var detailsTopConstraint: NSLayoutConstraint?
+    var detailsConstraints: [NSLayoutConstraint] = []
+    var detailsRestingTop: CGFloat = 260
+
+    private(set) var isExpanded = false
+    private(set) var focusZone: HeroFocusZone?
+    private(set) var activeScreenshots: [NSImage] = []
+    private var activeTotalScreenshotCount = 0
+    private var activeTitleID: String?
+    private var artworkTask: Task<Void, Never>?
+
+    var metadataByTitleID: [String: GameMetadata] = [:]
+    var lastPlayedByKey: [String: Double] = [:]
+    var playTimeByKey: [String: Double] = [:]
+    var onlineMetadataEnabled = true
+    var backdropEnabled = true
+    var awaitingInitialBackdrop = true
+    var lastNavDirection: CGFloat = 0
+
+    var isModalOpen: Bool {
+        !screenshotLightbox.isHidden || !descriptionModal.isHidden
+    }
+
+    var hasActiveArtworkTask: Bool {
+        artworkTask != nil
+    }
+
+    var onNeedsAmbientFallback: ((_ animated: Bool) -> Void)?
+    var onFooterNeedsRebuild: (() -> Void)?
+
+    deinit {
+        artworkTask?.cancel()
+    }
+
+    func cancelTasks() {
+        artworkTask?.cancel()
+        artworkTask = nil
+    }
+
+    func resetActiveTitle() {
+        activeTitleID = nil
+    }
+
+    func clearAll(cards: [GameCardView]) {
+        metadataByTitleID.removeAll()
+        activeTitleID = nil
+        detailsView.clearImages()
+        backdropView.setVisible(false, image: nil, animated: false)
+        collapseDeepDive(cards: cards, selectedIndex: 0, animated: false)
+    }
+
+    func releaseCaches(cards: [GameCardView]) {
+        cancelTasks()
+        activeTitleID = nil
+        activeScreenshots = []
+        activeTotalScreenshotCount = 0
+        collapseDeepDive(cards: cards, selectedIndex: 0, animated: false)
+        if !screenshotLightbox.isHidden {
+            screenshotLightbox.dismiss()
+        }
+        if !descriptionModal.isHidden {
+            descriptionModal.dismiss()
+        }
+        detailsView.clearImages()
+        backdropView.setVisible(false, image: nil, animated: false)
+    }
+
+    func refresh(
+        isHero: Bool,
+        selectedGame: GameEntry?,
+        cards: [GameCardView],
+        selectedIndex: Int,
+        animated: Bool
+    ) {
+        guard isHero, let entry = selectedGame else {
+            if !cards.isEmpty, !isHero, awaitingInitialBackdrop {
+                awaitingInitialBackdrop = false
+                onNeedsAmbientFallback?(animated)
+            }
+            cancelTasks()
+            activeTitleID = nil
+            activeScreenshots = []
+            activeTotalScreenshotCount = 0
+            collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: false)
+            NSLayoutConstraint.deactivate(detailsConstraints)
+            detailsView.isHidden = true
+            detailsView.clearImages()
+            backdropView.setVisible(false, image: nil, animated: animated)
+            return
+        }
+        detailsTopConstraint?.constant = detailsRestingTop
+        NSLayoutConstraint.activate(detailsConstraints)
+
+        let titleID = entry.titleID.uppercased()
+        let meta = titleID.isEmpty ? nil : metadataByTitleID[titleID]
+        let fallbackSub = titleID.isEmpty ? entry.bundleID : "Title ID \(titleID)"
+        let key = LauncherState.key(for: entry)
+        let lastPlayedText = LauncherState.formattedLastPlayed(timestamp: lastPlayedByKey[key])
+        let playTimeText = LauncherState.formattedPlayTime(seconds: playTimeByKey[key])
+        let navDir = lastNavDirection
+        lastNavDirection = 0
+        detailsView.configure(
+            title: entry.title,
+            metadata: meta,
+            fallbackSubtitle: fallbackSub,
+            lastPlayedText: lastPlayedText,
+            playTimeText: playTimeText,
+            transitionDirection: animated ? navDir : 0
+        )
+        detailsView.isHidden = false
+
+        guard !titleID.isEmpty else {
+            if awaitingInitialBackdrop {
+                awaitingInitialBackdrop = false
+                onNeedsAmbientFallback?(animated)
+            }
+            cancelTasks()
+            activeTitleID = nil
+            activeScreenshots = []
+            activeTotalScreenshotCount = 0
+            collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: false)
+            detailsView.clearImages()
+            backdropView.setVisible(false, image: nil, animated: animated)
+            return
+        }
+
+        if awaitingInitialBackdrop, meta == nil {
+            return
+        }
+
+        if activeTitleID == titleID, !backdropEnabled || backdropView.isBackdropVisibleAndLoaded {
+            return
+        }
+
+        collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: false)
+        activeScreenshots = []
+        activeTotalScreenshotCount = 0
+        artworkTask?.cancel()
+        let allowNet = onlineMetadataEnabled
+        artworkTask = Task { [weak self] in
+            let artwork: (banner: NSImage?, screenshots: [NSImage])
+            if let cached = await MetadataService.shared.cachedArtwork(for: titleID) {
+                artwork = cached
+            } else {
+                if animated {
+                    try? await Task.sleep(nanoseconds: 35_000_000)
+                }
+                guard !Task.isCancelled else { return }
+                artwork = await MetadataService.shared.loadArtwork(for: titleID, allowNetwork: allowNet)
+            }
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.finishArtworkLoad(
+                    artwork: artwork,
+                    titleID: titleID,
+                    meta: meta,
+                    navDir: navDir
+                )
+            }
+        }
+    }
+
+    var currentSelectedTitleIDProvider: (() -> String?)?
+    var isHeroLayoutProvider: (() -> Bool)?
+
+    private func finishArtworkLoad(
+        artwork: (banner: NSImage?, screenshots: [NSImage]),
+        titleID: String,
+        meta: GameMetadata?,
+        navDir: CGFloat
+    ) {
+        guard isHeroLayoutProvider?() == true,
+              currentSelectedTitleIDProvider?() == titleID
+        else { return }
+        activeTitleID = titleID
+        activeScreenshots = artwork.screenshots
+        let totalCount = max(artwork.screenshots.count, meta?.screenshotURLs.count ?? 0)
+        activeTotalScreenshotCount = totalCount
+        detailsView.setScreenshots(artwork.screenshots, totalCount: totalCount)
+        let wasAwaitingInitial = awaitingInitialBackdrop
+        awaitingInitialBackdrop = false
+        let showBackdrop = backdropEnabled && artwork.banner != nil
+        backdropView.setVisible(
+            showBackdrop,
+            image: showBackdrop ? artwork.banner : nil,
+            animated: true,
+            direction: navDir
+        )
+        if wasAwaitingInitial, !showBackdrop {
+            onNeedsAmbientFallback?(true)
+        }
+    }
+
+    func setFocusZone(_ zone: HeroFocusZone?) {
+        focusZone = zone
+        switch zone {
+        case let .actions(idx):
+            detailsView.setFocusedAction(idx)
+            detailsView.setFocusedReadMore(false)
+            detailsView.setFocusedScreenshot(nil)
+        case .readMore:
+            detailsView.setFocusedAction(nil)
+            detailsView.setFocusedReadMore(true)
+            detailsView.setFocusedScreenshot(nil)
+        case let .screenshots(idx):
+            detailsView.setFocusedAction(nil)
+            detailsView.setFocusedReadMore(false)
+            detailsView.setFocusedScreenshot(idx)
+        case nil:
+            detailsView.setFocusedAction(nil)
+            detailsView.setFocusedReadMore(false)
+            detailsView.setFocusedScreenshot(nil)
+        }
+        if isExpanded {
+            onFooterNeedsRebuild?()
+        }
+    }
+
+    func expandDeepDive(cards: [GameCardView], selectedIndex: Int, animated: Bool) {
+        guard !isExpanded else { return }
+        isExpanded = true
+        setFocusZone(.actions(0))
+        detailsTopConstraint?.constant = detailsRestingTop
+
+        let apply = {
+            for (i, card) in cards.enumerated() {
+                card.alphaValue = (i == selectedIndex) ? 1.0 : 0.22
+            }
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.22
+                ctx.allowsImplicitAnimation = true
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                apply()
+            }
+        } else {
+            apply()
+        }
+        onFooterNeedsRebuild?()
+    }
+
+    func collapseDeepDive(cards: [GameCardView], selectedIndex _: Int, animated: Bool) {
+        let hasDimmedCards = cards.contains { $0.alphaValue < 0.99 }
+        guard isExpanded || focusZone != nil || hasDimmedCards else { return }
+        isExpanded = false
+        setFocusZone(nil)
+        detailsTopConstraint?.constant = detailsRestingTop
+
+        let apply = {
+            for card in cards {
+                card.alphaValue = 1.0
+            }
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.20
+                ctx.allowsImplicitAnimation = true
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                apply()
+            }
+        } else {
+            apply()
+        }
+        onFooterNeedsRebuild?()
+    }
+
+    func handleExpandedNavigation(_ dir: NavDirection, cards: [GameCardView], selectedIndex: Int) {
+        switch (focusZone, dir) {
+        case (.actions, .up), (nil, .up):
+            collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
+            SoundFX.play(.focus)
+            Haptics.play(.tick)
+        case let (.actions(idx), .left):
+            if idx > 0 {
+                setFocusZone(.actions(idx - 1))
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+        case let (.actions(idx), .right):
+            if idx < 1 {
+                setFocusZone(.actions(idx + 1))
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+        case (.actions, .down):
+            if detailsView.hasReadMore {
+                setFocusZone(.readMore)
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            } else if !activeScreenshots.isEmpty {
+                setFocusZone(.screenshots(0))
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+        case (.readMore, .up):
+            setFocusZone(.actions(0))
+            SoundFX.play(.focus)
+            Haptics.play(.tick)
+        case (.readMore, .down):
+            if !activeScreenshots.isEmpty {
+                setFocusZone(.screenshots(0))
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+        case (.readMore, .left), (.readMore, .right):
+            break
+        case (.screenshots, .up):
+            setFocusZone(detailsView.hasReadMore ? .readMore : .actions(0))
+            SoundFX.play(.focus)
+            Haptics.play(.tick)
+        case (.screenshots, .left):
+            stepFocusedScreenshot(-1)
+        case (.screenshots, .right):
+            stepFocusedScreenshot(1)
+        case (.screenshots, .down), (nil, .left), (nil, .right), (nil, .down):
+            break
+        }
+    }
+
+    private func stepFocusedScreenshot(_ delta: Int) {
+        guard !activeScreenshots.isEmpty else {
+            SoundFX.play(.blocked)
+            Haptics.play(.bump)
+            return
+        }
+        let current: Int = if case let .screenshots(idx) = focusZone {
+            idx
+        } else {
+            0
+        }
+        let next = current + delta
+        guard next >= 0, next < activeScreenshots.count else {
+            SoundFX.play(.blocked)
+            Haptics.play(.bump)
+            return
+        }
+        setFocusZone(.screenshots(next))
+        SoundFX.play(.focus)
+        Haptics.play(.tick)
+    }
+
+    func openDescriptionModal(entry: GameEntry?, isHero: Bool, status: ControllerStatus?) {
+        guard let entry else { return }
+        let titleID = entry.titleID.uppercased()
+        guard let desc = metadataByTitleID[titleID]?.cleanDescription, !desc.isEmpty else { return }
+        if isHero, isExpanded {
+            setFocusZone(.readMore)
+        }
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        descriptionModal.present(title: entry.title, description: desc, status: status)
+    }
+
+    func closeDescriptionModal() {
+        SoundFX.play(.cancel)
+        Haptics.play(.tick)
+        descriptionModal.dismiss()
+    }
+
+    func openScreenshotLightbox(at index: Int, isHero: Bool, status: ControllerStatus?) {
+        guard activeScreenshots.indices.contains(index) else { return }
+        if isHero, isExpanded {
+            setFocusZone(.screenshots(index))
+        }
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        screenshotLightbox.present(
+            ScreenshotLightboxView.PresentationRequest(
+                images: activeScreenshots,
+                totalCount: activeTotalScreenshotCount,
+                index: index,
+                titleID: activeTitleID ?? "",
+                allowNetwork: onlineMetadataEnabled,
+                status: status
+            )
+        )
+    }
+
+    func closeScreenshotLightbox() {
+        SoundFX.play(.cancel)
+        Haptics.play(.tick)
+        screenshotLightbox.dismiss()
+    }
+}

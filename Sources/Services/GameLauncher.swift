@@ -1,10 +1,35 @@
 import AppKit
 
+private final class ProcessExitMonitor {
+    private var source: DispatchSourceProcess?
+
+    deinit {
+        source?.cancel()
+    }
+
+    func watch(pid: pid_t, onExit: @escaping @MainActor () -> Void) {
+        source?.cancel()
+        let src = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        src.setEventHandler {
+            Task { @MainActor in
+                onExit()
+            }
+        }
+        source = src
+        src.resume()
+    }
+
+    func cancel() {
+        source?.cancel()
+        source = nil
+    }
+}
+
 @MainActor
 final class GameLauncher {
     private var activeApp: NSRunningApplication?
     private var activeAppURL: URL?
-    private nonisolated(unsafe) var procSource: DispatchSourceProcess?
+    private let processMonitor = ProcessExitMonitor()
     private var isLaunching = false
     private var launchTask: Task<Void, Never>?
 
@@ -26,7 +51,6 @@ final class GameLauncher {
     }
 
     deinit {
-        procSource?.cancel()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
@@ -123,13 +147,9 @@ final class GameLauncher {
     }
 
     private func watchProcessExit(pid: pid_t) {
-        procSource?.cancel()
-        let src = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
-        src.setEventHandler { [weak self] in
+        processMonitor.watch(pid: pid) { [weak self] in
             self?.handleGameExited(exitingPID: pid)
         }
-        procSource = src
-        src.resume()
     }
 
     @objc private func appDidTerminate(_ note: Notification) {
@@ -152,8 +172,7 @@ final class GameLauncher {
             return
         }
 
-        procSource?.cancel()
-        procSource = nil
+        processMonitor.cancel()
         activeApp = nil
         activeAppURL = nil
         onGameExited?()

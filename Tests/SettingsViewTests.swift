@@ -1,0 +1,79 @@
+import AppKit
+@testable import nxLaunchCore
+import Testing
+
+@Suite("SettingsView")
+struct SettingsViewTests {
+    @MainActor
+    @Test("All tabs fit on 1080p without scrolling")
+    func allTabsFitOn1080pWithoutScrolling() {
+        let size = NSSize(width: 1920, height: 1080)
+        let host = NSView(frame: NSRect(origin: .zero, size: size))
+        let settings = SettingsView(frame: host.bounds)
+        settings.autoresizingMask = [.width, .height]
+        host.addSubview(settings)
+
+        var expectedCardFrame: NSRect?
+        for tab in SettingsView.Tab.allCases {
+            settings.present(
+                with: LauncherConfig.defaultConfig,
+                controllerStatus: ControllerStatus(connected: false, glyphs: ControllerGlyphs()),
+                tab: tab
+            )
+            host.layoutSubtreeIfNeeded()
+            settings.layoutSubtreeIfNeeded()
+
+            let card = settings.subviews.first { $0.layer?.cornerRadius == 24 }
+            let scrollView = card?.subviews.compactMap { $0 as? NSScrollView }.first
+            #expect(card != nil)
+            #expect(scrollView != nil)
+
+            if let card, let scrollView, let docView = scrollView.documentView {
+                if let expectedCardFrame {
+                    #expect(card.frame == expectedCardFrame, "Tab \(tab) shifted card frame from \(expectedCardFrame) to \(card.frame)")
+                } else {
+                    expectedCardFrame = card.frame
+                }
+                #expect(card.frame.height <= size.height - 48 + 0.5, "Tab \(tab) exceeded 1080p cap")
+                #expect(
+                    scrollView.contentView.bounds.height + 0.5 >= docView.frame.height,
+                    "Tab \(tab) required scrolling on 1080p (viewport \(scrollView.contentView.bounds.height) < content \(docView.frame.height))"
+                )
+            }
+        }
+    }
+
+    @MainActor
+    @Test("Clamps card height within viewport at 1080p, 720p, and minimum window size")
+    func clampsCardHeightWithinViewport() {
+        for size in [NSSize(width: 1920, height: 1080), NSSize(width: 1280, height: 720), NSSize(width: 800, height: 540)] {
+            let host = NSView(frame: NSRect(origin: .zero, size: size))
+            let settings = SettingsView(frame: host.bounds)
+            settings.autoresizingMask = [.width, .height]
+            host.addSubview(settings)
+
+            host.layoutSubtreeIfNeeded()
+            settings.layoutSubtreeIfNeeded()
+
+            let card = settings.subviews.first { $0.layer?.cornerRadius == 24 }
+            #expect(card != nil)
+            if let card {
+                #expect(card.frame.minY >= 0, "Card minY \(card.frame.minY) clipped below 0 at \(size)")
+                #expect(card.frame.maxY <= size.height, "Card maxY \(card.frame.maxY) clipped above \(size.height) at \(size)")
+                #expect(card.frame.height <= size.height - 48 + 0.5)
+            }
+        }
+    }
+
+    @MainActor
+    @Test("Opening with screensaverStyle initialRow selects the Appearance tab")
+    func initialRowSelectsOwningTab() {
+        let settings = SettingsView(frame: NSRect(x: 0, y: 0, width: 1920, height: 1080))
+        settings.present(
+            with: LauncherConfig.defaultConfig,
+            controllerStatus: ControllerStatus(connected: false, glyphs: ControllerGlyphs()),
+            initialRow: .screensaverStyle
+        )
+        #expect(settings.activeTab == .appearance)
+    }
+}
