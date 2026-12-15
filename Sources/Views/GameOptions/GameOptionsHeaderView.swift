@@ -6,11 +6,9 @@ final class GameOptionsHeaderView: NSView {
     private let eyebrowLabel = NSTextField(labelWithString: "GAME OPTIONS")
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
-    private let playButton = OptionActionPill(title: "Play", symbolName: "play.fill")
-    private let closeButton = NSButton()
+    private let closeButton = ModalCloseButton(accessibilityDescription: "Close Game Options")
     private let divider = NSView()
 
-    var onPlay: (() -> Void)?
     var onClose: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -56,22 +54,9 @@ final class GameOptionsHeaderView: NSView {
         subtitleLabel.lineBreakMode = .byTruncatingMiddle
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        playButton.onActivate = { [weak self] in
-            self?.onPlay?()
+        closeButton.onClose = { [weak self] in
+            self?.handleClose()
         }
-
-        closeButton.bezelStyle = .regularSquare
-        closeButton.isBordered = false
-        closeButton.title = ""
-        closeButton.image = NSImage(
-            systemSymbolName: "xmark.circle.fill",
-            accessibilityDescription: "Close Game Options"
-        )
-        closeButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
-        closeButton.symbolConfiguration = .init(pointSize: 20, weight: .medium)
-        closeButton.target = self
-        closeButton.action = #selector(handleClose)
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
 
         divider.wantsLayer = true
         divider.layer?.backgroundColor = Theme.subtleBorder.cgColor
@@ -81,7 +66,6 @@ final class GameOptionsHeaderView: NSView {
         addSubview(eyebrowLabel)
         addSubview(titleLabel)
         addSubview(subtitleLabel)
-        addSubview(playButton)
         addSubview(closeButton)
         addSubview(divider)
 
@@ -98,23 +82,18 @@ final class GameOptionsHeaderView: NSView {
 
             eyebrowLabel.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: 1),
             eyebrowLabel.leadingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 18),
-            eyebrowLabel.trailingAnchor.constraint(lessThanOrEqualTo: playButton.leadingAnchor, constant: -16),
+            eyebrowLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -14),
 
             titleLabel.topAnchor.constraint(equalTo: eyebrowLabel.bottomAnchor, constant: 3),
             titleLabel.leadingAnchor.constraint(equalTo: eyebrowLabel.leadingAnchor),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: playButton.leadingAnchor, constant: -16),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -14),
 
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
             subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: playButton.leadingAnchor, constant: -16),
+            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -14),
 
             closeButton.topAnchor.constraint(equalTo: topAnchor, constant: 20),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
-            closeButton.widthAnchor.constraint(equalToConstant: 28),
-            closeButton.heightAnchor.constraint(equalToConstant: 28),
-
-            playButton.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
-            playButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -14),
 
             divider.topAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: 22),
             divider.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 36),

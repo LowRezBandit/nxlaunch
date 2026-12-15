@@ -18,6 +18,10 @@ final class HeroDetailsView: NSView {
     private var lastChipTexts: [String] = []
     private var lastStatItems: [(symbol: String, text: String)] = []
     private(set) var hasReadMore = false
+    var statsStackFrame: NSRect {
+        statsStack.frame
+    }
+
     var onPlay: (() -> Void)?
     var onOptions: (() -> Void)?
     var onOpenDescription: (() -> Void)?
@@ -47,6 +51,7 @@ final class HeroDetailsView: NSView {
 
         titleLabel.font = .systemFont(ofSize: 42, weight: .bold)
         titleLabel.textColor = Theme.nxWhite
+        titleLabel.isSelectable = false
         titleLabel.maximumNumberOfLines = 1
         titleLabel.usesSingleLineMode = true
         titleLabel.lineBreakMode = .byTruncatingTail
@@ -56,6 +61,7 @@ final class HeroDetailsView: NSView {
         chipsStack.orientation = .horizontal
         chipsStack.alignment = .centerY
         chipsStack.spacing = 10
+        chipsStack.setHuggingPriority(.required, for: .horizontal)
         chipsStack.translatesAutoresizingMaskIntoConstraints = false
 
         playButton.onActivate = { [weak self] in self?.onPlay?() }
@@ -66,6 +72,7 @@ final class HeroDetailsView: NSView {
         statsStack.orientation = .horizontal
         statsStack.alignment = .centerY
         statsStack.spacing = 10
+        statsStack.setHuggingPriority(.required, for: .horizontal)
         statsStack.setContentHuggingPriority(.required, for: .vertical)
         statsStack.setContentHuggingPriority(.required, for: .horizontal)
         statsStack.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -76,6 +83,7 @@ final class HeroDetailsView: NSView {
         actionsStack.orientation = .horizontal
         actionsStack.alignment = .centerY
         actionsStack.spacing = 12
+        actionsStack.setHuggingPriority(.required, for: .horizontal)
         actionsStack.setContentHuggingPriority(.required, for: .vertical)
         actionsStack.setContentHuggingPriority(.required, for: .horizontal)
         actionsStack.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -90,6 +98,7 @@ final class HeroDetailsView: NSView {
 
         descriptionLabel.font = .systemFont(ofSize: 22, weight: .regular)
         descriptionLabel.textColor = Theme.nxWhite.withAlphaComponent(0.92)
+        descriptionLabel.isSelectable = false
         descriptionLabel.maximumNumberOfLines = 4
         descriptionLabel.lineBreakMode = .byWordWrapping
         descriptionLabel.usesSingleLineMode = false
@@ -273,6 +282,8 @@ final class HeroDetailsView: NSView {
         pill.layer?.cornerCurve = .continuous
         pill.layer?.borderWidth = 1
         pill.layer?.borderColor = Theme.subtleBorder.cgColor
+        pill.setContentHuggingPriority(.required, for: .horizontal)
+        pill.setContentCompressionResistancePriority(.required, for: .horizontal)
         pill.translatesAutoresizingMaskIntoConstraints = false
 
         let label = NSTextField(labelWithString: text)
@@ -298,6 +309,8 @@ final class HeroDetailsView: NSView {
         pill.layer?.cornerCurve = .continuous
         pill.layer?.borderWidth = 1
         pill.layer?.borderColor = Theme.subtleBorder.cgColor
+        pill.setContentHuggingPriority(.required, for: .horizontal)
+        pill.setContentCompressionResistancePriority(.required, for: .horizontal)
         pill.translatesAutoresizingMaskIntoConstraints = false
 
         let iconView = NSImageView()
@@ -319,6 +332,9 @@ final class HeroDetailsView: NSView {
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 7
+        row.setHuggingPriority(.required, for: .horizontal)
+        row.setContentHuggingPriority(.required, for: .horizontal)
+        row.setContentCompressionResistancePriority(.required, for: .horizontal)
         row.translatesAutoresizingMaskIntoConstraints = false
         pill.addSubview(row)
 

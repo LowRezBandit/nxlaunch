@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-final class HeroScreenshotTileView: NSView {
+final class HeroScreenshotTileView: NSView, HoverResettable {
     private let imageView = NSImageView()
     private let moreScrim = NSView()
     private let moreLabel = NSTextField(labelWithString: "")
@@ -121,7 +121,7 @@ final class HeroScreenshotTileView: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -129,7 +129,13 @@ final class HeroScreenshotTileView: NSView {
         trackingAreaRef = area
     }
 
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         if !isFocused {
             applyVisualState(animated: true)
@@ -137,6 +143,11 @@ final class HeroScreenshotTileView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         if !isFocused {
             applyVisualState(animated: true)

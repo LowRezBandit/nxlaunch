@@ -23,7 +23,7 @@ final class ScreensaverView: NSView {
     private var allowNetwork = true
     private var bounceVelocity = CGPoint(x: 210, y: 155)
     private var bounceCount = 0
-    private var currentAccentColor: NSColor = Theme.nxCyan
+    private var currentAccentColor: NSColor = Theme.nxWhite
     private var isFadingOut = false
 
     private var items: [ScreensaverGameItem] = []
@@ -87,7 +87,7 @@ final class ScreensaverView: NSView {
         auraLayer.startPoint = CGPoint(x: 0.62, y: 0.48)
         auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
         auraLayer.colors = [
-            Theme.nxCyan.withAlphaComponent(0.22).cgColor,
+            Theme.nxWhite.withAlphaComponent(0.22).cgColor,
             Theme.background.withAlphaComponent(0.0).cgColor,
         ]
 
@@ -210,6 +210,7 @@ final class ScreensaverView: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        attractShowcase.layout(in: bounds)
         buildActiveRenderer(for: activeStyle)
         spotlightStage.layout(in: bounds, style: activeStyle, auraLayer: auraLayer)
         spotlightStage.container.setAffineTransform(.identity)
@@ -368,13 +369,13 @@ final class ScreensaverView: NSView {
             if currentStyle == .iconBounce {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                spotlightStage.setContents(icon: NSApp.applicationIconImage, accent: Theme.nxCyan)
+                spotlightStage.setContents(icon: NSApp.applicationIconImage, accent: Theme.nxWhite)
                 spotlightStage.container.opacity = 1.0
                 CATransaction.commit()
             } else {
                 spotlightStage.container.opacity = 0
             }
-            updateAura(color: Theme.nxCyan, animated: animated)
+            updateAura(color: Theme.nxWhite, animated: animated)
             return
         }
 
@@ -388,7 +389,7 @@ final class ScreensaverView: NSView {
         currentSpotlightIndex = nextIndex
 
         let item = items[nextIndex]
-        let accent = resolvedAccents[nextIndex] ?? Theme.nxCyan
+        let accent = resolvedAccents[nextIndex] ?? Theme.nxWhite
         let icon = resolvedIcons[nextIndex]
 
         applySpotlightVisuals(icon: icon, accent: accent, item: item, animated: animated)
@@ -590,7 +591,7 @@ final class ScreensaverView: NSView {
                 starfield.updateIcon(index: idx, image: image)
                 mosaicWall.updateIcon(index: idx, image: image)
                 if currentSpotlightIndex == idx {
-                    spotlightStage.setContents(icon: image, accent: accent ?? Theme.nxCyan)
+                    spotlightStage.setContents(icon: image, accent: accent ?? Theme.nxWhite)
                 }
                 CATransaction.commit()
             }

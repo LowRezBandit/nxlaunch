@@ -1,6 +1,6 @@
 import AppKit
 
-final class SettingsRowView: NSView {
+final class SettingsRowView: NSView, HoverResettable {
     private let titleLabel = NSTextField(labelWithString: "")
     private let valueStack = NSStackView()
     private let prevButton = NSButton()
@@ -120,9 +120,13 @@ final class SettingsRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard onSelect?() == true else { return }
+        guard CursorActivity.canHover(self, with: event), onSelect?() == true else { return }
         isHovered = true
         applySelectionStyle(isRowSelected)
+    }
+
+    func clearHoverState() {
+        clearHover()
     }
 
     func clearHover() {

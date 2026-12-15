@@ -1,6 +1,6 @@
 import AppKit
 
-final class OnboardingRowView: NSView {
+final class OnboardingRowView: NSView, HoverResettable {
     private let titleLabel = NSTextField(labelWithString: "")
     private let badgeLabel = NSTextField(labelWithString: "")
     private let checkIcon = NSImageView()
@@ -122,12 +122,18 @@ final class OnboardingRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         applyStyle()
         onSelect?()
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         applyStyle()
     }

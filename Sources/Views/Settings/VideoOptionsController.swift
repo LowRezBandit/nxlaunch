@@ -158,6 +158,119 @@ final class VideoOptionsController {
 
     // MARK: - Applying
 
+    func applyPendingChanges(from row: VideoOptionsView.Row) {
+        if let targetMode = pendingOption, let targetAudio = pendingAudioDevice {
+            applyCombinedChanges(mode: targetMode, audio: targetAudio, row: row)
+        } else if pendingOption != nil {
+            applyPendingMode(for: row)
+        } else if pendingAudioDevice != nil {
+            applyPendingAudioDevice()
+        } else {
+            SoundFX.play(.blocked)
+            Haptics.play(.bump)
+        }
+    }
+
+    private func applyCombinedChanges(
+        mode targetMode: DisplayModeOption,
+        audio targetAudio: AudioOutputDevice,
+        row: VideoOptionsView.Row
+    ) {
+        guard let displayManager, let displayID = loadedState?.displayID,
+              let audioOutputManager,
+              activity == nil,
+              !displayManager.isBusy,
+              !audioOutputManager.isBusy
+        else {
+            SoundFX.play(.blocked)
+            Haptics.play(.bump)
+            return
+        }
+        let previousMode = loadedState?.current
+        let previousAudioID = audioState?.defaultDeviceID
+        let hdrEnabled = loadedState?.hdrSupported == true ? loadedState?.hdrEnabled : nil
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        activity = row
+        errorMessage = nil
+        onStateChanged?(true)
+        onHintsChanged?()
+
+        Task { [weak self] in
+            do {
+                try await displayManager.apply(targetMode, on: displayID)
+                try await audioOutputManager.apply(targetAudio.id)
+            } catch {
+                guard let self else { return }
+                activity = nil
+                fail(error)
+                reload()
+                return
+            }
+            guard let self else { return }
+            activity = nil
+            pendingOption = nil
+            pendingAudioDevice = nil
+            reload()
+            guard let onRequestConfirmation else { return }
+            onRequestConfirmation(
+                "Keep these video & sound settings?",
+                "\(targetMode.consoleLabel) · \(targetAudio.name)"
+            ) { [weak self] keep in
+                guard let self else { return }
+                if keep {
+                    SoundFX.play(.success)
+                    onDisplayPreferenceConfirmed?(
+                        SavedDisplayPreference(
+                            identity: DisplayManager.displayIdentity(for: displayID),
+                            width: targetMode.resolution.width,
+                            height: targetMode.resolution.height,
+                            pixelWidth: targetMode.resolution.pixelWidth,
+                            pixelHeight: targetMode.resolution.pixelHeight,
+                            refreshRate: targetMode.refreshRate,
+                            hdrEnabled: hdrEnabled
+                        )
+                    )
+                    onAudioPreferenceConfirmed?(SavedAudioPreference(uid: targetAudio.uid, name: targetAudio.name))
+                } else {
+                    revertCombinedChanges(
+                        row: row, displayID: displayID, previousMode: previousMode, previousAudioID: previousAudioID
+                    )
+                }
+            }
+        }
+    }
+
+    private func revertCombinedChanges(
+        row: VideoOptionsView.Row,
+        displayID: CGDirectDisplayID,
+        previousMode: DisplayModeOption?,
+        previousAudioID: AudioDeviceID?
+    ) {
+        guard let displayManager, let audioOutputManager else { return }
+        activity = row
+        onStateChanged?(true)
+        Task { [weak self] in
+            do {
+                if let previousMode {
+                    try await displayManager.apply(previousMode, on: displayID)
+                } else {
+                    try await displayManager.restoreSnapshot()
+                }
+                if let previousAudioID {
+                    try await audioOutputManager.apply(previousAudioID)
+                } else {
+                    try await audioOutputManager.restoreSnapshot()
+                }
+            } catch {
+                self?.fail(error)
+            }
+            guard let self else { return }
+            activity = nil
+            reload()
+        }
+    }
+
     func applyPendingMode(for row: VideoOptionsView.Row) {
         guard let target = pendingOption else {
             SoundFX.play(.blocked)

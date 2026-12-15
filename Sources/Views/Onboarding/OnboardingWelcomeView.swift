@@ -51,6 +51,7 @@ final class OnboardingWelcomeView: NSView {
         let subtitle = NSTextField(wrappingLabelWithString: "Your nxnative game console experience for macOS.")
         subtitle.font = .systemFont(ofSize: 16, weight: .regular)
         subtitle.textColor = NSColor(white: 1.0, alpha: 0.65)
+        subtitle.isSelectable = false
         subtitle.alignment = .center
         subtitle.preferredMaxLayoutWidth = 580
 

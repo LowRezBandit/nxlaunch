@@ -11,7 +11,6 @@ final class LauncherView: NSView {
     private let footerView = LauncherFooterView()
     private let pageIndicator = PageIndicatorView()
     private var pageIndicatorVerticalConstraints: [NSLayoutConstraint] = []
-    private var pageIndicatorHorizontalConstraints: [NSLayoutConstraint] = []
 
     private var scrollLeadingConstraint: NSLayoutConstraint?
     private var scrollTrailingConstraint: NSLayoutConstraint?
@@ -29,6 +28,7 @@ final class LauncherView: NSView {
     private var heroSidePad: CGFloat = LauncherGridLayout.heroPadX
     private var heroItemGap: CGFloat = 76
     private var ambientDebounceTask: Task<Void, Never>?
+    private var isSettingsFocused = false
 
     var onSelectionChanged: ((GameEntry) -> Void)?
     var onCardActivated: (() -> Void)?
@@ -37,6 +37,7 @@ final class LauncherView: NSView {
     var onToggleSortAction: (() -> Void)?
     var onToggleViewAction: (() -> Void)?
     var onOpenSettingsAction: (() -> Void)?
+    var onChooseFolderAction: (() -> Void)?
     var onQuitAction: (() -> Void)?
     var onConfirmQuitAction: (() -> Void)?
     var onCancelQuitAction: (() -> Void)?
@@ -99,9 +100,11 @@ final class LauncherView: NSView {
             self?.handleScrollWheel(event)
         }
         addSubview(scrollController.scrollView)
+        statusBar.onOpenSettings = { [weak self] in self?.onOpenSettingsAction?() }
         addSubview(statusBar)
         addSubview(scrollController.scrollTrack)
 
+        emptyStateView.onChooseFolder = { [weak self] in self?.onChooseFolderAction?() }
         emptyStateView.onOpenSettings = { [weak self] in self?.onOpenSettingsAction?() }
         emptyStateView.onRescan = { [weak self] in self?.onRescanAction?() }
         addSubview(emptyStateView)
@@ -176,10 +179,6 @@ final class LauncherView: NSView {
             pageIndicator.centerXAnchor.constraint(equalTo: scrollController.scrollTrack.centerXAnchor),
             pageIndicator.centerYAnchor.constraint(equalTo: scrollController.scrollView.centerYAnchor),
         ]
-        pageIndicatorHorizontalConstraints = [
-            pageIndicator.centerXAnchor.constraint(equalTo: centerXAnchor),
-            pageIndicator.centerYAnchor.constraint(equalTo: footerView.pageStatusCenterYAnchor),
-        ]
         NSLayoutConstraint.activate(pageIndicatorVerticalConstraints)
 
         rebuildFooter()
@@ -222,7 +221,7 @@ final class LauncherView: NSView {
         footerView.onCardActivated = { [weak self] in self?.onCardActivated?() }
         footerView.onGameOptions = { [weak self] in self?.onGameOptionsAction?() }
         footerView.onPageForward = { [weak self] in self?.pageSelection(1) }
-        footerView.onOpenSettings = { [weak self] in self?.onOpenSettingsAction?() }
+        footerView.onSelectPage = { [weak self] page in self?.jumpToPage(page) }
         footerView.onQuit = { [weak self] in self?.onQuitAction?() }
         addSubview(footerView)
 
@@ -299,6 +298,9 @@ final class LauncherView: NSView {
         _ games: [GameEntry], config: LauncherConfig, selectedKey: String?, sortMode: SortMode,
         gridLayout: GridLayout
     ) {
+        if isSettingsFocused {
+            setSettingsFocused(false)
+        }
         let layoutChanged = self.gridLayout != gridLayout
         let outcome = LauncherCardSync.sync(
             LauncherCardSync.Request(
@@ -379,6 +381,9 @@ final class LauncherView: NSView {
 
     func setGridLayout(_ layout: GridLayout) {
         guard layout != gridLayout else { return }
+        if isSettingsFocused {
+            setSettingsFocused(false)
+        }
         gridLayout = layout
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.22
@@ -461,63 +466,52 @@ final class LauncherView: NSView {
 
     func handlePrimaryConfirm() {
         guard !isModalOpen else { return }
-        if gridLayout.isHero, heroStage.isExpanded, let zone = heroStage.focusZone {
-            switch zone {
-            case .actions(0): onCardActivated?()
-            case .actions(1): onGameOptionsAction?()
-            case .actions: break
-            case .readMore:
-                heroStage.openDescriptionModal(
-                    entry: selectedGame, isHero: gridLayout.isHero, status: lastControllerStatus
-                )
-            case let .screenshots(idx):
-                if heroStage.activeScreenshots.indices.contains(idx) {
-                    heroStage.openScreenshotLightbox(
-                        at: idx, isHero: gridLayout.isHero, status: lastControllerStatus
-                    )
-                }
-            }
+        if heroStage.handleExpandedConfirm(
+            entry: selectedGame,
+            isHero: gridLayout.isHero,
+            status: lastControllerStatus,
+            onPlay: onCardActivated,
+            onOptions: onGameOptionsAction
+        ) {
+            return
+        }
+        if isSettingsFocused {
+            onOpenSettingsAction?()
+            return
+        }
+        if cards.isEmpty {
+            onChooseFolderAction?()
             return
         }
         onCardActivated?()
     }
 
     func handleSecondaryBack() -> Bool {
-        if !heroStage.screenshotLightbox.isHidden {
-            heroStage.closeScreenshotLightbox()
-            return true
-        }
-        if !heroStage.descriptionModal.isHidden {
-            heroStage.closeDescriptionModal()
-            return true
-        }
-        if gridLayout.isHero, heroStage.isExpanded {
-            heroStage.collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
-            SoundFX.play(.cancel)
+        if isSettingsFocused {
+            setSettingsFocused(false)
+            SoundFX.play(.focus)
             Haptics.play(.tick)
             return true
         }
-        return false
+        return heroStage.handleSecondaryBack(cards: cards, selectedIndex: selectedIndex, isHero: gridLayout.isHero)
     }
 
     func moveSelection(_ dir: NavDirection, isRepeat: Bool = false) {
-        if !heroStage.screenshotLightbox.isHidden {
-            switch dir {
-            case .left: heroStage.screenshotLightbox.step(-1)
-            case .right: heroStage.screenshotLightbox.step(1)
-            case .up, .down: break
-            }
-            return
-        }
-        if !heroStage.descriptionModal.isHidden {
-            switch dir {
-            case .up: heroStage.descriptionModal.scrollBy(-64)
-            case .down: heroStage.descriptionModal.scrollBy(64)
-            case .left, .right: break
-            }
+        if heroStage.handleModalNavigation(dir) {
             return
         }
         guard !cards.isEmpty else { return }
+        if isSettingsFocused {
+            if dir == .down {
+                setSettingsFocused(false)
+                SoundFX.play(.focus)
+                Haptics.play(.tick)
+            } else if !isRepeat {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+            return
+        }
         if gridLayout.isHero, heroStage.isExpanded {
             heroStage.handleExpandedNavigation(dir, cards: cards, selectedIndex: selectedIndex)
             return
@@ -531,6 +525,12 @@ final class LauncherView: NSView {
         let next = LauncherGridLayout.nextIndex(
             for: dir, selectedIndex: selectedIndex, count: cards.count, gridLayout: gridLayout
         )
+        if dir == .up, next == selectedIndex, !isRepeat {
+            setSettingsFocused(true)
+            SoundFX.play(.focus)
+            Haptics.play(.tick)
+            return
+        }
         applyNewSelection(next, direction: dir, isRepeat: isRepeat)
     }
 
@@ -562,10 +562,18 @@ final class LauncherView: NSView {
 
     private func handleScrollWheel(_ event: NSEvent) {
         guard !isModalOpen, !cards.isEmpty else { return }
+        if gridLayout.isShelf {
+            let step = scrollController.shelfScrollStep(for: event)
+            guard step != 0 else { return }
+            let next = max(0, min(cards.count - 1, selectedIndex + step))
+            guard next != selectedIndex else { return }
+            applyNewSelection(next, direction: step > 0 ? .right : .left, isRepeat: true)
+            return
+        }
         let selectedMinY = cards.indices.contains(selectedIndex) ? cards[selectedIndex].frame.minY : 0
         let totalPages = Int(ceil(Double(cards.count) / Double(max(1, columns * visibleRows))))
         scrollController.handleScrollWheel(
-            event, isShelf: gridLayout.isShelf, selectedMinY: selectedMinY, totalPages: totalPages
+            event, isShelf: false, selectedMinY: selectedMinY, totalPages: totalPages
         )
     }
 
@@ -687,12 +695,12 @@ final class LauncherView: NSView {
     }
 
     func setBatteryDisplayMode(_ mode: BatteryDisplayMode) {
-        statusBar.setBatteryDisplayMode(mode, status: lastControllerStatus)
+        statusBar.setBatteryDisplayMode(mode)
+        footerView.setBatteryDisplayMode(mode, status: lastControllerStatus)
     }
 
     private func refreshStatusLabel() {
-        statusBar.refreshInputStatus(status: lastControllerStatus)
-        footerView.updateGameCount(cards.count)
+        footerView.refreshInputStatus(status: lastControllerStatus)
 
         guard isPaginated else {
             pageIndicator.isHidden = true
@@ -703,16 +711,12 @@ final class LauncherView: NSView {
         let zeroBasedPage = selectedIndex / pageSize
         let currentPage = zeroBasedPage + 1
         let totalPages = Int(ceil(Double(cards.count) / Double(pageSize)))
-        if totalPages <= 8 {
-            if gridLayout.isShelf {
-                NSLayoutConstraint.deactivate(pageIndicatorVerticalConstraints)
-                NSLayoutConstraint.activate(pageIndicatorHorizontalConstraints)
-                pageIndicator.update(currentPage: zeroBasedPage, totalPages: totalPages, axis: .horizontal)
-            } else {
-                NSLayoutConstraint.deactivate(pageIndicatorHorizontalConstraints)
-                NSLayoutConstraint.activate(pageIndicatorVerticalConstraints)
-                pageIndicator.update(currentPage: zeroBasedPage, totalPages: totalPages, axis: .vertical)
-            }
+        if gridLayout.isShelf {
+            pageIndicator.isHidden = true
+            footerView.setPageStatus(currentPage: currentPage, totalPages: totalPages, showDots: true)
+        } else if totalPages <= 8 {
+            NSLayoutConstraint.activate(pageIndicatorVerticalConstraints)
+            pageIndicator.update(currentPage: zeroBasedPage, totalPages: totalPages, axis: .vertical)
             footerView.setPageStatus(currentPage: 0, totalPages: nil)
         } else {
             pageIndicator.isHidden = true
@@ -787,13 +791,10 @@ final class LauncherView: NSView {
     }
 
     func screensaverItems(state: LauncherState) -> [ScreensaverGameItem] {
-        cards.map { card in
-            let key = LauncherState.key(for: card.entry)
-            return ScreensaverGameItem(
-                entry: card.entry,
-                icon: card.currentImage,
-                accentColor: card.currentAccentColorIfLoaded,
-                playTimeSeconds: state.playTimeSeconds[key]
+        cards.map {
+            ScreensaverGameItem(
+                entry: $0.entry, icon: $0.currentImage, accentColor: $0.currentAccentColorIfLoaded,
+                playTimeSeconds: state.playTimeSeconds[LauncherState.key(for: $0.entry)]
             )
         }
     }
@@ -806,6 +807,22 @@ final class LauncherView: NSView {
         statusBar.resumeClock()
     }
 
+    func clearSettingsFocus() {
+        setSettingsFocused(false)
+    }
+
+    private func setSettingsFocused(_ focused: Bool) {
+        guard isSettingsFocused != focused else { return }
+        isSettingsFocused = focused
+        statusBar.setSettingsFocused(focused)
+        if cards.indices.contains(selectedIndex) {
+            cards[selectedIndex].setSelected(
+                !focused, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: true
+            )
+        }
+        rebuildFooter()
+    }
+
     private func rebuildFooter() {
         footerView.rebuildHints(
             LauncherFooterView.HintContext(
@@ -814,6 +831,8 @@ final class LauncherView: NSView {
                 isHeroExpanded: heroStage.isExpanded,
                 focusZone: heroStage.focusZone,
                 isPaginated: isPaginated,
+                hasGames: !cards.isEmpty,
+                isSettingsFocused: isSettingsFocused,
                 glyphs: currentGlyphs,
                 isControllerConnected: isControllerConnected
             )

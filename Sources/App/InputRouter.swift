@@ -146,7 +146,7 @@ final class InputRouter {
             }
             return
         }
-        NSCursor.setHiddenUntilMouseMoves(true)
+        CursorActivity.hideUntilMouseMoves()
         if d.isFolderPickerOpen {
             switch dir {
             case .up: d.folderPickerView.moveSelection(-1)
@@ -241,7 +241,7 @@ final class InputRouter {
         guard !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isGameOptionsOpen,
               !d.launcherView.isModalOpen
         else { return }
-        NSCursor.setHiddenUntilMouseMoves(true)
+        CursorActivity.hideUntilMouseMoves()
         d.launcherView.pageSelection(delta)
     }
 
@@ -269,6 +269,9 @@ final class InputRouter {
                 d.cancelActiveLaunch()
             }
             return
+        }
+        if (123 ... 126).contains(keyCode) {
+            CursorActivity.hideUntilMouseMoves()
         }
         if d.isFolderPickerOpen {
             switch keyCode {

@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// Bottom launcher bar containing game count, sort/view mode pills, pagination status, and action hints.
+/// Bottom launcher bar containing input status, compact sort/view icons, pagination, and action hints.
 final class LauncherFooterView: NSView {
     struct HintContext {
         let sortMode: SortMode
@@ -9,6 +9,8 @@ final class LauncherFooterView: NSView {
         let isHeroExpanded: Bool
         let focusZone: HeroFocusZone?
         let isPaginated: Bool
+        let hasGames: Bool
+        let isSettingsFocused: Bool
         let glyphs: ControllerGlyphs
         let isControllerConnected: Bool
     }
@@ -20,17 +22,50 @@ final class LauncherFooterView: NSView {
     var onCardActivated: (() -> Void)?
     var onGameOptions: (() -> Void)?
     var onPageForward: (() -> Void)?
-    var onOpenSettings: (() -> Void)?
+    var onSelectPage: ((Int) -> Void)?
     var onQuit: (() -> Void)?
 
-    private let gameCountLabel = NSTextField(labelWithString: "")
+    private let inputStatusStrip = InputStatusStripView()
+    private let dividerView = NSView()
     private let bottomLeftStack = NSStackView()
-    private let modeHintsStack = NSStackView()
+    private let modeIconsStack = NSStackView()
+    private let sortButton = FooterIconButton()
+    private let viewButton = FooterIconButton()
     private let footerStack = NSStackView()
+    private let centerSlot = NSStackView()
+    private let pageDotsView = PageIndicatorView()
     private let pageStatusLabel = NSTextField(labelWithString: "")
+    private var pageStatusLeadingConstraint: NSLayoutConstraint?
+    private var pageStatusTrailingConstraint: NSLayoutConstraint?
 
-    var pageStatusCenterYAnchor: NSLayoutYAxisAnchor {
-        footerStack.centerYAnchor
+    private enum CompactionTier: Equatable {
+        case full
+        case compact
+        case narrow
+    }
+
+    private var compactionTier: CompactionTier = .full
+    private var prefersDots = false
+    private var cachedTotalPages: Int?
+    private var hasGames = true
+    private var fullModeWidth: CGFloat = 0
+    private var fullFooterWidth: CGFloat = 0
+
+    /// Expose frames for layout verification tests.
+    var bottomLeftFrame: NSRect {
+        bottomLeftStack.frame
+    }
+
+    var pageStatusFrame: NSRect {
+        centerSlot.frame
+    }
+
+    var isPageStatusHidden: Bool {
+        centerSlot.isHidden
+    }
+
+    var footerStackFrame: NSRect {
+        footerStack.frame
     }
 
     override init(frame frameRect: NSRect) {
@@ -46,40 +81,83 @@ final class LauncherFooterView: NSView {
     private func setup() {
         translatesAutoresizingMaskIntoConstraints = false
 
-        gameCountLabel.font = .systemFont(ofSize: 18, weight: .medium)
-        gameCountLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
-        gameCountLabel.alignment = .left
-        gameCountLabel.translatesAutoresizingMaskIntoConstraints = false
+        dividerView.wantsLayer = true
+        dividerView.layer?.backgroundColor = Theme.subtleBorder.cgColor
+        dividerView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            dividerView.widthAnchor.constraint(equalToConstant: 1),
+            dividerView.heightAnchor.constraint(equalToConstant: 18),
+        ])
 
-        modeHintsStack.orientation = .horizontal
-        modeHintsStack.spacing = 18
-        modeHintsStack.alignment = .centerY
+        sortButton.onActivate = { [weak self] in self?.onToggleSort?() }
+        viewButton.onActivate = { [weak self] in self?.onToggleView?() }
+
+        modeIconsStack.orientation = .horizontal
+        modeIconsStack.spacing = 6
+        modeIconsStack.alignment = .centerY
+        modeIconsStack.setHuggingPriority(.required, for: .horizontal)
+        modeIconsStack.setContentHuggingPriority(.required, for: .horizontal)
+        modeIconsStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        modeIconsStack.addArrangedSubview(sortButton)
+        modeIconsStack.addArrangedSubview(viewButton)
 
         bottomLeftStack.orientation = .horizontal
-        bottomLeftStack.spacing = 20
+        bottomLeftStack.spacing = 14
         bottomLeftStack.alignment = .centerY
+        bottomLeftStack.setHuggingPriority(.required, for: .horizontal)
+        bottomLeftStack.setContentHuggingPriority(.required, for: .horizontal)
+        bottomLeftStack.setContentCompressionResistancePriority(.required, for: .horizontal)
         bottomLeftStack.translatesAutoresizingMaskIntoConstraints = false
-        bottomLeftStack.addArrangedSubview(gameCountLabel)
-        bottomLeftStack.addArrangedSubview(modeHintsStack)
+        bottomLeftStack.addArrangedSubview(inputStatusStrip)
+        bottomLeftStack.addArrangedSubview(dividerView)
+        bottomLeftStack.addArrangedSubview(modeIconsStack)
         addSubview(bottomLeftStack)
+
+        pageDotsView.translatesAutoresizingMaskIntoConstraints = false
+        pageDotsView.onSelectPage = { [weak self] page in self?.onSelectPage?(page) }
+        pageDotsView.isHidden = true
 
         pageStatusLabel.font = .monospacedDigitSystemFont(ofSize: 18, weight: .medium)
         pageStatusLabel.textColor = Theme.nxWhite.withAlphaComponent(0.90)
         pageStatusLabel.alignment = .center
         pageStatusLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(pageStatusLabel)
+        pageStatusLabel.isHidden = true
+
+        centerSlot.orientation = .horizontal
+        centerSlot.alignment = .centerY
+        centerSlot.spacing = 0
+        centerSlot.translatesAutoresizingMaskIntoConstraints = false
+        centerSlot.addArrangedSubview(pageDotsView)
+        centerSlot.addArrangedSubview(pageStatusLabel)
+        centerSlot.isHidden = true
+        addSubview(centerSlot)
 
         footerStack.orientation = .horizontal
         footerStack.spacing = 20
         footerStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(footerStack)
 
+        let pageCenterX = centerSlot.centerXAnchor.constraint(equalTo: centerXAnchor)
+        pageCenterX.priority = .defaultHigh
+
+        let pageLeading = centerSlot.leadingAnchor.constraint(
+            greaterThanOrEqualTo: bottomLeftStack.trailingAnchor, constant: 18
+        )
+        let pageTrailing = footerStack.leadingAnchor.constraint(
+            greaterThanOrEqualTo: centerSlot.trailingAnchor, constant: 18
+        )
+        pageStatusLeadingConstraint = pageLeading
+        pageStatusTrailingConstraint = pageTrailing
+
         NSLayoutConstraint.activate([
             bottomLeftStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
             bottomLeftStack.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
+            bottomLeftStack.trailingAnchor.constraint(
+                lessThanOrEqualTo: footerStack.leadingAnchor, constant: -18
+            ),
 
-            pageStatusLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
-            pageStatusLabel.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
+            pageCenterX,
+            centerSlot.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
 
             footerStack.topAnchor.constraint(equalTo: topAnchor),
             footerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48),
@@ -87,14 +165,32 @@ final class LauncherFooterView: NSView {
         ])
     }
 
-    func updateGameCount(_ count: Int) {
-        gameCountLabel.stringValue = "\(count) \(count == 1 ? "game" : "games")"
+    override func layout() {
+        applyCompactionIfNeeded()
+        super.layout()
     }
 
-    func setPageStatus(currentPage: Int, totalPages: Int?) {
-        guard let totalPages else {
+    func setBatteryDisplayMode(_ mode: BatteryDisplayMode, status: ControllerStatus?) {
+        inputStatusStrip.setBatteryDisplayMode(mode, status: status)
+        needsLayout = true
+    }
+
+    func refreshInputStatus(status: ControllerStatus?) {
+        inputStatusStrip.refresh(status: status)
+        needsLayout = true
+    }
+
+    func setPageStatus(currentPage: Int, totalPages: Int?, showDots: Bool = false) {
+        cachedTotalPages = totalPages
+        prefersDots = showDots
+        guard let totalPages, totalPages > 1 else {
             pageStatusLabel.stringValue = ""
             pageStatusLabel.isHidden = true
+            pageDotsView.isHidden = true
+            centerSlot.isHidden = true
+            pageStatusLeadingConstraint?.isActive = false
+            pageStatusTrailingConstraint?.isActive = false
+            needsLayout = true
             return
         }
         let font = NSFont.monospacedDigitSystemFont(ofSize: 18, weight: .semibold)
@@ -110,7 +206,27 @@ final class LauncherFooterView: NSView {
             )
         )
         pageStatusLabel.attributedStringValue = attr
-        pageStatusLabel.isHidden = false
+
+        if showDots, totalPages <= 8 {
+            pageDotsView.update(
+                currentPage: max(0, currentPage - 1), totalPages: totalPages, axis: .horizontal
+            )
+        } else {
+            pageDotsView.isHidden = true
+        }
+
+        centerSlot.isHidden = false
+        pageStatusLeadingConstraint?.isActive = true
+        pageStatusTrailingConstraint?.isActive = true
+        applyCenterPaginationMode(forceCompactText: false)
+        needsLayout = true
+    }
+
+    private func applyCenterPaginationMode(forceCompactText: Bool) {
+        guard let totalPages = cachedTotalPages, totalPages > 1 else { return }
+        let useDots = prefersDots && totalPages <= 8 && !forceCompactText
+        pageDotsView.isHidden = !useDots
+        pageStatusLabel.isHidden = useDots
     }
 
     func pulseStatusBadge() {
@@ -124,41 +240,219 @@ final class LauncherFooterView: NSView {
     }
 
     func rebuildHints(_ context: HintContext) {
-        let glyphs = context.glyphs
-        let modeHints: [(symbol: String, inlineIcon: NSImage?, controllerText: String, keyboardText: String, suffixText: String?, action: (() -> Void)?)] = [
-            (glyphs.y, nil, "Sort: \(context.sortMode.label)", "Sort: \(context.sortMode.label) (Tab)", nil, { [weak self] in self?.onToggleSort?() }),
-            (glyphs.grid, HintStackBuilder.viewModeIcon(for: context.gridLayout), "View:", "View:", "(G)", { [weak self] in self?.onToggleView?() }),
-        ]
-        HintStackBuilder.populateHintStack(
-            modeHintsStack, hints: modeHints, isControllerConnected: context.isControllerConnected, fontSize: 18, glyphSize: 22
+        hasGames = context.hasGames
+        let sortImage = HintStackBuilder.sortModeIcon(for: context.sortMode)
+        sortButton.setImage(sortImage, tooltip: "Sort: \(context.sortMode.label) (Tab)")
+        viewButton.setImage(
+            HintStackBuilder.viewModeIcon(for: context.gridLayout), tooltip: "Switch View (G)"
         )
 
-        var footerHints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)]
-        if context.gridLayout.isHero, context.isHeroExpanded {
-            let primaryLabel = switch context.focusZone {
-            case .actions(1): "Options"
-            case .readMore: "Read"
-            case .screenshots: "View"
-            default: "Play"
-            }
+        dividerView.isHidden = !context.hasGames
+        modeIconsStack.isHidden = !context.hasGames
+        fullModeWidth = context.hasGames ? modeIconsStack.fittingSize.width : 0
+
+        footerStack.spacing = 20
+        populateFooterHints(context)
+        fullFooterWidth = footerStack.fittingSize.width
+
+        compactionTier = .full
+        bottomLeftStack.spacing = 14
+        applyCenterPaginationMode(forceCompactText: false)
+        applyCompactionIfNeeded()
+    }
+
+    private func populateFooterHints(_ context: HintContext) {
+        let glyphs = context.glyphs
+        var footerHints:
+            [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)]
+        if context.isSettingsFocused {
             footerHints = [
-                (glyphs.a, primaryLabel, "\(primaryLabel) (Return)", { [weak self] in self?.onPrimaryConfirm?() }),
-                (glyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptions?() }),
+                (glyphs.a, "Settings", "Settings (Return)", { [weak self] in self?.onPrimaryConfirm?() }),
                 (glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() }),
             ]
-        } else {
+        } else if context.gridLayout.isHero, context.isHeroExpanded {
+            let primaryLabel =
+                switch context.focusZone {
+                case .actions(1): "Game Options"
+                case .readMore: "Read"
+                case .screenshots: "View"
+                default: "Play"
+                }
             footerHints = [
-                (glyphs.a, "Play", "Play (Return)", { [weak self] in self?.onCardActivated?() }),
-                (glyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptions?() }),
+                (
+                    glyphs.a, primaryLabel, "\(primaryLabel) (Return)",
+                    { [weak self] in self?.onPrimaryConfirm?() }
+                ),
             ]
-            if context.isPaginated {
-                footerHints.append((glyphs.lb, "Page", "Page (PgUp/PgDn)", { [weak self] in self?.onPageForward?() }))
+            if case .actions(1) = context.focusZone {
+                // Primary action already opens Game Options; avoid repeating it on X/O.
+            } else {
+                footerHints.append(
+                    (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                )
             }
-            footerHints.append((glyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettings?() }))
+            footerHints.append(
+                (glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() })
+            )
+        } else {
+            footerHints = []
+            if context.hasGames {
+                footerHints.append(
+                    (glyphs.a, "Play", "Play (Return)", { [weak self] in self?.onCardActivated?() })
+                )
+                footerHints.append(
+                    (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                )
+            }
             footerHints.append((glyphs.b, "Quit", "Quit (Esc)", { [weak self] in self?.onQuit?() }))
         }
         HintStackBuilder.populateHintStack(
-            footerStack, hints: footerHints, isControllerConnected: context.isControllerConnected, fontSize: 18, glyphSize: 22
+            footerStack, hints: footerHints, isControllerConnected: context.isControllerConnected,
+            fontSize: 18, glyphSize: 22
         )
+    }
+
+    private func applyCompactionIfNeeded() {
+        let width = bounds.width
+        guard width > 0 else { return }
+
+        let horizontalMargins: CGFloat = 96
+        let hasDots = prefersDots && (cachedTotalPages ?? 0) <= 8 && !centerSlot.isHidden
+        let dotsReserve: CGFloat =
+            centerSlot.isHidden
+                ? 18
+                : ((hasDots ? pageDotsView.fittingSize.width : pageStatusLabel.intrinsicContentSize.width)
+                    + 36)
+        let textReserve: CGFloat =
+            centerSlot.isHidden
+                ? 18
+                : (pageStatusLabel.intrinsicContentSize.width + 36)
+
+        let inputWidth = inputStatusStrip.fittingSize.width
+        let leftWidth = inputWidth + (hasGames ? (14 + 1 + 14 + fullModeWidth) : 0)
+        let fullRequired = horizontalMargins + leftWidth + dotsReserve + fullFooterWidth
+
+        let compactFooterWidth = max(0, fullFooterWidth - 16)
+        let compactRequired = horizontalMargins + leftWidth + dotsReserve + compactFooterWidth
+
+        let targetTier: CompactionTier =
+            if width >= fullRequired {
+                .full
+            } else if width >= compactRequired {
+                .compact
+            } else {
+                .narrow
+            }
+
+        let shouldHideModeIcons =
+            !hasGames
+                || (targetTier == .narrow
+                    && (horizontalMargins + leftWidth + textReserve + compactFooterWidth) > width)
+        let shouldForceCompactText = targetTier == .narrow && hasDots
+
+        let isStateUnchanged =
+            targetTier == compactionTier
+                && modeIconsStack.isHidden == shouldHideModeIcons
+                && pageStatusLabel.isHidden != shouldForceCompactText
+        guard !isStateUnchanged else { return }
+
+        compactionTier = targetTier
+        switch targetTier {
+        case .full:
+            dividerView.isHidden = !hasGames
+            modeIconsStack.isHidden = !hasGames
+            bottomLeftStack.spacing = 14
+            footerStack.spacing = 20
+            applyCenterPaginationMode(forceCompactText: false)
+        case .compact:
+            dividerView.isHidden = !hasGames
+            modeIconsStack.isHidden = !hasGames
+            bottomLeftStack.spacing = 10
+            footerStack.spacing = 12
+            applyCenterPaginationMode(forceCompactText: false)
+        case .narrow:
+            dividerView.isHidden = shouldHideModeIcons
+            modeIconsStack.isHidden = shouldHideModeIcons
+            bottomLeftStack.spacing = 10
+            footerStack.spacing = 12
+            applyCenterPaginationMode(forceCompactText: true)
+        }
+    }
+}
+
+/// Compact icon-only footer button with hover highlight and pointing-hand cursor.
+private final class FooterIconButton: NSView, HoverResettable {
+    var onActivate: (() -> Void)?
+
+    private let iconView = NSImageView()
+    private var trackingAreaRef: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+
+        iconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(iconView)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 38),
+            heightAnchor.constraint(equalToConstant: 34),
+            iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    func setImage(_ image: NSImage?, tooltip: String) {
+        iconView.image = image
+        iconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+        toolTip = tooltip
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.12).cgColor
+        iconView.contentTintColor = .white
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        layer?.backgroundColor = nil
+        iconView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate?()
     }
 }

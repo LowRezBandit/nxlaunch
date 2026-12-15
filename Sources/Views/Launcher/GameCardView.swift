@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-final class GameCardView: NSView {
+final class GameCardView: NSView, HoverResettable {
     private static let highlightBorderWidth: CGFloat = 4.0
 
     let entry: GameEntry
@@ -113,9 +113,6 @@ final class GameCardView: NSView {
         let boxX = floor((bounds.width - iconSize) / 2)
         let boxY = titleH + minGap + scaleExpand
 
-        titleLabel.font = .systemFont(ofSize: fontSize, weight: .semibold)
-        cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
-
         // CALayer borders draw inward, so inset by border width + equal padding
         let borderWidth = min(5.0, max(2.5, round(iconSize * 0.022 * 2) / 2))
         let inset = borderWidth * 2
@@ -123,24 +120,26 @@ final class GameCardView: NSView {
         // Match nxCompile's 185.4 / 824 = 0.225 squircle ratio with concentric outer ring corners
         let imageRadius = imageSize * 0.225
         let outerRadius = imageRadius + inset
-        cardBox.layer?.cornerRadius = outerRadius
-        imageView.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
-        imageView.layer?.cornerRadius = imageRadius
+        // Oversize by sqrt(2) so 360-degree rotation never exposes corners
+        let diag = ceil(iconSize * 1.45)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        titleLabel.font = .systemFont(ofSize: fontSize, weight: .semibold)
+        cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
+        cardBox.layer?.cornerRadius = outerRadius
+        imageView.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
+        imageView.layer?.cornerRadius = imageRadius
         borderContainerLayer.frame = cardBox.bounds
         borderMaskLayer.frame = cardBox.bounds
         borderMaskLayer.borderWidth = borderWidth
         borderMaskLayer.cornerRadius = outerRadius
-        // Oversize by sqrt(2) so 360-degree rotation never exposes corners
-        let diag = ceil(iconSize * 1.45)
         borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
         borderGradientLayer.position = CGPoint(x: cardBox.bounds.midX, y: cardBox.bounds.midY)
-        CATransaction.commit()
-
         titleClipView.isHidden = heroZoom
         titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
+        CATransaction.commit()
+
         GameCardIconLoader.updateTitleMarquee(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
         applySelectionTransform(animated: false)
     }
@@ -191,6 +190,7 @@ final class GameCardView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         if !isSelected {
             applySelectionTransform(animated: true)
@@ -198,6 +198,11 @@ final class GameCardView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         if !isSelected {
             applySelectionTransform(animated: true)
@@ -310,7 +315,10 @@ final class GameCardView: NSView {
                 apply()
             }
         } else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             apply()
+            CATransaction.commit()
         }
 
         layer?.removeAnimation(forKey: "glowPulse")

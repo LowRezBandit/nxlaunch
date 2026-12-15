@@ -46,6 +46,9 @@ final class LauncherOverlayCoordinator {
     }
 
     func setQuitPromptVisible(_ visible: Bool) {
+        if visible {
+            CursorActivity.clearAllHoverStates()
+        }
         quitPrompt.setVisible(visible)
     }
 

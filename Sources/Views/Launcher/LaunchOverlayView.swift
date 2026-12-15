@@ -155,6 +155,7 @@ final class LaunchOverlayView: NSView {
 
         titleLabel.font = .systemFont(ofSize: 34, weight: .bold)
         titleLabel.textColor = Theme.nxWhite
+        titleLabel.isSelectable = false
         titleLabel.alignment = .center
         titleLabel.maximumNumberOfLines = 2
         titleLabel.lineBreakMode = .byTruncatingTail

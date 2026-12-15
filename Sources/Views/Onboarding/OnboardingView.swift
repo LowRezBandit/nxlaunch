@@ -488,6 +488,7 @@ final class OnboardingView: NSView {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: 16, weight: .regular)
         label.textColor = NSColor(white: 1.0, alpha: 0.65)
+        label.isSelectable = false
         label.alignment = .center
         label.preferredMaxLayoutWidth = 580
         return label
@@ -540,12 +541,12 @@ final class OnboardingView: NSView {
 
     private func updateHints() {
         let backLabel = step == .welcome ? "Skip" : "Back"
-        var hints: [(symbol: String, controllerText: String, keyboardText: String)] = []
+        var hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = []
         if step == .folder {
-            hints.append(("dpad", "Navigate", "Arrows: Navigate"))
+            hints.append(HintStackBuilder.item(symbol: "dpad", label: "Navigate", key: "Arrows"))
         }
-        hints.append((controllerStatus.glyphs.a, "Select", "Return: Select"))
-        hints.append((controllerStatus.glyphs.b, backLabel, "Esc: \(backLabel)"))
+        hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.a, label: "Select", key: "Return"))
+        hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.b, label: backLabel, key: "Esc"))
         HintStackBuilder.populateHintStack(
             hintsStack, hints: hints, isControllerConnected: controllerStatus.connected
         )

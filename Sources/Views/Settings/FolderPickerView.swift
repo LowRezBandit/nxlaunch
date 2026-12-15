@@ -408,12 +408,24 @@ final class FolderPickerView: NSView {
     }
 
     private func updateHints() {
-        let hints: [(symbol: String, controllerText: String, keyboardText: String)] = [
-            ("dpad", "Navigate", "Arrows: Navigate"),
-            (controllerStatus.glyphs.a, "Open / Select", "Return: Open / Select"),
-            (controllerStatus.glyphs.x, "Up", "Backspace: Up"),
-            (controllerStatus.glyphs.y, "Use Folder", "Tab: Use Folder"),
-            (controllerStatus.glyphs.b, "Cancel", "Esc: Cancel"),
+        let hints = [
+            HintStackBuilder.item(symbol: "dpad", label: "Navigate", key: "Arrows"),
+            HintStackBuilder.item(
+                symbol: controllerStatus.glyphs.a, label: "Open / Select", key: "Return",
+                action: { [weak self] in self?.confirmCurrentRow() }
+            ),
+            HintStackBuilder.item(
+                symbol: controllerStatus.glyphs.x, label: "Up", key: "Backspace",
+                action: { [weak self] in self?.goUp() }
+            ),
+            HintStackBuilder.item(
+                symbol: controllerStatus.glyphs.y, label: "Use Folder", key: "Tab",
+                action: { [weak self] in self?.selectCurrentFolder() }
+            ),
+            HintStackBuilder.item(
+                symbol: controllerStatus.glyphs.b, label: "Cancel", key: "Esc",
+                action: { [weak self] in self?.handleCancel() }
+            ),
         ]
         HintStackBuilder.populateHintStack(
             hintsStack,

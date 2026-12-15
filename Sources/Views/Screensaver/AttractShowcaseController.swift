@@ -19,7 +19,6 @@ final class AttractShowcaseController {
 
     init() {
         backdropContainer.masksToBounds = true
-        backdropContainer.opacity = 0
 
         for imgLayer in [layerA, layerB] {
             imgLayer.contentsGravity = .resizeAspectFill

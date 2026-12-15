@@ -6,9 +6,31 @@ final class ScreenshotLightboxView: NSView {
     private let loadingSpinner = NSProgressIndicator()
     private let counterPill = NSView()
     private let counterLabel = NSTextField(labelWithString: "")
-    private let prevButton = NSButton()
-    private let nextButton = NSButton()
-    private let closeButton = NSButton()
+    private let prevButton = ModalIconButton(
+        symbol: "chevron.left.circle.fill",
+        accessibilityDescription: "Previous Screenshot",
+        pointSize: 28,
+        buttonSize: 44,
+        restAlpha: 0.85,
+        hoverAlpha: 1.0
+    )
+    private let nextButton = ModalIconButton(
+        symbol: "chevron.right.circle.fill",
+        accessibilityDescription: "Next Screenshot",
+        pointSize: 28,
+        buttonSize: 44,
+        restAlpha: 0.85,
+        hoverAlpha: 1.0
+    )
+    private let closeButton = ModalIconButton(
+        symbol: "xmark.circle.fill",
+        accessibilityDescription: "Close Gallery",
+        pointSize: 28,
+        buttonSize: 36,
+        restAlpha: 0.85,
+        hoverAlpha: 1.0,
+        toolTip: "Close (Esc)"
+    )
     private let hintsStack = NSStackView()
     private var images: [NSImage] = []
     private var totalCount = 0
@@ -77,9 +99,9 @@ final class ScreenshotLightboxView: NSView {
         counterPill.addSubview(counterLabel)
         addSubview(counterPill)
 
-        configureNavButton(prevButton, symbol: "chevron.left.circle.fill", action: #selector(handlePrev))
-        configureNavButton(nextButton, symbol: "chevron.right.circle.fill", action: #selector(handleNext))
-        configureNavButton(closeButton, symbol: "xmark.circle.fill", action: #selector(handleClose))
+        prevButton.onTap = { [weak self] in self?.step(-1) }
+        nextButton.onTap = { [weak self] in self?.step(1) }
+        closeButton.onTap = { [weak self] in self?.onClose?() }
         addSubview(prevButton)
         addSubview(nextButton)
         addSubview(closeButton)
@@ -105,18 +127,12 @@ final class ScreenshotLightboxView: NSView {
 
             prevButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 32),
             prevButton.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
-            prevButton.widthAnchor.constraint(equalToConstant: 44),
-            prevButton.heightAnchor.constraint(equalToConstant: 44),
 
             nextButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -32),
             nextButton.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
-            nextButton.widthAnchor.constraint(equalToConstant: 44),
-            nextButton.heightAnchor.constraint(equalToConstant: 44),
 
             closeButton.topAnchor.constraint(equalTo: topAnchor, constant: 28),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36),
-            closeButton.widthAnchor.constraint(equalToConstant: 36),
-            closeButton.heightAnchor.constraint(equalToConstant: 36),
 
             counterLabel.leadingAnchor.constraint(equalTo: counterPill.leadingAnchor, constant: 14),
             counterLabel.trailingAnchor.constraint(equalTo: counterPill.trailingAnchor, constant: -14),
@@ -131,18 +147,6 @@ final class ScreenshotLightboxView: NSView {
         ])
     }
 
-    private func configureNavButton(_ button: NSButton, symbol: String, action: Selector) {
-        button.bezelStyle = .regularSquare
-        button.isBordered = false
-        button.title = ""
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 28, weight: .medium))
-        button.contentTintColor = Theme.nxWhite.withAlphaComponent(0.85)
-        button.target = self
-        button.action = action
-        button.translatesAutoresizingMaskIntoConstraints = false
-    }
-
     struct PresentationRequest {
         let images: [NSImage]
         let totalCount: Int
@@ -155,6 +159,7 @@ final class ScreenshotLightboxView: NSView {
     func present(_ request: PresentationRequest) {
         let resolvedTotal = max(request.images.count, request.totalCount)
         guard resolvedTotal > 0 else { return }
+        CursorActivity.clearAllHoverStates()
         images = request.images
         totalCount = resolvedTotal
         titleID = request.titleID
@@ -308,17 +313,5 @@ final class ScreenshotLightboxView: NSView {
         if !imageView.frame.contains(pt) {
             onClose?()
         }
-    }
-
-    @objc private func handlePrev() {
-        step(-1)
-    }
-
-    @objc private func handleNext() {
-        step(1)
-    }
-
-    @objc private func handleClose() {
-        onClose?()
     }
 }

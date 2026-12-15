@@ -1,7 +1,7 @@
 import AppKit
 
 /// Hoverable shortcut chip button used in the folder picker header.
-final class ShortcutChipButton: NSView {
+final class ShortcutChipButton: NSView, HoverResettable {
     private let label = NSTextField(labelWithString: "")
     private let iconView = NSImageView()
     private let onTap: () -> Void
@@ -62,11 +62,17 @@ final class ShortcutChipButton: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         applyStyle()
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         applyStyle()
     }
@@ -86,7 +92,7 @@ final class ShortcutChipButton: NSView {
 }
 
 /// Interactive row view representing a folder, shortcut, or action inside `FolderPickerView`.
-final class FolderPickerRowView: NSView {
+final class FolderPickerRowView: NSView, HoverResettable {
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
@@ -164,12 +170,18 @@ final class FolderPickerRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         applyStyle()
         onSelect?()
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         applyStyle()
     }

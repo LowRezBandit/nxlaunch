@@ -2,14 +2,22 @@ import AppKit
 
 /// Empty-library placeholder displaying the configured search paths and quick action hints.
 final class LauncherEmptyStateView: NSStackView {
+    var onChooseFolder: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onRescan: (() -> Void)?
 
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
-    private let pathPill = NSView()
-    private let pathLabel = NSTextField(labelWithString: "")
+    private let pathPill = EmptyPathPillView()
     private let hintsStack = NSStackView()
+
+    var hintsStackFrame: NSRect {
+        hintsStack.frame
+    }
+
+    var pathPillFrame: NSRect {
+        pathPill.frame
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -38,32 +46,14 @@ final class LauncherEmptyStateView: NSStackView {
         titleLabel.alignment = .center
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        pathPill.wantsLayer = true
-        pathPill.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
-        pathPill.layer?.cornerRadius = 10
-        pathPill.layer?.cornerCurve = .continuous
-        pathPill.layer?.borderWidth = 1
-        pathPill.layer?.borderColor = Theme.subtleBorder.cgColor
-        pathPill.translatesAutoresizingMaskIntoConstraints = false
-
-        pathLabel.font = .monospacedSystemFont(ofSize: 15, weight: .medium)
-        pathLabel.textColor = Theme.mutedText
-        pathLabel.alignment = .center
-        pathLabel.lineBreakMode = .byTruncatingMiddle
-        pathLabel.translatesAutoresizingMaskIntoConstraints = false
-        pathPill.addSubview(pathLabel)
-        NSLayoutConstraint.activate([
-            pathLabel.topAnchor.constraint(equalTo: pathPill.topAnchor, constant: 7),
-            pathLabel.bottomAnchor.constraint(equalTo: pathPill.bottomAnchor, constant: -7),
-            pathLabel.leadingAnchor.constraint(equalTo: pathPill.leadingAnchor, constant: 14),
-            pathLabel.trailingAnchor.constraint(equalTo: pathPill.trailingAnchor, constant: -14),
-            pathLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 720),
-        ])
+        pathPill.onActivate = { [weak self] in self?.onChooseFolder?() }
 
         hintsStack.orientation = .horizontal
         hintsStack.spacing = 28
         hintsStack.alignment = .centerY
         hintsStack.setHuggingPriority(.required, for: .horizontal)
+        hintsStack.setContentHuggingPriority(.required, for: .horizontal)
+        hintsStack.setContentCompressionResistancePriority(.required, for: .horizontal)
         hintsStack.translatesAutoresizingMaskIntoConstraints = false
 
         addArrangedSubview(iconView)
@@ -81,15 +71,120 @@ final class LauncherEmptyStateView: NSStackView {
             return raw
         }.joined(separator: ", ")
         titleLabel.stringValue = config.onlyNxnative ? "No nxnative Games Found" : "No Games Found"
-        pathLabel.stringValue = dirs
+        pathPill.setPath(dirs)
         updateHints(glyphs: glyphs, isControllerConnected: isControllerConnected)
     }
 
     func updateHints(glyphs: ControllerGlyphs, isControllerConnected: Bool) {
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+            (glyphs.a, "Choose Folder", "Choose Folder (Return)", { [weak self] in self?.onChooseFolder?() }),
             (glyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettings?() }),
             (glyphs.l3, "Rescan", "Rescan (R)", { [weak self] in self?.onRescan?() }),
         ]
         HintStackBuilder.populateHintStack(hintsStack, hints: hints, isControllerConnected: isControllerConnected)
+    }
+}
+
+/// Interactive path pill in the empty state that opens the folder picker on click.
+private final class EmptyPathPillView: NSView, HoverResettable {
+    var onActivate: (() -> Void)?
+
+    private let pathLabel = NSTextField(labelWithString: "")
+    private let chevronView = NSImageView()
+    private var trackingAreaRef: NSTrackingArea?
+    private var isHovered = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    private func setup() {
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 1.5
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        translatesAutoresizingMaskIntoConstraints = false
+
+        pathLabel.font = .monospacedSystemFont(ofSize: 15, weight: .medium)
+        pathLabel.textColor = Theme.nxWhite.withAlphaComponent(0.92)
+        pathLabel.alignment = .center
+        pathLabel.lineBreakMode = .byTruncatingMiddle
+        pathLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        chevronView.image = NSImage(systemSymbolName: "folder.badge.gearshape", accessibilityDescription: nil)
+        chevronView.symbolConfiguration = .init(pointSize: 14, weight: .medium)
+        chevronView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.85)
+        chevronView.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(pathLabel)
+        addSubview(chevronView)
+        NSLayoutConstraint.activate([
+            pathLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            pathLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            pathLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            pathLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 690),
+
+            chevronView.leadingAnchor.constraint(equalTo: pathLabel.trailingAnchor, constant: 10),
+            chevronView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            chevronView.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        applyVisualState()
+    }
+
+    func setPath(_ path: String) {
+        pathLabel.stringValue = path
+    }
+
+    private func applyVisualState() {
+        layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.12 : 0.08).cgColor
+        layer?.borderColor = Theme.nxWhite.withAlphaComponent(isHovered ? 0.55 : 0.25).cgColor
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        isHovered = true
+        applyVisualState()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
+        isHovered = false
+        applyVisualState()
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate?()
     }
 }

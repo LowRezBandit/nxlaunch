@@ -259,6 +259,17 @@ enum GameOptionsLoader {
         )
     }
 
+    /// Resolves the CFPreferences / UserDefaults domain for a game, falling back to `org.nxnative.<lowercaseTitleID>`.
+    nonisolated static func preferencesDomain(for game: GameEntry) -> String? {
+        if !game.bundleID.isEmpty {
+            return game.bundleID
+        }
+        if !game.titleID.isEmpty {
+            return "org.nxnative.\(game.titleID.lowercased())"
+        }
+        return nil
+    }
+
     /// Reads the effective DM_FULLSCREEN override from env.txt or the game's saved UserDefaults.
     nonisolated static func effectiveFullscreenOverride(for game: GameEntry, appSupportBaseURL: URL? = nil) -> String? {
         let envData = EnvFileData.load(
@@ -269,8 +280,8 @@ enum GameOptionsLoader {
         if let envVal = envData.values["DM_FULLSCREEN"] {
             return envVal
         }
-        guard !game.bundleID.isEmpty,
-              let defaults = UserDefaults(suiteName: game.bundleID),
+        guard let domain = preferencesDomain(for: game),
+              let defaults = UserDefaults(suiteName: domain),
               let saved = defaults.object(forKey: "launcher.DM_FULLSCREEN") as? String
         else {
             return nil
@@ -296,8 +307,8 @@ final class GameOptionsStore {
         envData = loaded.envData
         if let defaults {
             self.defaults = defaults
-        } else if !loaded.game.bundleID.isEmpty {
-            self.defaults = UserDefaults(suiteName: loaded.game.bundleID)
+        } else if let domain = GameOptionsLoader.preferencesDomain(for: loaded.game) {
+            self.defaults = UserDefaults(suiteName: domain)
         } else {
             self.defaults = nil
         }

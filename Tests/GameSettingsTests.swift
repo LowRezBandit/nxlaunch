@@ -152,4 +152,40 @@ struct GameSettingsTests {
         #expect(store.value(for: opmode) == "0")
         #expect(!store.step(opmode, direction: 1))
     }
+
+    @Test("Resolves CFPreferences domain with org.nxnative.<lowercaseTitleID> fallback")
+    func preferencesDomainFallback() throws {
+        let appURL = URL(fileURLWithPath: "/tmp/Fallback.app")
+        let explicit = GameEntry(
+            title: "Explicit",
+            titleID: "0100ABCDEF012345",
+            bundleID: "com.example.game",
+            appURL: appURL,
+            iconURL: nil
+        )
+        #expect(GameOptionsLoader.preferencesDomain(for: explicit) == "com.example.game")
+
+        let fallback = GameEntry(
+            title: "Fallback",
+            titleID: "0100ABCDEF012345",
+            bundleID: "",
+            appURL: appURL,
+            iconURL: nil
+        )
+        #expect(GameOptionsLoader.preferencesDomain(for: fallback) == "org.nxnative.0100abcdef012345")
+
+        let empty = GameEntry(title: "Empty", titleID: "", bundleID: "", appURL: appURL, iconURL: nil)
+        #expect(GameOptionsLoader.preferencesDomain(for: empty) == nil)
+
+        let fallbackDomain = try #require(GameOptionsLoader.preferencesDomain(for: fallback))
+        let defaults = try #require(UserDefaults(suiteName: fallbackDomain))
+        defer { defaults.removePersistentDomain(forName: fallbackDomain) }
+        defaults.set("1", forKey: "launcher.DM_FULLSCREEN")
+
+        let override = GameOptionsLoader.effectiveFullscreenOverride(
+            for: fallback,
+            appSupportBaseURL: URL(fileURLWithPath: "/tmp/nonexistent-support-\(UUID().uuidString)")
+        )
+        #expect(override == "1")
+    }
 }

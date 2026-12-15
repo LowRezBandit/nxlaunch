@@ -201,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         window.makeKeyAndOrderFront(nil)
         if config.fullscreen {
             NSApp.presentationOptions = [.hideDock, .hideMenuBar]
-            NSCursor.setHiddenUntilMouseMoves(true)
+            CursorActivity.hideUntilMouseMoves()
         } else {
             NSApp.presentationOptions = []
         }
@@ -284,6 +284,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.onOpenSettingsAction = { [weak self] in
             guard let self, !isOnboardingOpen, !isQuitPromptOpen else { return }
             setSettingsOpen(true)
+        }
+        launcherView.onChooseFolderAction = { [weak self] in
+            guard let self, !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
+            setFolderPickerOpen(true)
         }
         launcherView.onQuitAction = { [weak self] in
             guard let self, !isOnboardingOpen, !isSettingsOpen else { return }
@@ -377,8 +381,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             let path = url.path.hasPrefix(home) ? "~" + String(url.path.dropFirst(home.count)) : url.path
             if isOnboardingOpen {
                 onboardingView.updateCustomFolder(path)
-            } else {
+            } else if isSettingsOpen {
                 settingsView.updateGamesDir(path)
+            } else {
+                config.gamesDir = [path]
+                config.save()
+                rescanGames(playFeedback: true)
             }
         }
         folderPickerView.onCancel = { [weak self] in self?.setFolderPickerOpen(false) }
@@ -469,6 +477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         guard open != isOnboardingOpen else { return }
         isOnboardingOpen = open
         if open {
+            CursorActivity.clearAllHoverStates()
             onboardingView.present(with: config, controllerStatus: controller.currentStatus())
         } else {
             onboardingView.dismiss()
@@ -485,9 +494,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         SoundFX.play(open ? .open : .back)
         Haptics.play(.tick)
         if open {
+            CursorActivity.clearAllHoverStates()
             settingsView.present(with: config, controllerStatus: controller.currentStatus(), initialRow: initialRow)
         } else {
             settingsView.dismiss()
+            launcherView.clearSettingsFocus()
         }
     }
 
@@ -502,6 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 return
             }
             isGameOptionsOpen = true
+            CursorActivity.clearAllHoverStates()
             SoundFX.play(.open)
             Haptics.play(.tick)
             gameOptionsView.present(
@@ -519,6 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         guard open != isFolderPickerOpen else { return }
         isFolderPickerOpen = open
         if open {
+            CursorActivity.clearAllHoverStates()
             folderPickerView.present(
                 initialURL: config.expandedDirectories().first, controllerStatus: controller.currentStatus()
             )
@@ -594,7 +607,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             if let screen = window.screen ?? NSScreen.main {
                 window.setFrame(screen.frame, display: true)
             }
-            NSCursor.setHiddenUntilMouseMoves(true)
+            CursorActivity.hideUntilMouseMoves()
             window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
         } else {

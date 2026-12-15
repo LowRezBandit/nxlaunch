@@ -2,7 +2,7 @@ import AppKit
 
 /// Rounded pill used for the Settings tab bar and the display confirmation buttons.
 /// Supports mouse hover/click; controller and keyboard focus are driven by the owner.
-final class PillButtonView: NSView {
+final class PillButtonView: NSView, HoverResettable {
     enum Style {
         case tab
         case action
@@ -69,12 +69,18 @@ final class PillButtonView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         applyStyle()
         onHover?()
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         applyStyle()
     }

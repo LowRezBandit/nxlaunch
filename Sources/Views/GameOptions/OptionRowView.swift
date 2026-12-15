@@ -1,6 +1,6 @@
 import AppKit
 
-final class OptionRowView: NSView {
+final class OptionRowView: NSView, HoverResettable {
     private let titleLabel = NSTextField(labelWithString: "")
     private let modifiedDot = NSView()
     private let valueStack = NSStackView()
@@ -165,13 +165,13 @@ final class OptionRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard onHover?() == true else { return }
+        guard CursorActivity.canHover(self, with: event), onHover?() == true else { return }
         isHovered = true
         setSelected(isRowSelected)
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard onHover?() == true else { return }
+        guard CursorActivity.canHover(self, with: event), onHover?() == true else { return }
         if !isHovered {
             isHovered = true
             setSelected(isRowSelected)
@@ -179,8 +179,11 @@ final class OptionRowView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        setSelected(isRowSelected)
+        clearHover()
+    }
+
+    func clearHoverState() {
+        clearHover()
     }
 
     func clearHover() {

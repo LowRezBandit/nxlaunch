@@ -4,7 +4,15 @@ import QuartzCore
 final class DescriptionModalView: NSView {
     private let card = NSView()
     private let titleLabel = NSTextField(wrappingLabelWithString: "")
-    private let closeButton = NSButton()
+    private let closeButton = ModalIconButton(
+        symbol: "xmark.circle.fill",
+        accessibilityDescription: "Close Description",
+        pointSize: 24,
+        buttonSize: 32,
+        restAlpha: 0.75,
+        hoverAlpha: 1.0,
+        toolTip: "Close (Esc)"
+    )
     private let scrollView = NSScrollView()
     private let docView = FlippedView()
     private let bodyLabel = NSTextField(wrappingLabelWithString: "")
@@ -38,20 +46,15 @@ final class DescriptionModalView: NSView {
 
         titleLabel.font = .systemFont(ofSize: 28, weight: .bold)
         titleLabel.textColor = Theme.nxWhite
+        titleLabel.isSelectable = false
         titleLabel.maximumNumberOfLines = 2
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(titleLabel)
 
-        closeButton.bezelStyle = .regularSquare
-        closeButton.isBordered = false
-        closeButton.title = ""
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 24, weight: .medium))
-        closeButton.contentTintColor = Theme.nxWhite.withAlphaComponent(0.75)
-        closeButton.target = self
-        closeButton.action = #selector(handleClose)
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.onTap = { [weak self] in
+            self?.onClose?()
+        }
         card.addSubview(closeButton)
 
         scrollView.drawsBackground = false
@@ -65,6 +68,7 @@ final class DescriptionModalView: NSView {
 
         bodyLabel.lineBreakMode = .byWordWrapping
         bodyLabel.usesSingleLineMode = false
+        bodyLabel.isSelectable = false
         bodyLabel.cell?.wraps = true
         bodyLabel.translatesAutoresizingMaskIntoConstraints = false
         docView.addSubview(bodyLabel)
@@ -93,8 +97,6 @@ final class DescriptionModalView: NSView {
 
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
-            closeButton.widthAnchor.constraint(equalToConstant: 32),
-            closeButton.heightAnchor.constraint(equalToConstant: 32),
 
             scrollView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 20),
             scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 34),
@@ -117,6 +119,7 @@ final class DescriptionModalView: NSView {
     }
 
     func present(title: String, description: String, status: ControllerStatus?) {
+        CursorActivity.clearAllHoverStates()
         titleLabel.stringValue = title
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 6
@@ -176,9 +179,5 @@ final class DescriptionModalView: NSView {
         if !card.frame.contains(pt) {
             onClose?()
         }
-    }
-
-    @objc private func handleClose() {
-        onClose?()
     }
 }

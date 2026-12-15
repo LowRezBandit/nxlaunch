@@ -17,6 +17,21 @@ extension CALayer {
         anim.fillMode = .backwards
         add(anim, forKey: keyPath)
     }
+
+    func setCenteredScale(_ scale: CGFloat, in size: CGSize, duration: CFTimeInterval = 0.06) {
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.allowsImplicitAnimation = true
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            setAffineTransform(
+                CGAffineTransform(
+                    translationX: size.width * (1 - scale) / 2,
+                    y: size.height * (1 - scale) / 2
+                )
+                .scaledBy(x: scale, y: scale)
+            )
+        }
+    }
 }
 
 enum ToastStyle {
@@ -44,9 +59,13 @@ final class BackdropDismissView: NSView {
     }
 }
 
-final class ClickableDotView: NSView {
+final class ClickableDotView: NSView, HoverResettable {
     private let pageIndex: Int
     private let onTap: (Int) -> Void
+    private var trackingAreaRef: NSTrackingArea?
+    private var isActive = false
+    private var isHovered = false
+    private var isPressed = false
 
     init(pageIndex: Int, onTap: @escaping (Int) -> Void) {
         self.pageIndex = pageIndex
@@ -61,18 +80,93 @@ final class ClickableDotView: NSView {
         fatalError()
     }
 
+    func setActive(_ active: Bool) {
+        isActive = active
+        updateAppearance()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        isHovered = true
+        updateAppearance()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        isHovered = false
+        setPressed(false)
+        updateAppearance()
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
     override func mouseDown(with event: NSEvent) {
-        onTap(pageIndex)
+        setPressed(true)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        setPressed(inside)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        setPressed(false)
+        if inside {
+            onTap(pageIndex)
+        }
+    }
+
+    private func setPressed(_ pressed: Bool) {
+        guard isPressed != pressed else { return }
+        isPressed = pressed
+        layer?.setCenteredScale(pressed ? 0.90 : 1.0, in: bounds.size)
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        if isActive {
+            layer?.backgroundColor = Theme.nxWhite.withAlphaComponent(0.90).cgColor
+        } else if isPressed {
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.60).cgColor
+        } else if isHovered {
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.48).cgColor
+        } else {
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.22).cgColor
+        }
     }
 }
 
-final class ClickableHintView: NSView {
+final class ClickableHintView: NSView, HoverResettable {
     private let onTap: (() -> Void)?
     private let label: NSTextField
     private var suffixLabel: NSTextField?
     private var iconView: NSImageView?
     private var inlineIconView: NSImageView?
     private var trackingAreaRef: NSTrackingArea?
+    private var isHovered = false
+    private var isPressed = false
 
     init(
         symbol: String?,
@@ -157,7 +251,7 @@ final class ClickableHintView: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -166,8 +260,9 @@ final class ClickableHintView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard onTap != nil else { return }
-        layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
+        guard onTap != nil, CursorActivity.canHover(self, with: event) else { return }
+        isHovered = true
+        updateBackground()
         label.textColor = .white
         suffixLabel?.textColor = .white
         iconView?.contentTintColor = .white
@@ -175,16 +270,60 @@ final class ClickableHintView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
         guard onTap != nil else { return }
-        layer?.backgroundColor = nil
+        isHovered = false
+        setPressed(false)
+        updateBackground()
         label.textColor = Theme.nxWhite.withAlphaComponent(0.90)
         suffixLabel?.textColor = Theme.nxWhite.withAlphaComponent(0.90)
         iconView?.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
         inlineIconView?.contentTintColor = Theme.nxWhite.withAlphaComponent(0.90)
     }
 
+    override func cursorUpdate(with event: NSEvent) {
+        guard onTap != nil, CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
     override func mouseDown(with event: NSEvent) {
-        onTap?()
+        guard onTap != nil else { return }
+        setPressed(true)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard onTap != nil else { return }
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        setPressed(inside)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard onTap != nil else { return }
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        setPressed(false)
+        if inside {
+            onTap?()
+        }
+    }
+
+    private func setPressed(_ pressed: Bool) {
+        guard isPressed != pressed else { return }
+        isPressed = pressed
+        layer?.setCenteredScale(pressed ? 0.94 : 1.0, in: bounds.size)
+        updateBackground()
+    }
+
+    private func updateBackground() {
+        if isPressed {
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.18).cgColor
+        } else if isHovered {
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
+        } else {
+            layer?.backgroundColor = nil
+        }
     }
 }
 
@@ -258,8 +397,7 @@ final class PageIndicatorView: NSView {
                         dot.heightAnchor.constraint(equalToConstant: 8),
                     ])
                 }
-                dot.layer?.backgroundColor =
-                    (isActive ? Theme.nxWhite.withAlphaComponent(0.90) : NSColor(white: 1.0, alpha: 0.22)).cgColor
+                dot.setActive(isActive)
                 stack.addArrangedSubview(dot)
                 dots.append(dot)
                 activeConstraints.append(primaryConstraint)
@@ -277,10 +415,197 @@ final class PageIndicatorView: NSView {
             for (i, dot) in dots.enumerated() {
                 let isActive = i == clampedPage
                 activeConstraints[i].constant = isActive ? 24 : 8
-                dot.layer?.backgroundColor =
-                    (isActive ? Theme.nxWhite.withAlphaComponent(0.90) : NSColor(white: 1.0, alpha: 0.22)).cgColor
+                dot.setActive(isActive)
             }
             layoutSubtreeIfNeeded()
+        }
+    }
+}
+
+/// Circular icon button with hover highlight, pointing-hand cursor, and press-down feedback.
+class ModalIconButton: NSView, HoverResettable {
+    var onTap: (() -> Void)?
+
+    private let iconView = NSImageView()
+    private let restAlpha: CGFloat
+    private let hoverAlpha: CGFloat
+    private var trackingAreaRef: NSTrackingArea?
+    private var isHovered = false
+    private var isPressed = false
+
+    init(
+        symbol: String,
+        accessibilityDescription: String,
+        pointSize: CGFloat,
+        buttonSize: CGFloat,
+        restAlpha: CGFloat = 0.75,
+        hoverAlpha: CGFloat = 1.0,
+        toolTip: String? = nil
+    ) {
+        self.restAlpha = restAlpha
+        self.hoverAlpha = hoverAlpha
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = buttonSize / 2
+        layer?.cornerCurve = .continuous
+        self.toolTip = toolTip
+        translatesAutoresizingMaskIntoConstraints = false
+
+        iconView.image = NSImage(
+            systemSymbolName: symbol,
+            accessibilityDescription: accessibilityDescription
+        )
+        iconView.symbolConfiguration = .init(pointSize: pointSize, weight: .medium)
+        iconView.contentTintColor = NSColor(white: 1.0, alpha: restAlpha)
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(iconView)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: buttonSize),
+            heightAnchor.constraint(equalToConstant: buttonSize),
+            iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        isHovered = true
+        updateAppearance()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        isHovered = false
+        setPressed(false)
+        updateAppearance()
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        setPressed(true)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        setPressed(inside)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        setPressed(false)
+        if inside {
+            onTap?()
+        }
+    }
+
+    private func setPressed(_ pressed: Bool) {
+        guard isPressed != pressed else { return }
+        isPressed = pressed
+        layer?.setCenteredScale(pressed ? 0.94 : 1.0, in: bounds.size)
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        if isPressed {
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.20).cgColor
+            iconView.contentTintColor = NSColor(white: 1.0, alpha: hoverAlpha)
+        } else if isHovered {
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.12).cgColor
+            iconView.contentTintColor = NSColor(white: 1.0, alpha: hoverAlpha)
+        } else {
+            layer?.backgroundColor = nil
+            iconView.contentTintColor = NSColor(white: 1.0, alpha: restAlpha)
+        }
+    }
+}
+
+/// Circular modal close button (`xmark.circle.fill`) with hover highlight and pointing-hand cursor.
+final class ModalCloseButton: ModalIconButton {
+    var onClose: (() -> Void)? {
+        didSet { onTap = onClose }
+    }
+
+    init(accessibilityDescription: String) {
+        super.init(
+            symbol: "xmark.circle.fill",
+            accessibilityDescription: accessibilityDescription,
+            pointSize: 20,
+            buttonSize: 28,
+            restAlpha: 0.45,
+            hoverAlpha: 0.90,
+            toolTip: "Close (Esc)"
+        )
+    }
+}
+
+@MainActor
+protocol HoverResettable: AnyObject {
+    func clearHoverState()
+}
+
+@MainActor
+enum CursorActivity {
+    private(set) static var isHidden = false
+
+    static func hideUntilMouseMoves() {
+        isHidden = true
+        NSCursor.setHiddenUntilMouseMoves(true)
+        clearAllHoverStates()
+    }
+
+    static func clearAllHoverStates() {
+        for window in NSApp.windows {
+            window.contentView?.clearHoverStatesRecursively()
+        }
+    }
+
+    static func canHover(_ view: NSView, with event: NSEvent) -> Bool {
+        guard !isHidden, let contentView = view.window?.contentView else { return false }
+        let pt = contentView.convert(event.locationInWindow, from: nil)
+        guard let hit = contentView.hitTest(pt) else { return false }
+        return hit.isDescendant(of: view)
+    }
+
+    static func markMouseActive() {
+        isHidden = false
+    }
+}
+
+private extension NSView {
+    func clearHoverStatesRecursively() {
+        if let resettable = self as? HoverResettable {
+            resettable.clearHoverState()
+        }
+        for subview in subviews {
+            subview.clearHoverStatesRecursively()
         }
     }
 }

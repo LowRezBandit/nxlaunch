@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-final class HeroActionButton: NSView {
+final class HeroActionButton: NSView, HoverResettable {
     private let stack = NSStackView()
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
@@ -160,7 +160,7 @@ final class HeroActionButton: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -168,7 +168,13 @@ final class HeroActionButton: NSView {
         trackingAreaRef = area
     }
 
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         if !isFocused {
             applyVisualState(animated: true)
@@ -176,6 +182,11 @@ final class HeroActionButton: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         if !isFocused {
             applyVisualState(animated: true)
@@ -187,7 +198,7 @@ final class HeroActionButton: NSView {
     }
 }
 
-final class HeroTextLinkButton: NSView {
+final class HeroTextLinkButton: NSView, HoverResettable {
     private let label = NSTextField(labelWithString: "Read more ›")
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
@@ -259,7 +270,7 @@ final class HeroTextLinkButton: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -267,7 +278,13 @@ final class HeroTextLinkButton: NSView {
         trackingAreaRef = area
     }
 
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         if !isFocused {
             applyVisualState(animated: true)
@@ -275,6 +292,11 @@ final class HeroTextLinkButton: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         if !isFocused {
             applyVisualState(animated: true)

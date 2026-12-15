@@ -27,6 +27,7 @@ final class LauncherScrollController: NSObject {
     private var scrollSelectedCardEdge: CGFloat = 0
     private var isShelfMode = false
     private var gridPadY: CGFloat = 0
+    private var shelfScrollAccumulator: CGFloat = 0
 
     override init() {
         super.init()
@@ -134,6 +135,38 @@ final class LauncherScrollController: NSObject {
         let heroItemGap: CGFloat
         let isPaginated: Bool
         let animated: Bool
+    }
+
+    /// Converts a scroll-wheel or trackpad gesture in Hero shelf mode into a discrete `-1`/`0`/`+1` selection step.
+    func shelfScrollStep(for event: NSEvent) -> Int {
+        if event.phase == .began || event.phase == .mayBegin {
+            shelfScrollAccumulator = 0
+        }
+        if event.phase == .ended || event.phase == .cancelled {
+            shelfScrollAccumulator = 0
+            return 0
+        }
+        let rawDelta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+            ? event.scrollingDeltaX : event.scrollingDeltaY
+        guard rawDelta != 0 else { return 0 }
+
+        if !event.hasPreciseScrollingDeltas {
+            shelfScrollAccumulator = 0
+            return rawDelta < 0 ? 1 : -1
+        }
+        guard event.momentumPhase.isEmpty else { return 0 }
+
+        shelfScrollAccumulator += rawDelta
+        let threshold: CGFloat = 48
+        if shelfScrollAccumulator <= -threshold {
+            shelfScrollAccumulator += threshold
+            return 1
+        }
+        if shelfScrollAccumulator >= threshold {
+            shelfScrollAccumulator -= threshold
+            return -1
+        }
+        return 0
     }
 
     func handleScrollWheel(

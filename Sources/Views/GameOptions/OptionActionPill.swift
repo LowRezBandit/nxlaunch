@@ -1,6 +1,6 @@
 import AppKit
 
-final class OptionActionPill: NSView {
+final class OptionActionPill: NSView, HoverResettable {
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private var isHovered = false
@@ -60,11 +60,17 @@ final class OptionActionPill: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
         isHovered = true
         setSelected(true)
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
         isHovered = false
         setSelected(false)
     }

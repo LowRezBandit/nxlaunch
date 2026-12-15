@@ -56,7 +56,6 @@ final class GameOptionsView: NSView {
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
 
-        headerView.onPlay = { [weak self] in self?.triggerPlay() }
         headerView.onClose = { [weak self] in self?.onClose?() }
 
         scrollView.drawsBackground = false
@@ -80,6 +79,7 @@ final class GameOptionsView: NSView {
         noteLabel.textColor = Theme.mutedText
         noteLabel.maximumNumberOfLines = 0
         noteLabel.lineBreakMode = .byWordWrapping
+        noteLabel.isSelectable = false
         noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         noteLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -221,6 +221,7 @@ final class GameOptionsView: NSView {
         lastMouseLocation = NSEvent.mouseLocation
         clearAllHover()
         SoundFX.play(.focus)
+        Haptics.play(.tick)
         refreshSelectionStates()
         scrollSelectedRowIntoView()
     }
@@ -332,6 +333,7 @@ final class GameOptionsView: NSView {
             let infoLabel = NSTextField(wrappingLabelWithString: "No per-game settings manifest (launcher.json) is bundled with this app. You can launch it directly or reveal it in Finder.")
             infoLabel.font = .systemFont(ofSize: 16, weight: .regular)
             infoLabel.textColor = Theme.mutedText
+            infoLabel.isSelectable = false
             infoLabel.translatesAutoresizingMaskIntoConstraints = false
             rowsStack.addArrangedSubview(infoLabel)
             infoLabel.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
@@ -564,6 +566,7 @@ final class GameOptionsView: NSView {
             row.setSelected(idx == selectedIndex)
         }
         updateNoteFooter()
+        updateHints()
     }
 
     private func updateNoteFooter() {
@@ -641,14 +644,63 @@ final class GameOptionsView: NSView {
 
     private func updateHints() {
         var hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
-            (currentGlyphs.x, "Play", "Play (P)", { [weak self] in self?.triggerPlay() }),
-            (currentGlyphs.a, "Toggle", "Toggle (Return)", { [weak self] in self?.confirmCurrentRow() }),
-            ("arrow.left.arrow.right", "Adjust", "Adjust (←/→)", nil),
+            HintStackBuilder.item(symbol: currentGlyphs.x, label: "Play", key: "P", action: { [weak self] in self?.triggerPlay() }),
         ]
-        if store?.hasManifest == true {
-            hints.append((currentGlyphs.y, "Reset", "Reset (R)", { [weak self] in self?.resetFocusedOrAll() }))
+
+        if selectedIndex < navItems.count {
+            switch navItems[selectedIndex] {
+            case let .setting(setting):
+                let locked = store?.isLockedByEnv(setting) == true
+                if !locked {
+                    if setting.kind == "toggle" {
+                        hints.append(
+                            HintStackBuilder.item(
+                                symbol: currentGlyphs.a, label: "Toggle", key: "Return",
+                                action: { [weak self] in self?.confirmCurrentRow() }
+                            )
+                        )
+                    } else if setting.kind == "choice" {
+                        hints.append(
+                            HintStackBuilder.item(
+                                symbol: currentGlyphs.a, label: "Cycle", key: "Return",
+                                action: { [weak self] in self?.confirmCurrentRow() }
+                            )
+                        )
+                    }
+                    hints.append(HintStackBuilder.item(symbol: "arrow.left.arrow.right", label: "Adjust", key: "←/→"))
+                }
+            case .advancedToggle:
+                hints.append(
+                    HintStackBuilder.item(
+                        symbol: currentGlyphs.a,
+                        label: isAdvancedExpanded ? "Collapse" : "Expand",
+                        key: "Return",
+                        action: { [weak self] in self?.confirmCurrentRow() }
+                    )
+                )
+            case .revealURL:
+                hints.append(
+                    HintStackBuilder.item(
+                        symbol: currentGlyphs.a, label: "Reveal", key: "Return",
+                        action: { [weak self] in self?.confirmCurrentRow() }
+                    )
+                )
+            case .envEntry:
+                break
+            }
         }
-        hints.append((currentGlyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onClose?() }))
+
+        if store?.hasManifest == true {
+            hints.append(
+                HintStackBuilder.item(
+                    symbol: currentGlyphs.y, label: "Reset", key: "R",
+                    action: { [weak self] in self?.resetFocusedOrAll() }
+                )
+            )
+        }
+        hints.append(
+            HintStackBuilder.item(symbol: currentGlyphs.b, label: "Back", key: "Esc", action: { [weak self] in self?.onClose?() })
+        )
         HintStackBuilder.populateHintStack(
             hintsStack, hints: hints, isControllerConnected: isControllerConnected, fontSize: 18, glyphSize: 22
         )

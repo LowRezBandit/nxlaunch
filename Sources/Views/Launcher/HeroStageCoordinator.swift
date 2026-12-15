@@ -412,4 +412,63 @@ final class HeroStageCoordinator {
         Haptics.play(.tick)
         screenshotLightbox.dismiss()
     }
+
+    func handleExpandedConfirm(
+        entry: GameEntry?,
+        isHero: Bool,
+        status: ControllerStatus?,
+        onPlay: (() -> Void)?,
+        onOptions: (() -> Void)?
+    ) -> Bool {
+        guard isHero, isExpanded, let zone = focusZone else { return false }
+        switch zone {
+        case .actions(0): onPlay?()
+        case .actions(1): onOptions?()
+        case .actions: break
+        case .readMore: openDescriptionModal(entry: entry, isHero: isHero, status: status)
+        case let .screenshots(idx):
+            if activeScreenshots.indices.contains(idx) {
+                openScreenshotLightbox(at: idx, isHero: isHero, status: status)
+            }
+        }
+        return true
+    }
+
+    func handleSecondaryBack(cards: [GameCardView], selectedIndex: Int, isHero: Bool) -> Bool {
+        if !screenshotLightbox.isHidden {
+            closeScreenshotLightbox()
+            return true
+        }
+        if !descriptionModal.isHidden {
+            closeDescriptionModal()
+            return true
+        }
+        if isHero, isExpanded {
+            collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
+            SoundFX.play(.cancel)
+            Haptics.play(.tick)
+            return true
+        }
+        return false
+    }
+
+    func handleModalNavigation(_ dir: NavDirection) -> Bool {
+        if !screenshotLightbox.isHidden {
+            if dir == .left {
+                screenshotLightbox.step(-1)
+            } else if dir == .right {
+                screenshotLightbox.step(1)
+            }
+            return true
+        }
+        if !descriptionModal.isHidden {
+            if dir == .up {
+                descriptionModal.scrollBy(-64)
+            } else if dir == .down {
+                descriptionModal.scrollBy(64)
+            }
+            return true
+        }
+        return false
+    }
 }

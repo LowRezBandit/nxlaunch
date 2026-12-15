@@ -45,7 +45,7 @@ final class SettingsView: NSView {
 
     private let card = NSView()
     private let titleLabel = NSTextField(labelWithString: "nxLaunch Settings")
-    private let closeButton = NSButton()
+    private let closeButton = ModalCloseButton(accessibilityDescription: "Close Settings")
     private let scrollView = NSScrollView()
     private let scrollContent = FlippedView()
     private let libraryStack = SettingsView.makeTabStack()
@@ -99,15 +99,9 @@ final class SettingsView: NSView {
         titleLabel.alignment = .center
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        closeButton.bezelStyle = .regularSquare
-        closeButton.isBordered = false
-        closeButton.title = ""
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close Settings")
-        closeButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
-        closeButton.symbolConfiguration = .init(pointSize: 20, weight: .medium)
-        closeButton.target = self
-        closeButton.action = #selector(handleCloseButton)
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.onClose = { [weak self] in
+            self?.handleCloseButton()
+        }
 
         hintsStack.orientation = .horizontal
         hintsStack.spacing = 20
@@ -253,8 +247,6 @@ final class SettingsView: NSView {
 
             closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            closeButton.widthAnchor.constraint(equalToConstant: 28),
-            closeButton.heightAnchor.constraint(equalToConstant: 28),
 
             tabBar.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
             tabBar.centerXAnchor.constraint(equalTo: card.centerXAnchor),
@@ -401,7 +393,7 @@ final class SettingsView: NSView {
         return label
     }
 
-    @objc private func handleCloseButton() {
+    private func handleCloseButton() {
         onClose?()
     }
 
@@ -586,40 +578,56 @@ final class SettingsView: NSView {
     func updateHints(controllerStatus: ControllerStatus) {
         lastControllerStatus = controllerStatus
         let glyphs = controllerStatus.glyphs
-        let tabHint: (symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?) = (
-            glyphs.lb, "Switch Tab", "Tab: Switch Tab", { [weak self] in self?.switchTab(1) }
+        let tabHint = HintStackBuilder.item(
+            symbol: glyphs.lb, label: "Switch Tab", key: "Tab", action: { [weak self] in self?.switchTab(1) }
         )
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)]
 
         if confirmView.isActive {
             hints = [
-                ("dpad", "Choose", "Arrows: Choose", nil),
-                (glyphs.a, "Confirm", "Return: Confirm", { [weak self] in self?.confirmView.confirm() }),
-                (glyphs.b, "Revert", "Esc: Revert", { [weak self] in self?.confirmView.cancel() }),
-            ]
-        } else if activeTab == .video {
-            let confirm = videoOptionsView.confirmHint
-            hints = [
-                tabHint,
-                ("dpad", "Navigate / Change", "Arrows: Navigate / Change", nil),
-                (glyphs.a, confirm.controller, confirm.keyboard, nil),
-                (glyphs.b, "Close", "Esc: Close", nil),
+                HintStackBuilder.item(symbol: "dpad", label: "Choose", key: "Arrows"),
+                HintStackBuilder.item(
+                    symbol: glyphs.a, label: "Confirm", key: "Return", action: { [weak self] in self?.confirmView.confirm() }
+                ),
+                HintStackBuilder.item(
+                    symbol: glyphs.b, label: "Revert", key: "Esc", action: { [weak self] in self?.confirmView.cancel() }
+                ),
             ]
         } else {
-            let currentRow = Row(rawValue: selectedRow)
-            let confirmLabel = currentRow == .screensaverStyle ? "Preview" : "Select / Toggle"
-            let confirmKeyboard = currentRow == .screensaverStyle ? "Return: Preview" : "Return: Select / Toggle"
+            let confirmLabel = if activeTab == .video {
+                videoOptionsView.confirmHintLabel
+            } else {
+                confirmLabel(for: Row(rawValue: selectedRow))
+            }
             hints = [
                 tabHint,
-                ("dpad", "Navigate / Cycle", "Arrows: Navigate / Cycle", nil),
-                (glyphs.a, confirmLabel, confirmKeyboard, nil),
-                (glyphs.b, "Close", "Esc: Close", nil),
+                HintStackBuilder.item(symbol: "dpad", label: "Navigate / Adjust", key: "Arrows"),
+                HintStackBuilder.item(
+                    symbol: glyphs.a, label: confirmLabel, key: "Return",
+                    action: { [weak self] in self?.confirmCurrentRow() }
+                ),
+                HintStackBuilder.item(
+                    symbol: glyphs.b, label: "Close", key: "Esc", action: { [weak self] in self?.onClose?() }
+                ),
             ]
         }
 
         HintStackBuilder.populateHintStack(
             hintsStack, hints: hints, isControllerConnected: controllerStatus.connected
         )
+    }
+
+    private func confirmLabel(for row: Row?) -> String {
+        switch row {
+        case .onlyNxnative, .onlineMetadata, .heroBackdrop, .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
+            "Toggle"
+        case .rescanLibrary:
+            "Rescan"
+        case .screensaverStyle:
+            "Preview"
+        case .gamesDir, .fullscreen, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, nil:
+            "Cycle"
+        }
     }
 
     func updateGamesDir(_ path: String) {

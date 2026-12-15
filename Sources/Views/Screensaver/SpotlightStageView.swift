@@ -26,6 +26,7 @@ final class SpotlightStageView {
         glowLayer.shadowOffset = .zero
         glowLayer.shadowRadius = 48
         glowLayer.shadowOpacity = 0.65
+        glowLayer.zPosition = -200
         container.addSublayer(glowLayer)
 
         iconLayer.cornerCurve = .continuous
@@ -97,13 +98,14 @@ final class SpotlightStageView {
 
     func cleanupTransition() {
         transitionToken = UUID()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         outgoingLayer?.removeAllAnimations()
         outgoingLayer?.removeFromSuperlayer()
         outgoingLayer = nil
         container.removeAllAnimations()
         container.masksToBounds = false
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        container.mask = nil
         container.sublayerTransform = CATransform3DIdentity
         iconLayer.removeAllAnimations()
         iconLayer.transform = CATransform3DIdentity
@@ -181,17 +183,24 @@ final class SpotlightStageView {
         fadeOut.fromValue = container.opacity
         fadeOut.toValue = 0.0
         fadeOut.duration = 0.35
+        fadeOut.fillMode = .forwards
+        fadeOut.isRemovedOnCompletion = false
 
         CATransaction.begin()
+        CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { [weak self] in
             guard let self, isActive(), transitionToken == token else { return }
-            setContents(icon: icon, accent: accent)
             let fadeIn = CABasicAnimation(keyPath: "opacity")
             fadeIn.fromValue = 0.0
             fadeIn.toValue = 1.0
             fadeIn.duration = 0.55
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            setContents(icon: icon, accent: accent)
             container.opacity = 1.0
             container.add(fadeIn, forKey: "spotlightFade")
+            CATransaction.commit()
         }
         container.opacity = 0.0
         container.add(fadeOut, forKey: "spotlightFade")
@@ -270,6 +279,8 @@ final class SpotlightStageView {
             guard let self, isActive(), transitionToken == token else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            iconLayer.removeAnimation(forKey: "coinSpinOut")
+            glowLayer.removeAnimation(forKey: "coinSpinOut")
             setContents(icon: icon, accent: accent)
             CATransaction.commit()
 
@@ -278,6 +289,8 @@ final class SpotlightStageView {
             spinIn.toValue = 0.0
             spinIn.duration = 0.42
             spinIn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            spinIn.fillMode = .forwards
+            spinIn.isRemovedOnCompletion = false
 
             CATransaction.begin()
             CATransaction.setCompletionBlock { [weak self] in
@@ -324,6 +337,8 @@ final class SpotlightStageView {
         wipe.toValue = endPath
         wipe.duration = 0.62
         wipe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        wipe.fillMode = .forwards
+        wipe.isRemovedOnCompletion = false
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
@@ -378,6 +393,8 @@ final class SpotlightStageView {
         inRot.toValue = CATransform3DIdentity
         inRot.duration = 0.64
         inRot.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        inRot.fillMode = .forwards
+        inRot.isRemovedOnCompletion = false
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
@@ -396,10 +413,19 @@ final class SpotlightStageView {
         let midY = container.bounds.midY
         let travel = container.bounds.height + 18
 
+        let slotMask = CALayer()
+        slotMask.backgroundColor = NSColor.white.cgColor
+        slotMask.frame = CGRect(
+            x: -80,
+            y: 0,
+            width: container.bounds.width + 160,
+            height: container.bounds.height + 120
+        )
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         container.opacity = 1.0
-        container.masksToBounds = true
+        container.mask = slotMask
         container.addSublayer(outgoing)
         setContents(icon: icon, accent: accent)
         CATransaction.commit()
@@ -419,6 +445,8 @@ final class SpotlightStageView {
         popIn.stiffness = 185
         popIn.mass = 0.9
         popIn.duration = popIn.settlingDuration
+        popIn.fillMode = .forwards
+        popIn.isRemovedOnCompletion = false
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in

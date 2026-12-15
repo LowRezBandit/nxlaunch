@@ -254,12 +254,10 @@ final class VideoOptionsView: NSView {
     func confirmCurrentRow() {
         guard let row = Row(rawValue: selectedRow) else { return }
         switch row {
-        case .resolution, .refreshRate:
-            controller.applyPendingMode(for: row)
+        case .resolution, .refreshRate, .soundOutput:
+            controller.applyPendingChanges(from: row)
         case .hdr:
             controller.toggleHDR()
-        case .soundOutput:
-            controller.applyPendingAudioDevice()
         case .restoreOnQuit:
             onToggleRestoreOnQuit?()
         case .revertNow:
@@ -267,14 +265,14 @@ final class VideoOptionsView: NSView {
         }
     }
 
-    var confirmHint: (controller: String, keyboard: String) {
+    var confirmHintLabel: String {
         switch Row(rawValue: selectedRow) {
         case .resolution, .refreshRate, .soundOutput:
-            ("Apply", "Return: Apply")
+            "Apply"
         case .revertNow:
-            ("Revert", "Return: Revert")
+            "Revert"
         default:
-            ("Toggle", "Return: Toggle")
+            "Toggle"
         }
     }
 
