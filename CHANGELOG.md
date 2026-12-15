@@ -12,15 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Header & Footer Layout:** Moved the controller/keyboard status strip to the bottom-left, moved **Settings** to a controller-focusable gear icon next to the clock, and replaced footer **Sort** / **View** text hints with compact icon buttons showing sort direction indicators.
 - **Hero Scrollwheel Navigation:** Scrolling with a mouse wheel or trackpad over the Hero shelf now steps selection left/right so the backdrop, game details, and screenshots stay in sync.
-- **Hints & Haptics Consistency:** Aligned **Settings** and **Game Options** input hints (consistent **Adjust** label, reinstated **Play** hint in Game Options), added row-navigation haptics to Game Options, and refined **ClickableHintView** / scroll-dot press-down feedback (`mouseUp` activation, pointer cursors, and hover highlights).
-- **Description & Screenshot Gallery Controls:** Upgraded modal close and gallery prev/next buttons with hover highlights, pointer cursors, and press-down feedback.
+- **Hints & Haptics Consistency:** Aligned **Settings** and **Game Options** input hints, and refined all clickable UI elements with appropriate hover and click feedback.
+- **Description & Screenshot Gallery Controls:** Upgraded close and gallery prev/next buttons with hover highlights, pointer cursors, and click feedback.
 
 ### Fixed
 
-- **Screensaver Icon Transitions:** Fixed black/white flashes on Coin, Cube Flip, and Fade transitions and prevented top-edge clipping on Cartridge Pop.
-- **Hidden Cursor & Background Hovering:** Cleared active hover states when the cursor auto-hides, prevented background elements from hovering behind open modals, and disabled `isSelectable` on wrapping UI labels to stop background text-select (`I-beam`) cursors from appearing through **Settings** or **Game Options**.
-- **Hero & Empty State Layout:** Prevented the _Last Played_ stat chip from stretching when switching from fullscreen to windowed, prevented bottom bar overlap at narrow widths, centered empty-state action hints cleanly, and removed unused cyan accents.
-- **Settings Gear Focus Zoom:** Fixed the selected game card's zoom state when returning from the **Settings** gear or keeping it unzoomed while **Settings** is open.
+- **Screensaver Icon Transitions:** Fixed black/white flashes on transitions.
+- **Hidden Cursor & Background Hovering:** Prevented mouse cursor from triggering hover states or text select for background elements when the Settings or Game Options menus are open.
 - **Combined Video & Sound Apply:** Fixed pressing **Apply** in **Video & Sound** only applying the highlighted row's change when both display mode and audio output changes were staged.
 
 ## [1.5.1] - 2026-12-14
