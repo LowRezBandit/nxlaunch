@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        state.gridLayout = state.gridLayout.normalized(onlineMetadataEnabled: config.onlineMetadataEnabled)
+        state.gridLayout = state.gridLayout.normalized()
         applyConfigSideEffects()
         setupMenu()
         setupWindow()
@@ -387,12 +387,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             guard let self else { return }
             config = updated
             config.save()
-            let normalizedLayout = state.gridLayout.normalized(onlineMetadataEnabled: config.onlineMetadataEnabled)
-            if normalizedLayout != state.gridLayout {
-                state.gridLayout = normalizedLayout
-                state.save()
-                launcherView?.setGridLayout(normalizedLayout)
-            }
             applyConfigSideEffects()
             if needsRescan {
                 rescanGames(playFeedback: false)
@@ -781,6 +775,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func toggleSortMode() {
+        guard launcherView.isAllGamesOpen else { return }
         SoundFX.play(.check)
         Haptics.play(.tick)
         state.sortMode = state.sortMode.toggled()
@@ -791,9 +786,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func toggleGridLayout() {
+        if !launcherView.isAllGamesOpen {
+            guard launcherView.canOpenAllGames else { return }
+            launcherView.enterAllGames(animated: true)
+            return
+        }
         SoundFX.play(.expand)
         Haptics.play(.tick)
-        state.gridLayout = state.gridLayout.toggled(onlineMetadataEnabled: config.onlineMetadataEnabled)
+        state.gridLayout = state.gridLayout.toggled()
         state.save()
         launcherView.setGridLayout(state.gridLayout)
     }

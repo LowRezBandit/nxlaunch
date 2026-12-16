@@ -25,6 +25,12 @@ final class HeroStageCoordinator {
     private var activeTotalScreenshotCount = 0
     private var activeTitleID: String?
     private var artworkTask: Task<Void, Never>?
+    private var allGamesPool: [GameEntry] = []
+    private var allGamesKeysSignature: [String] = []
+    private var cachedAllGamesMosaic: NSImage?
+    private var mosaicTask: Task<Void, Never>?
+    private var cachedSquircleMosaic: NSImage?
+    private var squircleTask: Task<Void, Never>?
 
     var metadataByTitleID: [String: GameMetadata] = [:]
     var lastPlayedByKey: [String: Double] = [:]
@@ -45,17 +51,133 @@ final class HeroStageCoordinator {
     var onNeedsAmbientFallback: ((_ animated: Bool) -> Void)?
     var onFooterNeedsRebuild: (() -> Void)?
 
+    func install(in host: NSView, scrollView: NSView, footerView: NSView) {
+        backdropView.frame = host.bounds
+        host.addSubview(backdropView)
+
+        detailsView.isHidden = true
+        detailsView.setContentHuggingPriority(.required, for: .vertical)
+        host.addSubview(detailsView)
+
+        let heroLeading = detailsView.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 56)
+        let heroTop = detailsView.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 260)
+        let heroTrailing = detailsView.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -48)
+        let heroBottom = detailsView.bottomAnchor.constraint(lessThanOrEqualTo: footerView.topAnchor, constant: -20)
+        heroBottom.priority = .defaultHigh
+        detailsLeadingConstraint = heroLeading
+        detailsTopConstraint = heroTop
+        detailsConstraints = [heroLeading, heroTop, heroTrailing, heroBottom]
+    }
+
+    func installModals(in host: NSView) {
+        for overlay in [descriptionModal, screenshotLightbox] {
+            host.addSubview(overlay)
+            NSLayoutConstraint.activate([
+                overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+                overlay.topAnchor.constraint(equalTo: host.topAnchor),
+                overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            ])
+        }
+    }
+
+    func bindCallbacks(
+        onPlay: @escaping () -> Void,
+        onOptions: @escaping () -> Void,
+        onQuit: @escaping () -> Void,
+        onOpenDescription: @escaping () -> Void,
+        onOpenScreenshot: @escaping (Int) -> Void,
+        onNeedsAmbientFallback: @escaping (Bool) -> Void,
+        onFooterNeedsRebuild: @escaping () -> Void,
+        selectedTitleID: @escaping () -> String?,
+        isHeroLayout: @escaping () -> Bool
+    ) {
+        detailsView.onPlay = onPlay
+        detailsView.onOptions = onOptions
+        detailsView.onQuit = onQuit
+        detailsView.onOpenDescription = onOpenDescription
+        detailsView.onOpenScreenshot = onOpenScreenshot
+        self.onNeedsAmbientFallback = onNeedsAmbientFallback
+        self.onFooterNeedsRebuild = onFooterNeedsRebuild
+        currentSelectedTitleIDProvider = selectedTitleID
+        isHeroLayoutProvider = isHeroLayout
+        screenshotLightbox.onClose = { [weak self] in self?.closeScreenshotLightbox() }
+        descriptionModal.onClose = { [weak self] in self?.closeDescriptionModal() }
+    }
+
     deinit {
         artworkTask?.cancel()
+        mosaicTask?.cancel()
+        squircleTask?.cancel()
     }
 
     func cancelTasks() {
         artworkTask?.cancel()
         artworkTask = nil
+        mosaicTask?.cancel()
+        mosaicTask = nil
+        squircleTask?.cancel()
+        squircleTask = nil
+    }
+
+    func setAllGamesPool(_ games: [GameEntry]) {
+        let nextSignature = games.map { LauncherState.key(for: $0) }
+        allGamesPool = games
+        if nextSignature != allGamesKeysSignature {
+            allGamesKeysSignature = nextSignature
+            cachedAllGamesMosaic = nil
+            mosaicTask?.cancel()
+            mosaicTask = nil
+        }
+        if games.count > LauncherState.homeShelfLimit {
+            prewarmAllGamesMosaicIfNeeded()
+        }
+    }
+
+    private func prewarmAllGamesMosaicIfNeeded(direction: CGFloat = 0) {
+        if backdropEnabled {
+            guard cachedAllGamesMosaic == nil, mosaicTask == nil, !allGamesPool.isEmpty else { return }
+            let pool = allGamesPool
+            mosaicTask = Task { @MainActor [weak self] in
+                let mosaic = await AllGamesMosaicBuilder.build(from: pool)
+                guard let self, !Task.isCancelled else { return }
+                mosaicTask = nil
+                cachedAllGamesMosaic = mosaic
+                if let mosaic, backdropEnabled, isHeroLayoutProvider?() == true,
+                   currentSelectedTitleIDProvider?() == nil
+                {
+                    backdropView.setVisible(true, image: mosaic, animated: true, direction: direction, useScrim: true)
+                }
+            }
+        } else {
+            guard cachedSquircleMosaic == nil, squircleTask == nil else { return }
+            squircleTask = Task { @MainActor [weak self] in
+                let pattern = await AllGamesMosaicBuilder.buildSquirclePattern()
+                guard let self, !Task.isCancelled else { return }
+                squircleTask = nil
+                cachedSquircleMosaic = pattern
+                if let pattern, !backdropEnabled, isHeroLayoutProvider?() == true,
+                   currentSelectedTitleIDProvider?() == nil
+                {
+                    backdropView.setVisible(
+                        true, image: pattern, animated: true, direction: direction, useScrim: false
+                    )
+                }
+            }
+        }
     }
 
     func resetActiveTitle() {
         activeTitleID = nil
+    }
+
+    func mergeMetadata(_ metadata: [String: GameMetadata], resetActive: Bool) {
+        for (key, value) in metadata {
+            metadataByTitleID[key.uppercased()] = value
+        }
+        if resetActive {
+            activeTitleID = nil
+        }
     }
 
     func clearAll(cards: [GameCardView]) {
@@ -84,11 +206,39 @@ final class HeroStageCoordinator {
 
     func refresh(
         isHero: Bool,
+        isAllGamesTileSelected: Bool = false,
         selectedGame: GameEntry?,
         cards: [GameCardView],
         selectedIndex: Int,
         animated: Bool
     ) {
+        if isHero, isAllGamesTileSelected {
+            if awaitingInitialBackdrop {
+                awaitingInitialBackdrop = false
+                onNeedsAmbientFallback?(animated)
+            }
+            artworkTask?.cancel()
+            artworkTask = nil
+            activeTitleID = nil
+            activeScreenshots = []
+            activeTotalScreenshotCount = 0
+            collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: false)
+            NSLayoutConstraint.deactivate(detailsConstraints)
+            detailsView.isHidden = true
+            detailsView.clearImages()
+            let navDir = lastNavDirection
+            lastNavDirection = 0
+            let targetImage = backdropEnabled ? cachedAllGamesMosaic : cachedSquircleMosaic
+            if let image = targetImage {
+                backdropView.setVisible(
+                    true, image: image, animated: animated, direction: navDir, useScrim: backdropEnabled
+                )
+            } else {
+                backdropView.setVisible(false, image: nil, animated: animated)
+                prewarmAllGamesMosaicIfNeeded(direction: navDir)
+            }
+            return
+        }
         guard isHero, let entry = selectedGame else {
             if !cards.isEmpty, !isHero, awaitingInitialBackdrop {
                 awaitingInitialBackdrop = false
@@ -109,11 +259,11 @@ final class HeroStageCoordinator {
         NSLayoutConstraint.activate(detailsConstraints)
 
         let titleID = entry.titleID.uppercased()
-        let meta = titleID.isEmpty ? nil : metadataByTitleID[titleID]
-        let fallbackSub = titleID.isEmpty ? entry.bundleID : "Title ID \(titleID)"
+        let meta = (onlineMetadataEnabled && !titleID.isEmpty) ? metadataByTitleID[titleID] : nil
+        let fallbackSub: String? = onlineMetadataEnabled ? (titleID.isEmpty ? entry.bundleID : "Title ID \(titleID)") : nil
         let key = LauncherState.key(for: entry)
-        let lastPlayedText = LauncherState.formattedLastPlayed(timestamp: lastPlayedByKey[key])
-        let playTimeText = LauncherState.formattedPlayTime(seconds: playTimeByKey[key])
+        let lastPlayedText = onlineMetadataEnabled ? LauncherState.formattedLastPlayed(timestamp: lastPlayedByKey[key]) : nil
+        let playTimeText = onlineMetadataEnabled ? LauncherState.formattedPlayTime(seconds: playTimeByKey[key]) : nil
         let navDir = lastNavDirection
         lastNavDirection = 0
         detailsView.configure(
@@ -122,6 +272,7 @@ final class HeroStageCoordinator {
             fallbackSubtitle: fallbackSub,
             lastPlayedText: lastPlayedText,
             playTimeText: playTimeText,
+            showActions: onlineMetadataEnabled,
             transitionDirection: animated ? navDir : 0
         )
         detailsView.isHidden = false
@@ -191,10 +342,11 @@ final class HeroStageCoordinator {
               currentSelectedTitleIDProvider?() == titleID
         else { return }
         activeTitleID = titleID
-        activeScreenshots = artwork.screenshots
-        let totalCount = max(artwork.screenshots.count, meta?.screenshotURLs.count ?? 0)
+        let visibleScreenshots = onlineMetadataEnabled ? artwork.screenshots : []
+        activeScreenshots = visibleScreenshots
+        let totalCount = onlineMetadataEnabled ? max(artwork.screenshots.count, meta?.screenshotURLs.count ?? 0) : 0
         activeTotalScreenshotCount = totalCount
-        detailsView.setScreenshots(artwork.screenshots, totalCount: totalCount)
+        detailsView.setScreenshots(visibleScreenshots, totalCount: totalCount)
         detailsView.needsLayout = true
         detailsView.superview?.needsLayout = true
         let wasAwaitingInitial = awaitingInitialBackdrop
@@ -237,7 +389,7 @@ final class HeroStageCoordinator {
     }
 
     func expandDeepDive(cards: [GameCardView], selectedIndex: Int, animated: Bool) {
-        guard !isExpanded else { return }
+        guard onlineMetadataEnabled, !isExpanded else { return }
         isExpanded = true
         setFocusZone(.actions(0))
         detailsTopConstraint?.constant = detailsRestingTop

@@ -28,12 +28,13 @@ struct LauncherFooterViewTests {
                     footer.rebuildHints(
                         LauncherFooterView.HintContext(
                             sortMode: .recent,
-                            gridLayout: showDots ? .shelf : .cozy,
+                            gridLayout: showDots ? .hero : .cozy,
                             isHeroExpanded: false,
                             focusZone: nil,
                             isPaginated: true,
                             hasGames: true,
                             isSettingsFocused: false,
+                            isAllGamesOpen: !showDots,
                             glyphs: ControllerGlyphs(),
                             isControllerConnected: isController
                         )

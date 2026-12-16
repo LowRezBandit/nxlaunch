@@ -99,8 +99,6 @@ enum HintStackBuilder {
             cols = 2; rows = 2; square = 8.4; gap = 2.8; radius = 1.9; lineWidth = 1.55
         case .shelfMedium:
             cols = 4; rows = 1; square = 6.6; gap = 2.0; radius = 1.5; lineWidth = 1.4
-        case .shelf:
-            cols = 3; rows = 1; square = 9.0; gap = 2.4; radius = 1.9; lineWidth = 1.55
         case .hero:
             let size = NSSize(width: 34, height: 22)
             let image = NSImage(size: size, flipped: false) { _ in

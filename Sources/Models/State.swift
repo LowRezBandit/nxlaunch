@@ -27,11 +27,19 @@ enum GridLayout: String, Codable {
     case cozy = "4x3"
     case showcase = "3x2"
     case shelfMedium = "shelf_m"
-    case shelf
     case hero
 
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if raw == "shelf" {
+            self = .cozy
+        } else {
+            self = GridLayout(rawValue: raw) ?? .cozy
+        }
+    }
+
     var isShelf: Bool {
-        self == .shelf || self == .shelfMedium || self == .hero
+        self == .shelfMedium || self == .hero
     }
 
     var isHero: Bool {
@@ -43,9 +51,7 @@ enum GridLayout: String, Codable {
         case .compact: 5
         case .cozy: 4
         case .showcase: 3
-        case .shelfMedium: 6
-        case .shelf: 4
-        case .hero: 7
+        case .shelfMedium, .hero: 6
         }
     }
 
@@ -54,7 +60,7 @@ enum GridLayout: String, Codable {
         case .compact: 4
         case .cozy: 3
         case .showcase: 2
-        case .shelfMedium, .shelf, .hero: 1
+        case .shelfMedium, .hero: 1
         }
     }
 
@@ -64,25 +70,23 @@ enum GridLayout: String, Codable {
         case .cozy: "Grid M"
         case .showcase: "Grid L"
         case .shelfMedium: "Shelf M"
-        case .shelf: "Shelf L"
         case .hero: "Hero"
         }
     }
 
-    func toggled(onlineMetadataEnabled: Bool = true) -> GridLayout {
+    /// Toggles All Games density between Grid M (`4x3`) and Grid S (`5x4`).
+    func toggled() -> GridLayout {
         switch self {
         case .compact: .cozy
-        case .cozy: onlineMetadataEnabled ? .hero : .shelf
-        case .showcase: onlineMetadataEnabled ? .hero : .shelf
-        case .shelfMedium, .shelf, .hero: .compact
+        case .cozy, .showcase, .shelfMedium, .hero: .compact
         }
     }
 
-    func normalized(onlineMetadataEnabled: Bool) -> GridLayout {
+    /// Normalizes persisted layout to a valid All Games grid density (`cozy` or `compact`).
+    func normalized() -> GridLayout {
         switch self {
         case .compact: .compact
-        case .cozy, .showcase: .cozy
-        case .shelfMedium, .shelf, .hero: onlineMetadataEnabled ? .hero : .shelf
+        case .cozy, .showcase, .shelfMedium, .hero: .cozy
         }
     }
 }
@@ -104,12 +108,14 @@ struct LauncherState: Codable {
         case hasCompletedOnboarding = "has_completed_onboarding"
     }
 
+    static let homeShelfLimit = 12
+
     static let empty = LauncherState(
         lastSelectedKey: nil,
         lastPlayed: [:],
         playTimeSeconds: [:],
         sortMode: .recent,
-        gridLayout: .compact,
+        gridLayout: .cozy,
         hasCompletedOnboarding: false
     )
 
@@ -118,7 +124,7 @@ struct LauncherState: Codable {
         lastPlayed: [String: Double],
         playTimeSeconds: [String: Double] = [:],
         sortMode: SortMode,
-        gridLayout: GridLayout = .compact,
+        gridLayout: GridLayout = .cozy,
         hasCompletedOnboarding: Bool = false
     ) {
         self.lastSelectedKey = lastSelectedKey
@@ -135,7 +141,7 @@ struct LauncherState: Codable {
         lastPlayed = try container.decodeIfPresent([String: Double].self, forKey: .lastPlayed) ?? [:]
         playTimeSeconds = try container.decodeIfPresent([String: Double].self, forKey: .playTimeSeconds) ?? [:]
         sortMode = try container.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .recent
-        gridLayout = try container.decodeIfPresent(GridLayout.self, forKey: .gridLayout) ?? .compact
+        gridLayout = try container.decodeIfPresent(GridLayout.self, forKey: .gridLayout) ?? .cozy
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)
             ?? !(lastPlayed.isEmpty && lastSelectedKey == nil)
     }
@@ -168,6 +174,35 @@ struct LauncherState: Codable {
 
     static func key(for game: GameEntry) -> String {
         game.titleID.isEmpty ? game.appURL.path : game.titleID
+    }
+
+    /// Returns up to `limit` games ordered strictly by most-recently-played (with any active game pinned first).
+    static func recentHomeGames(
+        from games: [GameEntry],
+        lastPlayed: [String: Double],
+        activeKey: String? = nil,
+        limit: Int = homeShelfLimit
+    ) -> [GameEntry] {
+        guard limit > 0, !games.isEmpty else { return [] }
+        let sorted = games.sorted { a, b in
+            let ka = key(for: a)
+            let kb = key(for: b)
+            if let activeKey {
+                if ka == activeKey, kb != activeKey {
+                    return true
+                }
+                if kb == activeKey, ka != activeKey {
+                    return false
+                }
+            }
+            let ta = lastPlayed[ka] ?? 0
+            let tb = lastPlayed[kb] ?? 0
+            if ta != tb {
+                return ta > tb
+            }
+            return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+        }
+        return Array(sorted.prefix(limit))
     }
 
     static func formattedLastPlayed(timestamp: Double?, now: Date = Date()) -> String? {

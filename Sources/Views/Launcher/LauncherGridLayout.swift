@@ -8,6 +8,8 @@ struct LauncherGridMetrics {
     let heroItemGap: CGFloat
     let heroDetailsLeadingX: CGFloat?
     let heroDetailsRestingTop: CGFloat?
+    let allGamesTitleLeadingX: CGFloat?
+    let allGamesTitleCenterY: CGFloat?
 }
 
 enum LauncherGridLayout {
@@ -29,52 +31,32 @@ enum LauncherGridLayout {
         let visibleRows = gridLayout.visibleRows
 
         if gridLayout.isShelf {
-            let cellW: CGFloat
-            let cellH: CGFloat
-            let y: CGFloat
-            let itemGap: CGFloat
-            let leadingOffset: CGFloat
-            let trailingPad: CGFloat
-            var heroSidePad = heroPadX
-            var heroItemGap: CGFloat = 76
-            var heroLeadingX: CGFloat?
-            var heroTopY: CGFloat?
+            let visibleCount: CGFloat = 6
+            let availW = max(480, area.width - heroPadX * 2)
+            let cellW = floor(availW / (visibleCount + (visibleCount - 1) * 0.32))
+            let itemGap = max(56, floor((availW - visibleCount * cellW) / (visibleCount - 1)))
+            let usedW = visibleCount * cellW + (visibleCount - 1) * itemGap
+            let heroSidePad = max(heroPadX, floor((area.width - usedW) / 2))
+            let heroItemGap = itemGap
+            let cellH = min(floor(area.height * 0.34), floor(cellW * 1.18))
+            let y = max(48, floor(area.height * 0.30 - cellH * 0.5))
+            let leadingOffset = heroSidePad + cellW + itemGap
+            let trailingPad = max(heroSidePad, area.width - leadingOffset - cellW)
 
-            if gridLayout.isHero {
-                let visibleCount: CGFloat = 6
-                let availW = max(480, area.width - heroPadX * 2)
-                cellW = floor(availW / (visibleCount + (visibleCount - 1) * 0.32))
-                itemGap = max(56, floor((availW - visibleCount * cellW) / (visibleCount - 1)))
-                let usedW = visibleCount * cellW + (visibleCount - 1) * itemGap
-                heroSidePad = max(heroPadX, floor((area.width - usedW) / 2))
-                heroItemGap = itemGap
-                cellH = min(floor(area.height * 0.34), floor(cellW * 1.18))
-                y = max(48, floor(area.height * 0.30 - cellH * 0.5))
-                leadingOffset = heroSidePad + cellW + itemGap
-                trailingPad = max(heroSidePad, area.width - leadingOffset - cellW)
-
-                // Align HeroDetailsView left edge & top directly below the 1.50x zoomed game icon
-                let baseSize = max(48, min(cellW / 1.12, cellH / 1.12))
-                let fontSize = min(24, max(15, round(baseSize * 0.115)))
-                let titleH = ceil(fontSize * 1.35)
-                let minGap = max(12, round(baseSize * 0.065))
-                let iconSize = max(48, floor(min(cellW / 1.12, (cellH - titleH - minGap) / 1.12)))
-                let scaleExpand = ceil(iconSize * (1.12 - 1) / 2)
-                let boxX = floor((cellW - iconSize) / 2)
-                let boxY = titleH + minGap + scaleExpand
-                heroLeadingX = max(heroSidePad, floor(leadingOffset + boxX - iconSize * 0.25)) + 20
-                let zoomedIconBottomY = y + cellH - boxY + ceil(iconSize * 0.25)
-                heroTopY = zoomedIconBottomY + 30
-            } else {
-                let peekW: CGFloat = cardCount > columns ? 72 : 0
-                let availW = area.width - shelfPadX * 2 - hGap * CGFloat(columns - 1) - peekW
-                cellW = floor(availW / CGFloat(columns))
-                itemGap = hGap
-                cellH = min(floor(area.height - gridPadY * 2), floor(cellW * 1.18))
-                y = max(gridPadY, floor((area.height - cellH) * 0.42))
-                leadingOffset = shelfPadX
-                trailingPad = shelfPadX
-            }
+            // Align HeroDetailsView left edge & top directly below the 1.50x zoomed game icon
+            let baseSize = max(48, min(cellW / 1.12, cellH / 1.12))
+            let fontSize = min(24, max(15, round(baseSize * 0.115)))
+            let titleH = ceil(fontSize * 1.35)
+            let minGap = max(12, round(baseSize * 0.065))
+            let iconSize = max(48, floor(min(cellW / 1.12, (cellH - titleH - minGap) / 1.12)))
+            let scaleExpand = ceil(iconSize * (1.12 - 1) / 2)
+            let boxX = floor((cellW - iconSize) / 2)
+            let boxY = titleH + minGap + scaleExpand
+            let heroLeadingX = max(heroSidePad, floor(leadingOffset + boxX - iconSize * 0.25)) + 20
+            let zoomedIconBottomY = y + cellH - boxY + ceil(iconSize * 0.25)
+            let heroTopY = zoomedIconBottomY + 30
+            let allGamesLeadingX = floor(leadingOffset + boxX + iconSize + ceil(iconSize * 0.25)) + 36
+            let allGamesCenterY = floor(y + cellH - boxY - iconSize * 0.5)
 
             let totalWidth =
                 leadingOffset + CGFloat(cardCount) * cellW + CGFloat(max(0, cardCount - 1)) * itemGap + trailingPad
@@ -87,7 +69,9 @@ enum LauncherGridLayout {
                 heroSidePad: heroSidePad,
                 heroItemGap: heroItemGap,
                 heroDetailsLeadingX: heroLeadingX,
-                heroDetailsRestingTop: heroTopY
+                heroDetailsRestingTop: heroTopY,
+                allGamesTitleLeadingX: allGamesLeadingX,
+                allGamesTitleCenterY: allGamesCenterY
             )
         }
 
@@ -117,7 +101,9 @@ enum LauncherGridLayout {
             heroSidePad: heroPadX,
             heroItemGap: 76,
             heroDetailsLeadingX: nil,
-            heroDetailsRestingTop: nil
+            heroDetailsRestingTop: nil,
+            allGamesTitleLeadingX: nil,
+            allGamesTitleCenterY: nil
         )
     }
 
@@ -222,22 +208,7 @@ enum LauncherGridLayout {
             return 0
         }
         let cardFrame = context.cardFrames[context.selectedIndex]
-        let columns = context.gridLayout.columns
-        let rightPeek: CGFloat = context.cardFrames.count > columns ? 72 : 0
-        let hGap: CGFloat = 20
-        var targetX = context.currentX
-        if context.gridLayout.isHero {
-            targetX = cardFrame.minX - (context.heroSidePad + cardFrame.width + context.heroItemGap)
-        } else if context.selectedIndex == context.cardFrames.count - 1 {
-            targetX = context.maxScrollX
-        } else if context.selectedIndex == 0 {
-            targetX = 0
-        } else if cardFrame.minX - hGap < targetX {
-            targetX = max(0, cardFrame.minX - hGap)
-        } else if cardFrame.maxX + shelfPadX > targetX + context.viewWidth - rightPeek {
-            let leftIdx = max(0, context.selectedIndex - columns + 1)
-            targetX = min(context.maxScrollX, max(0, context.cardFrames[leftIdx].minX - hGap))
-        }
+        let targetX = cardFrame.minX - (context.heroSidePad + cardFrame.width + context.heroItemGap)
         return min(context.maxScrollX, max(0, targetX))
     }
 

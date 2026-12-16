@@ -6,31 +6,57 @@ final class LauncherView: NSView {
     private let heroStage = HeroStageCoordinator()
     private let statusBar = LauncherStatusBarView()
     private let activeGameBar = ActiveGameBarView()
-    private let scrollController = LauncherScrollController()
+    private let homeShelf = HomeShelfCoordinator()
+    private let allGamesTransition = AllGamesTransitionCoordinator()
     private let overlays = LauncherOverlayCoordinator()
     private let emptyStateView = LauncherEmptyStateView()
     private let footerView = LauncherFooterView()
     private let pageIndicator = PageIndicatorView()
     private var pageIndicatorVerticalConstraints: [NSLayoutConstraint] = []
 
-    private var scrollLeadingConstraint: NSLayoutConstraint?
-    private var scrollTrailingConstraint: NSLayoutConstraint?
     private var backgroundStyle: LauncherBackgroundStyle = .dynamic
     private var activeRunningGame: GameEntry?
     private var isActiveGamePaused = false
-    private var cards: [GameCardView] = []
-    private(set) var selectedIndex: Int = 0
+    private var lastPlayedTimestamps: [String: Double] = [:]
     private var currentGlyphs = ControllerGlyphs()
     private var lastControllerStatus: ControllerStatus?
     private var sortMode: SortMode = .recent
-    private var gridLayout: GridLayout = .compact
+    private var gridLayout: GridLayout = .cozy
 
-    private var lastGridSize: CGSize = .zero
-    private var lastGridCardCount: Int = -1
-    private var lastGridLayout: GridLayout?
-    private var heroSidePad: CGFloat = LauncherGridLayout.heroPadX
-    private var heroItemGap: CGFloat = 76
-    private var ambientDebounceTask: Task<Void, Never>?
+    private var scrollController: LauncherScrollController {
+        homeShelf.scrollController
+    }
+
+    private var cards: [GameCardView] {
+        get { homeShelf.cards }
+        set { homeShelf.cards = newValue }
+    }
+
+    var selectedIndex: Int {
+        get { homeShelf.selectedIndex }
+        set { homeShelf.selectedIndex = newValue }
+    }
+
+    var isAllGamesOpen: Bool {
+        allGamesTransition.isOpen
+    }
+
+    var canOpenAllGames: Bool {
+        allGamesTile != nil
+    }
+
+    private var isAllGamesTransitioning: Bool {
+        allGamesTransition.isTransitioning
+    }
+
+    private var allGamesStage: AllGamesStageView {
+        allGamesTransition.stage
+    }
+
+    private var allGamesTile: AllGamesCardView? {
+        allGamesTransition.tile
+    }
+
     private var isSettingsFocused = false
     private lazy var topBarNavigator = LauncherTopBarNavigator(
         activeGameBar: activeGameBar,
@@ -54,16 +80,16 @@ final class LauncherView: NSView {
     var onResumeActiveGameAction: (() -> Void)?
     var onQuitActiveGameAction: (() -> Void)?
 
-    private var columns: Int {
-        gridLayout.columns
+    private var homeItemCount: Int {
+        homeShelf.itemCount(allGamesTile: allGamesTile)
     }
 
-    private var visibleRows: Int {
-        gridLayout.visibleRows
+    private var isAllGamesTileSelected: Bool {
+        homeShelf.isAllGamesTileSelected(allGamesTile: allGamesTile)
     }
 
     private var isPaginated: Bool {
-        cards.count > columns * visibleRows
+        homeShelf.isPaginated(allGamesTile: allGamesTile)
     }
 
     private var isControllerConnected: Bool {
@@ -75,20 +101,18 @@ final class LauncherView: NSView {
     }
 
     var selectedGame: GameEntry? {
-        cards.indices.contains(selectedIndex) ? cards[selectedIndex].entry : nil
+        isAllGamesOpen ? allGamesStage.selectedGame
+            : (cards.indices.contains(selectedIndex) ? cards[selectedIndex].entry : nil)
     }
 
     var selectedGameIcon: NSImage? {
-        cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentImage : nil
+        isAllGamesOpen ? allGamesStage.selectedCard?.currentImage
+            : (cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentImage : nil)
     }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setupUI()
-    }
-
-    deinit {
-        ambientDebounceTask?.cancel()
     }
 
     @available(*, unavailable)
@@ -104,19 +128,16 @@ final class LauncherView: NSView {
         layer?.masksToBounds = true
         layer?.insertSublayer(ambientBackground, at: 0)
 
-        heroStage.backdropView.frame = bounds
-        addSubview(heroStage.backdropView)
+        heroStage.install(in: self, scrollView: scrollController.scrollView, footerView: footerView)
 
         scrollController.scrollView.onScrollWheel = { [weak self] event in
             self?.handleScrollWheel(event)
         }
-        addSubview(scrollController.scrollView)
         statusBar.onOpenSettings = { [weak self] in self?.onOpenSettingsAction?() }
         addSubview(statusBar)
         activeGameBar.onResume = { [weak self] in self?.onResumeActiveGameAction?() }
         activeGameBar.onQuit = { [weak self] in self?.onQuitActiveGameAction?() }
         addSubview(activeGameBar)
-        addSubview(scrollController.scrollTrack)
 
         emptyStateView.onChooseFolder = { [weak self] in self?.onChooseFolderAction?() }
         emptyStateView.onOpenSettings = { [weak self] in self?.onOpenSettingsAction?() }
@@ -124,32 +145,25 @@ final class LauncherView: NSView {
         addSubview(emptyStateView)
 
         setupFooterAndHero()
+        homeShelf.install(in: self, statusBar: statusBar, footerView: footerView)
+        allGamesTransition.install(
+            in: self,
+            scrollView: scrollController.scrollView,
+            belowView: statusBar,
+            onStageSelectionChanged: { [weak self] entry in
+                guard let self else { return }
+                updateAmbientColor(for: allGamesStage.selectedCard?.currentAverageColor, animated: true)
+                refreshStatusLabel()
+                onSelectionChanged?(entry)
+            },
+            onCardActivated: { [weak self] in self?.onCardActivated?() },
+            onActivateAllGames: { [weak self] in self?.enterAllGames(animated: true) },
+            onGameOptions: { [weak self] in self?.onGameOptionsAction?() }
+        )
 
         overlays.onCancelLaunch = { [weak self] in self?.onCancelLaunchAction?() }
         overlays.onConfirmQuit = { [weak self] in self?.onConfirmQuitAction?() }
         overlays.onCancelQuit = { [weak self] in self?.onCancelQuitAction?() }
-
-        let scrollLeading = scrollController.scrollView.leadingAnchor.constraint(
-            equalTo: leadingAnchor, constant: gridLayout.isShelf ? 0 : 20
-        )
-        let scrollTrailing = scrollController.scrollView.trailingAnchor.constraint(
-            equalTo: trailingAnchor, constant: gridLayout.isShelf ? 0 : -20
-        )
-        scrollLeadingConstraint = scrollLeading
-        scrollTrailingConstraint = scrollTrailing
-
-        let heroLeading = heroStage.detailsView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 56)
-        let heroTop = heroStage.detailsView.topAnchor.constraint(
-            equalTo: scrollController.scrollView.topAnchor, constant: 260
-        )
-        let heroTrailing = heroStage.detailsView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48)
-        let heroBottom = heroStage.detailsView.bottomAnchor.constraint(
-            lessThanOrEqualTo: footerView.topAnchor, constant: -20
-        )
-        heroBottom.priority = .defaultHigh
-        heroStage.detailsLeadingConstraint = heroLeading
-        heroStage.detailsTopConstraint = heroTop
-        heroStage.detailsConstraints = [heroLeading, heroTop, heroTrailing, heroBottom]
 
         let activeBarCenterY = activeGameBar.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor)
         activeBarCenterY.priority = .defaultHigh
@@ -164,20 +178,6 @@ final class LauncherView: NSView {
             activeBarCenterY,
             activeGameBar.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 12),
 
-            scrollLeading,
-            scrollTrailing,
-            scrollController.scrollView.topAnchor.constraint(equalTo: statusBar.bottomAnchor, constant: -28),
-            scrollController.scrollView.bottomAnchor.constraint(equalTo: footerView.topAnchor, constant: -14),
-
-            scrollController.scrollTrack.leadingAnchor.constraint(equalTo: trailingAnchor, constant: -34),
-            scrollController.scrollTrack.widthAnchor.constraint(equalToConstant: 3),
-            scrollController.scrollTrack.topAnchor.constraint(
-                equalTo: scrollController.scrollView.topAnchor, constant: LauncherGridLayout.gridPadY
-            ),
-            scrollController.scrollTrack.bottomAnchor.constraint(
-                equalTo: scrollController.scrollView.bottomAnchor, constant: -LauncherGridLayout.gridPadY
-            ),
-
             emptyStateView.centerXAnchor.constraint(equalTo: centerXAnchor),
             emptyStateView.centerYAnchor.constraint(equalTo: centerYAnchor),
             emptyStateView.widthAnchor.constraint(lessThanOrEqualToConstant: 900),
@@ -186,15 +186,6 @@ final class LauncherView: NSView {
             footerView.trailingAnchor.constraint(equalTo: trailingAnchor),
             footerView.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-
-        for overlay in [heroStage.descriptionModal, heroStage.screenshotLightbox] {
-            NSLayoutConstraint.activate([
-                overlay.leadingAnchor.constraint(equalTo: leadingAnchor),
-                overlay.trailingAnchor.constraint(equalTo: trailingAnchor),
-                overlay.topAnchor.constraint(equalTo: topAnchor),
-                overlay.bottomAnchor.constraint(equalTo: bottomAnchor),
-            ])
-        }
 
         pageIndicatorVerticalConstraints = [
             pageIndicator.centerXAnchor.constraint(equalTo: scrollController.scrollTrack.centerXAnchor),
@@ -207,35 +198,31 @@ final class LauncherView: NSView {
     }
 
     private func setupFooterAndHero() {
-        heroStage.detailsView.isHidden = true
-        heroStage.detailsView.setContentHuggingPriority(.required, for: .vertical)
-        heroStage.detailsView.onPlay = { [weak self] in self?.onCardActivated?() }
-        heroStage.detailsView.onOptions = { [weak self] in self?.onGameOptionsAction?() }
-        heroStage.detailsView.onQuit = { [weak self] in self?.onQuitActiveGameAction?() }
-        heroStage.detailsView.onOpenDescription = { [weak self] in
-            guard let self else { return }
-            heroStage.openDescriptionModal(
-                entry: selectedGame, isHero: gridLayout.isHero, status: lastControllerStatus
-            )
-        }
-        heroStage.detailsView.onOpenScreenshot = { [weak self] index in
-            guard let self else { return }
-            heroStage.openScreenshotLightbox(
-                at: index, isHero: gridLayout.isHero, status: lastControllerStatus
-            )
-        }
-        heroStage.onNeedsAmbientFallback = { [weak self] animated in
-            guard let self else { return }
-            let avg = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
-            updateAmbientColor(for: avg, animated: animated)
-        }
-        heroStage.onFooterNeedsRebuild = { [weak self] in self?.rebuildFooter() }
-        heroStage.currentSelectedTitleIDProvider = { [weak self] in self?.selectedGame?.titleID.uppercased() }
-        heroStage.isHeroLayoutProvider = { [weak self] in self?.gridLayout.isHero ?? false }
-        addSubview(heroStage.detailsView)
-
-        heroStage.screenshotLightbox.onClose = { [weak self] in self?.heroStage.closeScreenshotLightbox() }
-        heroStage.descriptionModal.onClose = { [weak self] in self?.heroStage.closeDescriptionModal() }
+        heroStage.bindCallbacks(
+            onPlay: { [weak self] in self?.handlePrimaryConfirm() },
+            onOptions: { [weak self] in self?.onGameOptionsAction?() },
+            onQuit: { [weak self] in self?.onQuitActiveGameAction?() },
+            onOpenDescription: { [weak self] in
+                guard let self else { return }
+                heroStage.openDescriptionModal(
+                    entry: selectedGame, isHero: !isAllGamesTileSelected, status: lastControllerStatus
+                )
+            },
+            onOpenScreenshot: { [weak self] index in
+                guard let self else { return }
+                heroStage.openScreenshotLightbox(
+                    at: index, isHero: !isAllGamesTileSelected, status: lastControllerStatus
+                )
+            },
+            onNeedsAmbientFallback: { [weak self] animated in
+                guard let self else { return }
+                let avg = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+                updateAmbientColor(for: avg, animated: animated)
+            },
+            onFooterNeedsRebuild: { [weak self] in self?.rebuildFooter() },
+            selectedTitleID: { [weak self] in self?.selectedGame?.titleID.uppercased() },
+            isHeroLayout: { [weak self] in !(self?.isAllGamesOpen ?? true) }
+        )
 
         footerView.onToggleSort = { [weak self] in self?.onToggleSortAction?() }
         footerView.onToggleView = { [weak self] in self?.onToggleViewAction?() }
@@ -254,28 +241,10 @@ final class LauncherView: NSView {
         addSubview(pageIndicator)
 
         overlays.install(in: self, statusBar: statusBar)
-        addSubview(heroStage.descriptionModal)
-        addSubview(heroStage.screenshotLightbox)
-    }
-
-    private func updateScrollViewInsets() {
-        let inset: CGFloat = gridLayout.isShelf ? 0 : 20
-        var changed = false
-        if scrollLeadingConstraint?.constant != inset {
-            scrollLeadingConstraint?.constant = inset
-            changed = true
-        }
-        if scrollTrailingConstraint?.constant != -inset {
-            scrollTrailingConstraint?.constant = -inset
-            changed = true
-        }
-        if changed {
-            layoutSubtreeIfNeeded()
-        }
+        heroStage.installModals(in: self)
     }
 
     override func layout() {
-        updateScrollViewInsets()
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -291,35 +260,16 @@ final class LauncherView: NSView {
 
     @discardableResult
     private func layoutGrid() -> Bool {
-        guard !cards.isEmpty else { return false }
-        updateScrollViewInsets()
-        let area = scrollController.scrollView.bounds.size
-        guard area.width > 100, area.height > 100,
-              area != lastGridSize || cards.count != lastGridCardCount || gridLayout != lastGridLayout
-        else { return false }
-
-        lastGridSize = area
-        lastGridCardCount = cards.count
-        lastGridLayout = gridLayout
-
-        let metrics = LauncherGridLayout.computeMetrics(
-            area: area, cardCount: cards.count, gridLayout: gridLayout, isPaginated: isPaginated
+        homeShelf.layoutGrid(
+            allGamesTile: allGamesTile,
+            heroStage: heroStage,
+            onAllGamesLabelAnchor: { [weak self] leadingX, centerY in
+                self?.allGamesTransition.updateSideLabelAnchor(leadingX: leadingX, centerY: centerY)
+            },
+            onSelectionUpdated: { [weak self] in
+                self?.updateSelection(animated: false)
+            }
         )
-        heroSidePad = metrics.heroSidePad
-        heroItemGap = metrics.heroItemGap
-        if let leadingX = metrics.heroDetailsLeadingX, let restingTop = metrics.heroDetailsRestingTop {
-            heroStage.detailsRestingTop = restingTop
-            heroStage.detailsLeadingConstraint?.constant = leadingX
-            heroStage.detailsTopConstraint?.constant = restingTop
-            NSLayoutConstraint.activate(heroStage.detailsConstraints)
-        }
-
-        scrollController.gridContainer.frame = NSRect(origin: .zero, size: metrics.containerSize)
-        for (i, card) in cards.enumerated() where metrics.cardFrames.indices.contains(i) {
-            card.frame = metrics.cardFrames[i]
-        }
-        updateSelection(animated: false)
-        return true
     }
 
     // MARK: - Library & Metadata
@@ -331,112 +281,194 @@ final class LauncherView: NSView {
         if isSettingsFocused {
             setSettingsFocused(false)
         }
-        let layoutChanged = self.gridLayout != gridLayout
-        let outcome = LauncherCardSync.sync(
-            LauncherCardSync.Request(
-                games: games,
-                existingCards: cards,
-                currentSelectedIndex: selectedIndex,
-                selectedKey: selectedKey,
-                layoutChanged: layoutChanged,
-                useNeutralBorder: backgroundStyle.usesNeutralBorder,
-                container: scrollController.gridContainer,
-                callbacks: LauncherCardSync.Callbacks(
-                    onSelect: { [weak self] card in
-                        guard let self, let idx = cards.firstIndex(where: { $0 === card }) else { return }
-                        if idx != selectedIndex {
-                            applyNewSelection(idx)
-                        }
-                    },
-                    onActivate: { [weak self] in self?.onCardActivated?() },
-                    onOptions: { [weak self] in self?.onGameOptionsAction?() },
-                    onIconLoaded: { [weak self] card in
-                        guard let self, cards.indices.contains(selectedIndex), cards[selectedIndex] === card
-                        else { return }
-                        updateAmbientColor(for: card.currentAverageColor, animated: true)
-                    }
-                )
-            )
-        )
         self.sortMode = sortMode
-        self.gridLayout = gridLayout
+        self.gridLayout = gridLayout.normalized()
+        heroStage.setAllGamesPool(games)
 
-        switch outcome {
-        case let .unchanged(changed):
-            if changed {
+        let activeKey = activeRunningGame.map { LauncherState.key(for: $0) }
+        let homeGames = LauncherState.recentHomeGames(
+            from: games, lastPlayed: lastPlayedTimestamps, activeKey: activeKey
+        )
+        let shouldShowAllGamesTile = games.count > LauncherState.homeShelfLimit
+        let hadAllGamesTile = allGamesTile != nil
+        let homeSelectedKey = isAllGamesTileSelected ? nil : selectedKey
+
+        let outcome = homeShelf.syncCards(
+            homeGames: homeGames,
+            selectedKey: homeSelectedKey,
+            layoutChanged: shouldShowAllGamesTile != hadAllGamesTile,
+            useNeutralBorder: backgroundStyle.usesNeutralBorder,
+            onSelect: { [weak self] card in
+                guard let self, let idx = cards.firstIndex(where: { $0 === card }) else { return }
+                if idx != selectedIndex {
+                    applyNewSelection(idx)
+                }
+            },
+            onActivate: { [weak self] in self?.onCardActivated?() },
+            onOptions: { [weak self] in self?.onGameOptionsAction?() },
+            onIconLoaded: { [weak self] card in
+                guard let self, !isAllGamesOpen, cards.indices.contains(selectedIndex),
+                      cards[selectedIndex] === card
+                else { return }
+                updateAmbientColor(for: card.currentAverageColor, animated: true)
+            }
+        )
+
+        let tileChanged = allGamesTransition.updateGames(
+            games,
+            lastPlayed: lastPlayedTimestamps,
+            selectedKey: selectedKey,
+            sortMode: sortMode,
+            gridLayout: self.gridLayout,
+            useNeutralBorder: backgroundStyle.usesNeutralBorder,
+            activeKey: activeKey,
+            isActivePaused: isActiveGamePaused,
+            shelfContainer: scrollController.gridContainer,
+            onSelectTile: { [weak self] in
+                guard let self else { return }
+                let idx = cards.count
+                if idx != selectedIndex {
+                    applyNewSelection(idx)
+                }
+            },
+            onActivateTile: { [weak self] in
+                self?.enterAllGames(animated: true)
+            }
+        )
+        if !shouldShowAllGamesTile, selectedIndex >= homeGames.count {
+            selectedIndex = max(0, homeGames.count - 1)
+        }
+
+        if isAllGamesOpen, !shouldShowAllGamesTile {
+            exitAllGames(animated: true, restoreFocusToAllGames: false)
+        }
+
+        switch homeShelf.applyOutcome(
+            outcome,
+            tileChanged: tileChanged,
+            isAllGamesTileSelected: isAllGamesTileSelected,
+            allGamesTile: allGamesTile
+        ) {
+        case let .unchanged(needsLayout):
+            if needsLayout {
                 layoutGrid()
             }
             rebuildFooter()
             refreshStatusLabel()
-        case let .reordered(reorderedCards, nextIndex):
-            cards = reorderedCards
-            selectedIndex = nextIndex
-            lastGridCardCount = -1
+        case .reordered:
             layoutGrid()
             rebuildFooter()
             refreshStatusLabel()
-            updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: true)
-            onSelectionChanged?(cards[selectedIndex].entry)
-            LauncherGridLayout.animateSortTransition(container: scrollController.gridContainer)
-        case let .rebuilt(nextCards, nextIndex, wasEmpty):
-            cards = nextCards
-            selectedIndex = nextIndex
-            lastGridSize = .zero
-            if nextCards.isEmpty {
-                emptyStateView.configure(
-                    config: config, glyphs: currentGlyphs, isControllerConnected: isControllerConnected
-                )
-                emptyStateView.isHidden = false
-                scrollController.scrollView.isHidden = true
-                scrollController.hideTrack()
-                updateAmbientColor(for: nil, animated: false)
-                rebuildFooter()
-                refreshStatusLabel()
-                return
+            if !isAllGamesOpen, cards.indices.contains(selectedIndex) {
+                updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: true)
+                onSelectionChanged?(cards[selectedIndex].entry)
+                LauncherGridLayout.animateSortTransition(container: scrollController.gridContainer)
             }
-            if wasEmpty, !gridLayout.isHero {
-                heroStage.awaitingInitialBackdrop = false
-            }
+        case .empty:
+            emptyStateView.configure(
+                config: config, glyphs: currentGlyphs, isControllerConnected: isControllerConnected
+            )
+            emptyStateView.isHidden = false
+            scrollController.scrollView.isHidden = true
+            scrollController.hideTrack()
+            updateAmbientColor(for: nil, animated: false)
+            rebuildFooter()
+            refreshStatusLabel()
+        case let .rebuilt(_, wasEmpty):
             emptyStateView.isHidden = true
-            scrollController.scrollView.isHidden = false
+            if !isAllGamesOpen {
+                scrollController.scrollView.isHidden = false
+            }
             layoutGrid()
             rebuildFooter()
             refreshStatusLabel()
             updateCardActiveBadges()
-            updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: false)
-            if wasEmpty {
+            if !isAllGamesOpen, cards.indices.contains(selectedIndex) {
+                updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: false)
+            }
+            if wasEmpty, !isAllGamesOpen {
                 LauncherGridLayout.animateGridEntrance(cards: cards)
             }
         }
     }
 
     func setGridLayout(_ layout: GridLayout) {
-        guard layout != gridLayout else { return }
-        if isSettingsFocused {
-            setSettingsFocused(false)
-        }
-        gridLayout = layout
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.22
-            ctx.allowsImplicitAnimation = true
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            layoutGrid()
-        }
+        let normalized = layout.normalized()
+        guard normalized != gridLayout else { return }
+        gridLayout = normalized
+        allGamesStage.setGridLayout(normalized)
         rebuildFooter()
         refreshStatusLabel()
         pulseStatusBadge()
-        refreshHeroStage(animated: true)
+    }
+
+    func enterAllGames(animated: Bool) {
+        guard !isAllGamesOpen, !isAllGamesTransitioning,
+              allGamesTransition.allGames.count > LauncherState.homeShelfLimit
+        else { return }
+        if isSettingsFocused {
+            setSettingsFocused(false)
+        }
+        heroStage.collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: false)
+        heroStage.backdropView.setVisible(false, image: nil, animated: animated)
+
+        allGamesTransition.enter(
+            animated: animated,
+            context: AllGamesTransitionCoordinator.EnterContext(
+                fromTile: isAllGamesTileSelected,
+                homeViews: [scrollController.scrollView, heroStage.detailsView, allGamesTransition.sideLabelView, pageIndicator],
+                allGamesStage: allGamesStage,
+                onPrepare: { [weak self] in
+                    guard let self else { return }
+                    updateAmbientColor(for: allGamesStage.selectedCard?.currentAverageColor, animated: animated)
+                    rebuildFooter()
+                    refreshStatusLabel()
+                },
+                onComplete: {}
+            )
+        )
+    }
+
+    func exitAllGames(animated: Bool, restoreFocusToAllGames: Bool? = nil) {
+        let shouldFocusAllGames = restoreFocusToAllGames ?? allGamesTransition.enteredFromTile
+        allGamesTransition.exit(
+            animated: animated,
+            context: AllGamesTransitionCoordinator.ExitContext(
+                homeViews: [scrollController.scrollView, heroStage.detailsView, allGamesTransition.sideLabelView],
+                allGamesStage: allGamesStage,
+                onPrepare: { [weak self] in
+                    guard let self else { return }
+                    if shouldFocusAllGames, allGamesTile != nil {
+                        selectedIndex = cards.count
+                    } else if selectedIndex >= cards.count {
+                        selectedIndex = max(0, cards.count - 1)
+                    }
+                    scrollController.scrollView.isHidden = false
+                    updateSelection(animated: false)
+                    rebuildFooter()
+                    refreshStatusLabel()
+                    let avg = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+                    updateAmbientColor(for: avg, animated: animated)
+                },
+                onComplete: {}
+            )
+        )
     }
 
     func setOnlineMetadataEnabled(_ enabled: Bool) {
         heroStage.onlineMetadataEnabled = enabled
+        heroStage.resetActiveTitle()
+        if !enabled {
+            heroStage.collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: false)
+            rebuildFooter()
+        }
         refreshHeroStage(animated: true)
     }
 
     func setHeroBackdropEnabled(_ enabled: Bool) {
         guard heroStage.backdropEnabled != enabled else { return }
         heroStage.backdropEnabled = enabled
-        if !enabled {
+        if !enabled, !isAllGamesTileSelected {
             if heroStage.awaitingInitialBackdrop {
                 heroStage.awaitingInitialBackdrop = false
                 let avgColor = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
@@ -456,21 +488,17 @@ final class LauncherView: NSView {
     }
 
     func updateMetadata(_ metadata: [String: GameMetadata]) {
-        for (key, value) in metadata {
-            heroStage.metadataByTitleID[key.uppercased()] = value
-        }
+        heroStage.mergeMetadata(metadata, resetActive: false)
         refreshHeroStage(animated: true)
     }
 
     func applyRefreshedMetadata(_ metadata: [String: GameMetadata]) {
-        for (key, value) in metadata {
-            heroStage.metadataByTitleID[key.uppercased()] = value
-        }
-        heroStage.resetActiveTitle()
+        heroStage.mergeMetadata(metadata, resetActive: true)
         refreshHeroStage(animated: true)
     }
 
     func updateLastPlayed(_ lastPlayed: [String: Double], playTime: [String: Double]? = nil) {
+        lastPlayedTimestamps = lastPlayed
         heroStage.lastPlayedByKey = lastPlayed
         if let playTime {
             heroStage.playTimeByKey = playTime
@@ -484,30 +512,33 @@ final class LauncherView: NSView {
     }
 
     private func refreshHeroStage(animated: Bool) {
+        allGamesTransition.setSideLabelVisible(!isAllGamesOpen && isAllGamesTileSelected, animated: animated)
         heroStage.refresh(
-            isHero: gridLayout.isHero,
-            selectedGame: selectedGame,
-            cards: cards,
-            selectedIndex: selectedIndex,
-            animated: animated
+            isHero: !isAllGamesOpen,
+            isAllGamesTileSelected: isAllGamesTileSelected,
+            selectedGame: selectedGame, cards: cards, selectedIndex: selectedIndex, animated: animated
         )
     }
 
     // MARK: - Navigation & Scrolling
 
     func handlePrimaryConfirm() {
-        guard !isModalOpen else { return }
+        guard !isModalOpen, !isAllGamesTransitioning else { return }
+        if topBarNavigator.handleConfirm() {
+            return
+        }
+        if isAllGamesOpen {
+            onCardActivated?()
+            return
+        }
         if heroStage.handleExpandedConfirm(
-            entry: selectedGame,
-            isHero: gridLayout.isHero,
-            status: lastControllerStatus,
-            onPlay: onCardActivated,
-            onOptions: onGameOptionsAction,
-            onQuit: onQuitActiveGameAction
+            entry: selectedGame, isHero: !isAllGamesTileSelected, status: lastControllerStatus,
+            onPlay: onCardActivated, onOptions: onGameOptionsAction, onQuit: onQuitActiveGameAction
         ) {
             return
         }
-        if topBarNavigator.handleConfirm() {
+        if isAllGamesTileSelected {
+            enterAllGames(animated: true)
             return
         }
         if cards.isEmpty {
@@ -521,30 +552,55 @@ final class LauncherView: NSView {
         if topBarNavigator.handleBack() {
             return true
         }
-        return heroStage.handleSecondaryBack(cards: cards, selectedIndex: selectedIndex, isHero: gridLayout.isHero)
+        if isAllGamesOpen {
+            exitAllGames(animated: true)
+            return true
+        }
+        return heroStage.handleSecondaryBack(cards: cards, selectedIndex: selectedIndex, isHero: !isAllGamesTileSelected)
     }
 
     func moveSelection(_ dir: NavDirection, isRepeat: Bool = false) {
+        guard !isAllGamesTransitioning else { return }
+        if isAllGamesOpen {
+            if topBarNavigator.handleNavigation(dir, isRepeat: isRepeat) {
+                return
+            }
+            if allGamesStage.navigate(dir) {
+                SoundFX.play(.hover)
+                Haptics.play(.tick)
+            } else if dir == .up, !isRepeat {
+                topBarNavigator.focusFromGridUp()
+            } else if !isRepeat {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+            return
+        }
         if heroStage.handleModalNavigation(dir) {
             return
         }
-        guard !cards.isEmpty else { return }
+        guard homeItemCount > 0 else { return }
         if topBarNavigator.handleNavigation(dir, isRepeat: isRepeat) {
             return
         }
-        if gridLayout.isHero, heroStage.isExpanded {
+        if !isAllGamesTileSelected, heroStage.isExpanded {
             heroStage.handleExpandedNavigation(dir, cards: cards, selectedIndex: selectedIndex)
             return
         }
-        if gridLayout.isShelf, dir == .down, gridLayout.isHero {
-            heroStage.expandDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
-            SoundFX.play(.hover)
-            Haptics.play(.tick)
+        if dir == .down, !isAllGamesTileSelected {
+            if heroStage.onlineMetadataEnabled {
+                heroStage.expandDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
+                SoundFX.play(.hover); Haptics.play(.tick)
+            } else if !isRepeat {
+                if cards.indices.contains(selectedIndex) {
+                    cards[selectedIndex].bump(.down)
+                }
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
             return
         }
-        let next = LauncherGridLayout.nextIndex(
-            for: dir, selectedIndex: selectedIndex, count: cards.count, gridLayout: gridLayout
-        )
+        let next = homeShelf.nextIndex(for: dir, allGamesTile: allGamesTile)
         if dir == .up, next == selectedIndex, !isRepeat {
             topBarNavigator.focusFromGridUp()
             return
@@ -553,14 +609,22 @@ final class LauncherView: NSView {
     }
 
     func pageSelection(_ deltaPages: Int) {
-        guard !isModalOpen, deltaPages != 0 else { return }
-        guard !cards.isEmpty else {
+        guard !isModalOpen, !isAllGamesTransitioning, deltaPages != 0 else { return }
+        if isAllGamesOpen {
+            if allGamesStage.page(deltaPages: deltaPages) {
+                SoundFX.play(.hover)
+                Haptics.play(.tick)
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+            return
+        }
+        guard let next = homeShelf.pageTarget(deltaPages: deltaPages, allGamesTile: allGamesTile) else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
             return
         }
-        let pageSize = columns * visibleRows
-        let next = max(0, min(cards.count - 1, selectedIndex + deltaPages * pageSize))
         if next != selectedIndex {
             Haptics.play(.tick)
         }
@@ -568,38 +632,28 @@ final class LauncherView: NSView {
     }
 
     private func jumpToPage(_ page: Int) {
-        guard !cards.isEmpty else { return }
-        let pageSize = max(1, columns * visibleRows)
-        let next = max(0, min(cards.count - 1, page * pageSize))
-        if next != selectedIndex {
+        if isAllGamesOpen {
+            allGamesStage.jumpToPage(page)
             SoundFX.play(.hover)
             Haptics.play(.tick)
-            applyNewSelection(next)
+            refreshStatusLabel()
+            return
         }
+        guard let next = homeShelf.jumpToPageTarget(page, allGamesTile: allGamesTile) else { return }
+        SoundFX.play(.hover)
+        Haptics.play(.tick)
+        applyNewSelection(next)
     }
 
     private func handleScrollWheel(_ event: NSEvent) {
-        guard !isModalOpen, !cards.isEmpty else { return }
-        if gridLayout.isShelf {
-            let step = scrollController.shelfScrollStep(for: event)
-            guard step != 0 else { return }
-            let next = max(0, min(cards.count - 1, selectedIndex + step))
-            guard next != selectedIndex else { return }
-            applyNewSelection(next, direction: step > 0 ? .right : .left, isRepeat: true)
-            return
-        }
-        let selectedMinY = cards.indices.contains(selectedIndex) ? cards[selectedIndex].frame.minY : 0
-        let totalPages = Int(ceil(Double(cards.count) / Double(max(1, columns * visibleRows))))
-        scrollController.handleScrollWheel(
-            event, isShelf: false, selectedMinY: selectedMinY, totalPages: totalPages
-        )
+        guard !isModalOpen, !isAllGamesOpen,
+              let next = homeShelf.shelfScrollStep(for: event, allGamesTile: allGamesTile)
+        else { return }
+        applyNewSelection(next, direction: next > selectedIndex ? .right : .left, isRepeat: true)
     }
 
     func selectGame(_ game: GameEntry) {
-        let key = LauncherState.key(for: game)
-        guard let idx = cards.firstIndex(where: { LauncherState.key(for: $0.entry) == key }),
-              idx != selectedIndex
-        else { return }
+        guard let idx = homeShelf.index(for: game), idx != selectedIndex else { return }
         let previousIndex = selectedIndex
         selectedIndex = idx
         heroStage.lastNavDirection = idx > previousIndex ? 1 : -1
@@ -610,18 +664,23 @@ final class LauncherView: NSView {
     }
 
     func playLaunchPressIn() {
-        guard cards.indices.contains(selectedIndex) else { return }
-        cards[selectedIndex].pressIn()
+        if isAllGamesOpen {
+            allGamesStage.selectedCard?.pressIn()
+        } else if isAllGamesTileSelected {
+            allGamesTile?.pressIn()
+        } else if cards.indices.contains(selectedIndex) {
+            cards[selectedIndex].pressIn()
+        }
     }
 
     func jumpToEdge(top: Bool) {
-        guard !isModalOpen else { return }
-        guard !cards.isEmpty else {
+        guard !isModalOpen, !isAllGamesOpen else { return }
+        guard let target = homeShelf.jumpToEdge(top: top, allGamesTile: allGamesTile) else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
             return
         }
-        applyNewSelection(top ? 0 : cards.count - 1, direction: top ? .up : .down)
+        applyNewSelection(target, direction: top ? .up : .down)
     }
 
     private func applyNewSelection(_ next: Int, direction: NavDirection? = nil, isRepeat: Bool = false) {
@@ -629,8 +688,12 @@ final class LauncherView: NSView {
             if !isRepeat {
                 SoundFX.play(.blocked)
                 Haptics.play(.bump)
-                if let direction, cards.indices.contains(selectedIndex) {
-                    cards[selectedIndex].bump(direction)
+                if let direction {
+                    if isAllGamesTileSelected {
+                        allGamesTile?.bump(direction)
+                    } else if cards.indices.contains(selectedIndex) {
+                        cards[selectedIndex].bump(direction)
+                    }
                 }
             }
             return
@@ -649,45 +712,20 @@ final class LauncherView: NSView {
         updateSelection(animated: true, previousIndex: previousIndex)
         refreshStatusLabel()
 
-        ambientDebounceTask?.cancel()
-        if isRepeat {
-            ambientDebounceTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 95_000_000)
-                guard let self, !Task.isCancelled, cards.indices.contains(selectedIndex) else { return }
-                updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: true)
-            }
-        } else {
-            updateAmbientColor(for: cards[selectedIndex].currentAverageColor, animated: true)
+        homeShelf.scheduleAmbientColor(isRepeat: isRepeat) { [weak self] color, animated in
+            self?.updateAmbientColor(for: color, animated: animated)
         }
-        onSelectionChanged?(cards[selectedIndex].entry)
+        if cards.indices.contains(selectedIndex) {
+            onSelectionChanged?(cards[selectedIndex].entry)
+        }
     }
 
     private func updateSelection(animated: Bool, previousIndex: Int? = nil) {
-        if let prev = previousIndex {
-            if cards.indices.contains(prev), prev != selectedIndex {
-                cards[prev].setSelected(false, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: animated)
-            }
-            if cards.indices.contains(selectedIndex) {
-                cards[selectedIndex].setSelected(true, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: animated)
-            }
-        } else {
-            for (i, card) in cards.enumerated() {
-                card.setSelected(i == selectedIndex, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: animated)
-            }
-        }
-        scrollController.scrollToSelection(
-            LauncherScrollController.SelectionScrollContext(
-                selectedIndex: selectedIndex,
-                cardFrames: cards.map(\.frame),
-                gridLayout: gridLayout,
-                heroSidePad: heroSidePad,
-                heroItemGap: heroItemGap,
-                isPaginated: isPaginated,
-                animated: animated
-            )
-        )
+        homeShelf.updateSelectionVisuals(allGamesTile: allGamesTile, animated: animated, previousIndex: previousIndex)
         refreshHeroStage(animated: animated)
-        heroStage.detailsView.setIsActiveGame(isActiveGameSelected)
+        if !isAllGamesTileSelected {
+            heroStage.detailsView.setIsActiveGame(isActiveGameSelected)
+        }
         rebuildFooter()
     }
 
@@ -695,37 +733,27 @@ final class LauncherView: NSView {
 
     func setQuitPromptVisible(_ visible: Bool, title: String = "Quit nxLaunch?", confirmTitle: String = "Quit") {
         overlays.setQuitPromptVisible(
-            visible,
-            title: title,
-            confirmTitle: confirmTitle,
-            glyphs: currentGlyphs,
-            isControllerConnected: isControllerConnected
+            visible, title: title, confirmTitle: confirmTitle,
+            glyphs: currentGlyphs, isControllerConnected: isControllerConnected
         )
     }
 
     func setSwitchPromptVisible(runningGame: GameEntry?, nextGame: GameEntry?) {
-        if let runningGame, let nextGame {
-            overlays.setQuitPromptVisible(
-                true,
-                title: "Quit \(runningGame.title) and launch \(nextGame.title)?",
-                confirmTitle: "Switch Game",
-                cancelTitle: "Cancel",
-                glyphs: currentGlyphs,
-                isControllerConnected: isControllerConnected
-            )
-        } else {
+        guard let runningGame, let nextGame else {
             overlays.setQuitPromptVisible(false)
+            return
         }
+        overlays.setQuitPromptVisible(
+            true, title: "Quit \(runningGame.title) and launch \(nextGame.title)?",
+            confirmTitle: "Switch Game", cancelTitle: "Cancel",
+            glyphs: currentGlyphs, isControllerConnected: isControllerConnected
+        )
     }
 
     func setActiveGameBar(_ game: GameEntry?, isPaused: Bool = false) {
         activeRunningGame = game
         isActiveGamePaused = isPaused
-        let icon: NSImage? = game.flatMap { target in
-            let key = LauncherState.key(for: target)
-            return cards.first { LauncherState.key(for: $0.entry) == key }?.currentImage
-        }
-        activeGameBar.setActiveGame(game, icon: icon, isPaused: isPaused)
+        activeGameBar.setActiveGame(game, icon: game.flatMap { homeShelf.icon(for: $0) }, isPaused: isPaused)
         updateCardActiveBadges()
         heroStage.detailsView.setIsActiveGame(isActiveGameSelected)
         if !isActiveGameSelected, case .actions(2) = heroStage.focusZone {
@@ -736,10 +764,8 @@ final class LauncherView: NSView {
 
     private func updateCardActiveBadges() {
         let activeKey = activeRunningGame.map { LauncherState.key(for: $0) }
-        for card in cards {
-            let isRunning = activeKey != nil && LauncherState.key(for: card.entry) == activeKey
-            card.setActiveBadge(running: isRunning, paused: isActiveGamePaused)
-        }
+        homeShelf.updateActiveBadges(activeKey: activeKey, isPaused: isActiveGamePaused)
+        allGamesStage.updateActiveBadge(activeKey: activeKey, isPaused: isActiveGamePaused)
     }
 
     private var isActiveGameSelected: Bool {
@@ -753,7 +779,7 @@ final class LauncherView: NSView {
 
     func updateControllerStatus(_ status: ControllerStatus, sortMode: SortMode, gridLayout: GridLayout) {
         self.sortMode = sortMode
-        self.gridLayout = gridLayout
+        self.gridLayout = gridLayout.normalized()
         lastControllerStatus = status
         currentGlyphs = status.glyphs
         rebuildFooter()
@@ -770,51 +796,45 @@ final class LauncherView: NSView {
     }
 
     private func refreshStatusLabel() {
-        footerView.refreshInputStatus(status: lastControllerStatus)
-
-        guard isPaginated else {
-            pageIndicator.isHidden = true
-            footerView.setPageStatus(currentPage: 0, totalPages: nil)
+        if isAllGamesOpen {
+            allGamesTransition.refreshStatusLabel(
+                footerView: footerView,
+                lastControllerStatus: lastControllerStatus
+            )
             return
         }
-        let pageSize = columns * visibleRows
-        let zeroBasedPage = selectedIndex / pageSize
-        let currentPage = zeroBasedPage + 1
-        let totalPages = Int(ceil(Double(cards.count) / Double(pageSize)))
-        if gridLayout.isShelf {
-            pageIndicator.isHidden = true
-            footerView.setPageStatus(currentPage: currentPage, totalPages: totalPages, showDots: true)
-        } else if totalPages <= 8 {
-            NSLayoutConstraint.activate(pageIndicatorVerticalConstraints)
-            pageIndicator.update(currentPage: zeroBasedPage, totalPages: totalPages, axis: .vertical)
-            footerView.setPageStatus(currentPage: 0, totalPages: nil)
-        } else {
-            pageIndicator.isHidden = true
-            footerView.setPageStatus(currentPage: currentPage, totalPages: totalPages)
-        }
+        homeShelf.refreshStatusLabel(
+            footerView: footerView,
+            pageIndicator: pageIndicator,
+            lastControllerStatus: lastControllerStatus,
+            isAllGamesOpen: isAllGamesOpen,
+            allGamesTile: allGamesTile
+        )
     }
 
     func setLaunchingGame(_ game: GameEntry?) {
-        let selectedCard = game.flatMap { target in
-            cards.first { LauncherState.key(for: $0.entry) == LauncherState.key(for: target) }
+        let selectedCard: GameCardView? = game.flatMap { target in
+            if isAllGamesOpen {
+                return allGamesStage.selectedCard
+            }
+            return cards.first { LauncherState.key(for: $0.entry) == LauncherState.key(for: target) }
                 ?? (cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil)
         }
+        let stageView: NSView = isAllGamesOpen ? allGamesStage : scrollController.scrollView
         let chromeViews: [NSView] = [
-            scrollController.scrollView, heroStage.detailsView, statusBar, activeGameBar, footerView, pageIndicator,
+            stageView, heroStage.detailsView, statusBar, activeGameBar, footerView, pageIndicator,
         ]
         overlays.setLaunchingGame(
             game,
             context: LauncherOverlayCoordinator.LaunchContext(
-                selectedCard: selectedCard,
-                backgroundStyle: backgroundStyle,
-                glyphs: currentGlyphs,
-                isControllerConnected: isControllerConnected,
-                chromeViews: chromeViews
+                selectedCard: selectedCard, backgroundStyle: backgroundStyle,
+                glyphs: currentGlyphs, isControllerConnected: isControllerConnected, chromeViews: chromeViews
             ) { [weak self] in
                 guard let self else { return }
-                if cards.indices.contains(selectedIndex) {
-                    cards[selectedIndex].restoreSelectionTransform(animated: true)
-                }
+                let activeCard = isAllGamesOpen
+                    ? allGamesStage.selectedCard
+                    : (cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil)
+                activeCard?.restoreSelectionTransform(animated: true)
             }
         )
     }
@@ -837,26 +857,36 @@ final class LauncherView: NSView {
 
     func setBackgroundStyle(_ style: LauncherBackgroundStyle, animated: Bool) {
         backgroundStyle = style
-        cards.forEach { $0.setUseNeutralBorder(style.usesNeutralBorder, animated: animated) }
-        let avgColor = cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentAverageColor : nil
+        homeShelf.setUseNeutralBorder(style.usesNeutralBorder, allGamesTile: allGamesTile, animated: animated)
+        allGamesStage.setUseNeutralBorder(style.usesNeutralBorder, animated: animated)
+        let avgColor: NSColor? = if isAllGamesOpen {
+            allGamesStage.selectedCard?.currentAverageColor
+        } else if cards.indices.contains(selectedIndex) {
+            cards[selectedIndex].currentAverageColor
+        } else {
+            nil
+        }
         updateAmbientColor(for: avgColor, animated: animated)
     }
 
     private func updateAmbientColor(for avgColor: NSColor?, animated: Bool) {
-        let suppressed = heroStage.awaitingInitialBackdrop && gridLayout.isHero && heroStage.backdropEnabled
+        let suppressed = heroStage.awaitingInitialBackdrop && !isAllGamesOpen && !isAllGamesTileSelected
+            && heroStage.backdropEnabled
         ambientBackground.updateColor(
             style: backgroundStyle, averageColor: avgColor, suppressed: suppressed, animated: animated
         )
     }
 
     func releaseIconCaches() {
-        cards.forEach { $0.releaseIcon() }
+        homeShelf.releaseIconCaches()
+        allGamesTile?.setCollageCyclingPaused(true)
         heroStage.releaseCaches(cards: cards)
         Task { await MetadataService.shared.releaseImageCaches() }
     }
 
     func reloadIconCaches() {
-        cards.forEach { $0.loadIcon() }
+        homeShelf.reloadIconCaches()
+        allGamesTile?.setCollageCyclingPaused(false)
         if cards.indices.contains(selectedIndex) {
             updateSelection(animated: false)
         } else {
@@ -866,12 +896,7 @@ final class LauncherView: NSView {
     }
 
     func screensaverItems(state: LauncherState) -> [ScreensaverGameItem] {
-        cards.map {
-            ScreensaverGameItem(
-                entry: $0.entry, icon: $0.currentImage, accentColor: $0.currentAccentColorIfLoaded,
-                playTimeSeconds: state.playTimeSeconds[LauncherState.key(for: $0.entry)]
-            )
-        }
+        homeShelf.screensaverItems(state: state)
     }
 
     func pauseClock() {
@@ -890,10 +915,16 @@ final class LauncherView: NSView {
         guard isSettingsFocused != focused else { return }
         isSettingsFocused = focused
         statusBar.setSettingsFocused(focused)
-        if cards.indices.contains(selectedIndex) {
-            cards[selectedIndex].setSelected(
-                !focused, shelfLift: gridLayout.isShelf, heroZoom: gridLayout.isHero, animated: true
+        if isAllGamesOpen {
+            allGamesStage.selectedCard?.setSelected(
+                !focused, shelfLift: false, heroZoom: false, animated: true
             )
+        } else if cards.indices.contains(selectedIndex) {
+            cards[selectedIndex].setSelected(
+                !focused, shelfLift: true, heroZoom: true, animated: true
+            )
+        } else if isAllGamesTileSelected {
+            allGamesTile?.setSelected(!focused, animated: true)
         }
         rebuildFooter()
     }
@@ -906,9 +937,12 @@ final class LauncherView: NSView {
                 isHeroExpanded: heroStage.isExpanded,
                 focusZone: heroStage.focusZone,
                 isPaginated: isPaginated,
-                hasGames: !cards.isEmpty,
+                hasGames: homeItemCount > 0,
                 isSettingsFocused: isSettingsFocused,
                 isActiveGameSelected: isActiveGameSelected,
+                isAllGamesOpen: isAllGamesOpen,
+                canOpenAllGames: canOpenAllGames,
+                isAllGamesTileSelected: isAllGamesTileSelected,
                 glyphs: currentGlyphs,
                 isControllerConnected: isControllerConnected
             )

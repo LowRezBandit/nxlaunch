@@ -51,6 +51,7 @@ final class LibraryScanCoordinator {
                 knownGameCount = games.count
                 isScanning = false
                 launcherView.setScanning(false)
+                launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
                 launcherView.setGames(
                     games,
                     config: config,
@@ -58,7 +59,6 @@ final class LibraryScanCoordinator {
                     sortMode: state.sortMode,
                     gridLayout: state.gridLayout
                 )
-                launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
                 launcherView.updateControllerStatus(
                     controllerStatusProvider(),
                     sortMode: state.sortMode,

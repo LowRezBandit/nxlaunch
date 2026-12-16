@@ -12,6 +12,9 @@ final class LauncherFooterView: NSView {
         let hasGames: Bool
         let isSettingsFocused: Bool
         var isActiveGameSelected: Bool = false
+        var isAllGamesOpen: Bool = false
+        var canOpenAllGames: Bool = false
+        var isAllGamesTileSelected: Bool = false
         let glyphs: ControllerGlyphs
         let isControllerConnected: Bool
     }
@@ -49,6 +52,7 @@ final class LauncherFooterView: NSView {
     private var prefersDots = false
     private var cachedTotalPages: Int?
     private var hasGames = true
+    private var showModeIcons = false
     private var fullModeWidth: CGFloat = 0
     private var fullFooterWidth: CGFloat = 0
 
@@ -248,9 +252,11 @@ final class LauncherFooterView: NSView {
             HintStackBuilder.viewModeIcon(for: context.gridLayout), tooltip: "Switch View (G)"
         )
 
-        dividerView.isHidden = !context.hasGames
-        modeIconsStack.isHidden = !context.hasGames
-        fullModeWidth = context.hasGames ? modeIconsStack.fittingSize.width : 0
+        let shouldShowModeIcons = context.hasGames && context.isAllGamesOpen
+        showModeIcons = shouldShowModeIcons
+        dividerView.isHidden = !shouldShowModeIcons
+        modeIconsStack.isHidden = !shouldShowModeIcons
+        fullModeWidth = shouldShowModeIcons ? modeIconsStack.fittingSize.width : 0
 
         footerStack.spacing = 20
         populateFooterHints(context)
@@ -297,7 +303,7 @@ final class LauncherFooterView: NSView {
             footerHints.append(
                 (glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() })
             )
-        } else {
+        } else if context.isAllGamesOpen {
             footerHints = []
             if context.hasGames {
                 let playTitle = context.isActiveGameSelected ? "Resume" : "Play"
@@ -307,6 +313,29 @@ final class LauncherFooterView: NSView {
                 footerHints.append(
                     (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
                 )
+            }
+            footerHints.append((glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() }))
+        } else {
+            footerHints = []
+            if context.hasGames {
+                if context.isAllGamesTileSelected {
+                    footerHints.append(
+                        (glyphs.a, "All Games", "All Games (Return)", { [weak self] in self?.onPrimaryConfirm?() })
+                    )
+                } else {
+                    let playTitle = context.isActiveGameSelected ? "Resume" : "Play"
+                    footerHints.append(
+                        (glyphs.a, playTitle, "\(playTitle) (Return)", { [weak self] in self?.onCardActivated?() })
+                    )
+                    footerHints.append(
+                        (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                    )
+                    if context.canOpenAllGames {
+                        footerHints.append(
+                            (glyphs.grid, "All Games", "All Games (G)", { [weak self] in self?.onToggleView?() })
+                        )
+                    }
+                }
             }
             footerHints.append((glyphs.b, "Quit", "Quit (Esc)", { [weak self] in self?.onQuit?() }))
         }
@@ -333,7 +362,7 @@ final class LauncherFooterView: NSView {
                 : (pageStatusLabel.intrinsicContentSize.width + 36)
 
         let inputWidth = inputStatusStrip.fittingSize.width
-        let leftWidth = inputWidth + (hasGames ? (14 + 1 + 14 + fullModeWidth) : 0)
+        let leftWidth = inputWidth + (showModeIcons ? (14 + 1 + 14 + fullModeWidth) : 0)
         let fullRequired = horizontalMargins + leftWidth + dotsReserve + fullFooterWidth
 
         let compactFooterWidth = max(0, fullFooterWidth - 16)
@@ -349,7 +378,7 @@ final class LauncherFooterView: NSView {
             }
 
         let shouldHideModeIcons =
-            !hasGames
+            !showModeIcons
                 || (targetTier == .narrow
                     && (horizontalMargins + leftWidth + textReserve + compactFooterWidth) > width)
         let shouldForceCompactText = targetTier == .narrow && hasDots
@@ -363,14 +392,14 @@ final class LauncherFooterView: NSView {
         compactionTier = targetTier
         switch targetTier {
         case .full:
-            dividerView.isHidden = !hasGames
-            modeIconsStack.isHidden = !hasGames
+            dividerView.isHidden = !showModeIcons
+            modeIconsStack.isHidden = !showModeIcons
             bottomLeftStack.spacing = 14
             footerStack.spacing = 20
             applyCenterPaginationMode(forceCompactText: false)
         case .compact:
-            dividerView.isHidden = !hasGames
-            modeIconsStack.isHidden = !hasGames
+            dividerView.isHidden = !showModeIcons
+            modeIconsStack.isHidden = !showModeIcons
             bottomLeftStack.spacing = 10
             footerStack.spacing = 12
             applyCenterPaginationMode(forceCompactText: false)

@@ -59,6 +59,25 @@ final class MosaicWallRenderer {
         wallLayer.bounds = CGRect(x: 0, y: 0, width: wallW, height: wallH)
         wallLayer.position = CGPoint(x: w * 0.5, y: h * 0.5)
 
+        var deck: [Int] = []
+        var assignedIndices: [Int] = []
+        assignedIndices.reserveCapacity(rows * cols)
+        func nextRandomIndex(row: Int, col: Int) -> Int {
+            guard !items.isEmpty else { return -1 }
+            if items.count == 1 {
+                return 0
+            }
+            if deck.isEmpty {
+                deck = Array(0 ..< items.count).shuffled()
+            }
+            let left = col > 0 ? assignedIndices[row * cols + (col - 1)] : -1
+            let above = row > 0 ? assignedIndices[(row - 1) * cols + col] : -1
+            if let safePos = deck.firstIndex(where: { $0 != left && $0 != above }) {
+                return deck.remove(at: safePos)
+            }
+            return deck.removeFirst()
+        }
+
         for row in 0 ..< rows {
             for col in 0 ..< cols {
                 let container = CALayer()
@@ -83,7 +102,8 @@ final class MosaicWallRenderer {
                 iconLayer.borderWidth = 2
                 iconLayer.borderColor = NSColor.clear.cgColor
 
-                let itemIndex = items.isEmpty ? -1 : ((row * cols + col) % items.count)
+                let itemIndex = nextRandomIndex(row: row, col: col)
+                assignedIndices.append(itemIndex)
                 if itemIndex >= 0, let icon = resolvedIcons[itemIndex] {
                     iconLayer.contents = icon
                 } else if items.isEmpty {

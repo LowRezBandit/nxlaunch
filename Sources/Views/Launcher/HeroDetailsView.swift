@@ -35,7 +35,9 @@ final class HeroDetailsView: NSView {
 
     func setIsActiveGame(_ active: Bool) {
         playButton.setTitle(active ? "Resume" : "Play")
-        quitButton.isHidden = !active
+        let hidden = actionsStack.isHidden
+        optionsButton.isHidden = hidden
+        quitButton.isHidden = hidden || !active
     }
 
     override init(frame frameRect: NSRect) {
@@ -197,10 +199,17 @@ final class HeroDetailsView: NSView {
         fallbackSubtitle: String?,
         lastPlayedText: String?,
         playTimeText: String? = nil,
+        showActions: Bool = true,
         transitionDirection: CGFloat = 0
     ) {
         let titleChanged = titleLabel.stringValue != title
         titleLabel.stringValue = title
+        titleLabel.isHidden = false
+        actionsStack.isHidden = !showActions
+        optionsButton.isHidden = !showActions
+        if !showActions {
+            quitButton.isHidden = true
+        }
 
         let chips = metadata?.metadataChips ?? (fallbackSubtitle.map { [$0] } ?? [])
         let filteredChips = chips.filter { !$0.isEmpty }

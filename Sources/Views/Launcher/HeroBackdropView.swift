@@ -85,7 +85,8 @@ final class HeroBackdropView: NSView {
         _ visible: Bool,
         image: NSImage?,
         animated: Bool,
-        direction: CGFloat = 0
+        direction: CGFloat = 0,
+        useScrim: Bool = true
     ) {
         let layers = [backdropA, backdropB]
         let prevLayer = layers[activeIndex]
@@ -136,10 +137,17 @@ final class HeroBackdropView: NSView {
                 nextLayer.add(parallax, forKey: "heroParallax")
             }
 
+            let scrimOpacity: Float = useScrim ? 1.0 : 0.0
+            if containerWasHidden {
+                scrimLayer.opacity = scrimOpacity
+                leftScrimLayer.opacity = scrimOpacity
+            }
             let apply = {
                 self.containerLayer.opacity = 1.0
                 nextLayer.opacity = 1.0
                 prevLayer.opacity = 0.0
+                self.scrimLayer.opacity = scrimOpacity
+                self.leftScrimLayer.opacity = scrimOpacity
             }
             if animated {
                 CATransaction.begin()

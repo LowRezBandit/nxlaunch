@@ -46,8 +46,9 @@ final class QuitPromptView: NSView {
         titleLabel.font = .systemFont(ofSize: 30, weight: .semibold)
         titleLabel.textColor = .white
         titleLabel.alignment = .center
-        titleLabel.maximumNumberOfLines = 2
+        titleLabel.maximumNumberOfLines = 0
         titleLabel.lineBreakMode = .byWordWrapping
+        titleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         hintStack.orientation = .horizontal
@@ -65,7 +66,7 @@ final class QuitPromptView: NSView {
 
             card.centerXAnchor.constraint(equalTo: scrim.centerXAnchor),
             card.centerYAnchor.constraint(equalTo: scrim.centerYAnchor),
-            card.widthAnchor.constraint(equalToConstant: 540),
+            card.widthAnchor.constraint(equalToConstant: 580),
 
             titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 32),
             titleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28),

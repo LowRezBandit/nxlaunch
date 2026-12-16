@@ -14,8 +14,8 @@ enum SettingsConfigController {
             items: [
                 "Games Folder",
                 "nxnative Games Only",
-                "Online Game Info & Art",
-                "Refresh Game Info & Art",
+                "Online Game Info",
+                "Rescan Library",
             ]
         ),
         SectionSpec(
@@ -24,7 +24,7 @@ enum SettingsConfigController {
             items: [
                 "Fullscreen Mode",
                 "Background Theme",
-                "Hero Backdrop Images",
+                "Backdrop Artwork",
             ]
         ),
         SectionSpec(

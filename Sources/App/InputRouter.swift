@@ -372,6 +372,10 @@ final class InputRouter {
         case 125: d.launcherView.moveSelection(.down, isRepeat: isRepeat)
         case 126: d.launcherView.moveSelection(.up, isRepeat: isRepeat)
         case 36, 76: d.launcherView.handlePrimaryConfirm()
+        case 51:
+            if d.launcherView.isAllGamesOpen {
+                _ = d.launcherView.handleSecondaryBack()
+            }
         case 53:
             if !d.launcherView.handleSecondaryBack() {
                 d.setQuitPrompt(true)
