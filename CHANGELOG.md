@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-16
+
+### Added
+
+- **12-Item Home Shelf & All Games View:** Capped the Home shelf to your 12 most recently played games (with the active game pinned first) and added a 13th **All Games** tile featuring a live-cycling 2×2 icon collage, side game-count label, and contextual zoom/slide transition into the full library grid.
+- **All Games Mosaic Backdrop:** Added a tilted Mosaic Wall-style game-icon collage behind the **All Games** tile, switching to translucent white squircles when **Backdrop Artwork** is disabled so static and dynamic colored backgrounds shine through.
+
+### Changed
+
+- **Simplified Grid & Shelf Modes:** Removed the 4-card Shelf layout in favor of the 6-card-wide Home shelf and **Grid M** (`4×3`) / **Grid S** (`5×4`) densities inside **All Games**. Pressing **Select** (`G`) on Home now opens **All Games** directly, and toggles **Grid M / Grid S** inside **All Games**.
+- **Settings & Offline Hero Polish:** Renamed Settings toggles to **Online Game Info**, **Rescan Library**, and **Backdrop Artwork** for clarity, hid **Play** / **Options** action buttons below game titles when **Online Game Info** is disabled, and removed the top-left Back/Title row in **All Games** so the Active Game overlay never overlaps it.
+
+### Fixed
+
+- **Fullscreen Window Sizing & Keyboard Quick-Return:** Fixed borderless fullscreen windows shrinking to ~4:3 on launch, and fixed **Cmd + Shift + Esc** Quick-Return for keyboard input.
+- **All Games Navigation, Paging & Overlays:** Fixed directional/controller navigation to the Active Game and Settings bar from **All Games**, fixed the switch-game confirmation dialog appearing behind the grid and truncating long titles, restored vertical right-edge pagination dots, and fixed `PgUp`/`PgDn` and shoulder-button paging to reach the bottom of the grid cleanly.
+- **Mosaic Wall Screensaver Randomness:** Fixed **Mosaic Wall** repeating a small subset of games in columns so all library games appear evenly across the wall.
+
 ## [1.6.0] - 2026-12-16
 
 ### Added

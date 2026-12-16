@@ -55,7 +55,7 @@ Want to play something else? Just pick another game, nxLaunch will instantly clo
 
 ### Switch Layouts on the Fly
 
-Flip between compact views for large libraries or widescreen display for living-room browsing, all with a single button press.
+Browse your 12 most recent games on the Home shelf, then jump into **All Games** and flip between **Grid M** and **Grid S** with a single button press.
 
 <p align="center">
   <img src="docs/screenshots/layout-modes.gif" alt="Switching Between Grid, Shelf, and Hero Layouts" width="100%" />
@@ -189,7 +189,7 @@ Need an easy way to turn your Switch dumps into native macOS games? **[nxCompile
       <td>Click Sort / <kbd>⇥ Tab</kbd></td>
     </tr>
     <tr>
-      <td><strong>View</strong> (<code>Grid S/M</code> · <code>Shelf M/Hero</code>)</td>
+      <td><strong>All Games / Grid</strong> (<code>Grid M/S</code>)</td>
       <td><kbd>⧉ Options</kbd> / <kbd>Ⓡ3</kbd></td>
       <td>Click View / <kbd>G</kbd></td>
     </tr>
