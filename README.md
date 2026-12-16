@@ -13,7 +13,7 @@ A sleek, controller-first TV launcher for your **[nxnative](https://github.com/s
 
 <br />
 
-<img src="docs/screenshots/hero.jpg" alt="nxLaunch Hero Mode" width="100%" />
+<img src="docs/screenshots/hero-2.jpg" alt="nxLaunch Hero Mode" width="100%" />
 
 </div>
 
@@ -21,23 +21,37 @@ A sleek, controller-first TV launcher for your **[nxnative](https://github.com/s
 
 ## Pick Up and Press Play.
 
-Hooked up your Mac to the living room TV? Or just tired of hunting through Finder to launch your nxnative Switch games? **nxLaunch** turns your nxnative game folder into a beautiful console dashboard.
+Hooked up your Mac to the living room TV? Or just tired of hunting through Finder to launch your nxnative Switch games? **nxLaunch** turns your nxnative game folder into a slick console dashboard.
 
-Jump straight into fullscreen, browse your library with a controller, tweak a games' launch options, and drop right back into the nxLaunch the moment you finish a game.
+**Built for the Counch (and the Desk)**
 
----
-
-### Built for the Couch (and the Desk)
-
-Grab any console controller—it connects automatically with input sound effects and haptics. Playing at a desk? Full mouse, trackpad, and keyboard navigation work seamlessly alongside it.
-
+Browse your library with a controller, it connects automatically with UI effects and haptic feedback. Playing at a desk? Full mouse, trackpad, and keyboard navigation work seamlessly alongside it.
 <p align="center">
-  <img src="docs/screenshots/hero-2.jpg" alt="Controller Navigation in Hero Mode" width="100%" />
+  <img src="docs/screenshots/hero.jpg" alt="Game Selection" width="100%" />
 </p>
 
+**Instant Fullscreen Gameplay**
+
+Press Play to launch right into fullscreen! Picked the wrong game? Just press Back to cancel it and choose something else.
 <p align="center">
   <img src="docs/screenshots/launch-spotlight.jpg" alt="Game Details and Launch Spotlight" width="100%" />
 </p>
+
+**Instant Quick-Return**
+
+Tap the Quick-Return button to jump right back to the dashboard! Your game will be paused for you.
+<p align="center">
+  <img src="docs/screenshots/suspended-game.jpg" alt="Suspended Game" width="100%" />
+</p>
+
+**Switch Games Fast**
+
+Want to play something else? Just pick another game, nxLaunch will instantly close your paused game and launch the next one!
+<p align="center">
+  <img src="docs/screenshots/switch-game.jpg" alt="Switch Games" width="100%" />
+</p
+
+---
 
 ### Switch Layouts on the Fly
 
@@ -61,11 +75,15 @@ Let the interface check each game's artwork to shift the atmosphere as you brows
 
 ### Game Launch Options & Controller-First Settings
 
-Configure any games' launch options before you start playing. Manage your games and launcher experience straight from your controller without ever reaching for a mouse. From **Video & Sound**, you can also switch TV resolution, refresh rate, HDR, and audio output with automatic keep-or-revert safety and desktop restore on quit. With **In-Game Switcher**, you can quick-return to **nxLaunch** mid-game to pause, resume, or quit without losing your place.
+Manage your entire experience straight from your controller without ever reaching for a mouse.
+
+You can configure the launch options for any game before you start playing.
 
 <p align="center">
   <img src="docs/screenshots/game-settings.jpg" alt="Per-Game Options" width="100%" />
 </p>
+
+From **Video & Sound**, you can also switch TV resolution, refresh rate, HDR, and audio output with automatic keep-or-revert safety and desktop restore on quit.
 
 <p align="center">
   <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="100%" />
