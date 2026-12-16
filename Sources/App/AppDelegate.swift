@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private var config = LauncherConfig.loadOrCreate()
     private var state = LauncherState.load()
     private let controller = ControllerInput()
+    private let returnHotKey = GlobalReturnHotKey()
     private let launchCoordinator = GameLaunchCoordinator()
     private let displayAndAudio = DisplayAndAudioCoordinator()
     private let scanCoordinator = LibraryScanCoordinator()
@@ -83,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         saveStateTask?.cancel()
+        returnHotKey.unregister()
         launchCoordinator.unpauseActiveGame()
         launchCoordinator.cancelPendingTask()
         idleCoordinator.stopAll()
@@ -322,6 +324,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         controller.onReturnChord = { [weak self] in
             self?.midGameSession.handleReturnChord()
         }
+        returnHotKey.onTriggered = { [weak self] in
+            self?.midGameSession.handleReturnChord()
+        }
 
         launcherView.onSelectionChanged = { [weak self] game in
             guard let self else { return }
@@ -475,6 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 displayAndAudio.audioOutputManager.stopMonitoring()
                 midGameSession.reset()
                 controller.setBackgroundChordOnly(true)
+                returnHotKey.register()
                 launcherView.setActiveGameBar(nil)
                 launcherView.fadeLaunchContentToBlack()
                 launcherView.setStatusMessage(nil)
@@ -489,6 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 let wasQuittingFromLauncher = midGameSession.isQuittingActiveGame
                 midGameSession.reset()
                 launcherView.setActiveGameBar(nil)
+                returnHotKey.unregister()
                 controller.setBackgroundChordOnly(false)
                 if midGameSession.isSwitchingGame {
                     return
@@ -522,6 +529,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 launcherView.showToast(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)
                 idleCoordinator.recordUserActivity()
                 idleCoordinator.startIdleTimer(timeoutSeconds: config.screensaverTimeout.seconds)
+            },
+            onCancelledLaunchAborted: { [weak self] in
+                guard let self, !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending else { return }
+                applyLauncherPresentation()
+                activateLauncher()
             }
         )
     }

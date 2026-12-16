@@ -55,7 +55,8 @@ final class GameLaunchCoordinator {
     func bindLifecycle(
         onStarted: @escaping () -> Void,
         onExited: @escaping (_ key: String?, _ elapsed: TimeInterval) -> Void,
-        onFailed: @escaping (_ message: String) -> Void
+        onFailed: @escaping (_ message: String) -> Void,
+        onCancelledLaunchAborted: @escaping () -> Void = {}
     ) {
         gameLauncher.onGameStarted = { [weak self] in
             guard let self else { return }
@@ -78,6 +79,7 @@ final class GameLaunchCoordinator {
             activeGameStartedAt = nil
             onFailed(msg)
         }
+        gameLauncher.onCancelledLaunchAborted = onCancelledLaunchAborted
     }
 
     func launchSelected(

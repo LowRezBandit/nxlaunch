@@ -26,8 +26,24 @@ private final class ProcessExitMonitor {
 }
 
 @MainActor
+protocol RunningApplicationHandle: AnyObject {
+    var processIdentifier: pid_t { get }
+    var isTerminated: Bool { get }
+    var bundleIdentifier: String? { get }
+    var bundleURL: URL? { get }
+    var executableURL: URL? { get }
+    @discardableResult func activate(options: NSApplication.ActivationOptions) -> Bool
+    @discardableResult func terminate() -> Bool
+    @discardableResult func forceTerminate() -> Bool
+}
+
+extension NSRunningApplication: RunningApplicationHandle {}
+
+@MainActor
 final class GameLauncher {
-    private var activeApp: NSRunningApplication?
+    typealias OpenApplicationHandler = @MainActor (URL, NSWorkspace.OpenConfiguration) async throws -> any RunningApplicationHandle
+
+    private var activeApp: (any RunningApplicationHandle)?
     private var activeAppURL: URL?
     private(set) var activeGame: GameEntry?
     private(set) var isGamePaused = false
@@ -35,16 +51,26 @@ final class GameLauncher {
     private var isLaunching = false
     private var launchTask: Task<Void, Never>?
     private var exitWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+    private let openApplication: OpenApplicationHandler
+    private let abortGraceSeconds: Double
 
     var onGameStarted: (() -> Void)?
     var onGameExited: (() -> Void)?
     var onLaunchFailed: ((String) -> Void)?
+    var onCancelledLaunchAborted: (() -> Void)?
 
     var isLaunchingProcess: Bool {
         isLaunching
     }
 
-    init() {
+    init(
+        abortGraceSeconds: Double = 1.5,
+        openApplication: @escaping OpenApplicationHandler = { url, config in
+            try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        }
+    ) {
+        self.abortGraceSeconds = abortGraceSeconds
+        self.openApplication = openApplication
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(appDidTerminate(_:)),
@@ -87,13 +113,19 @@ final class GameLauncher {
                 }
             }
             do {
-                let app = try await NSWorkspace.shared.openApplication(at: game.appURL, configuration: config)
-                guard !Task.isCancelled, isLaunching else { return }
+                let app = try await openApplication(game.appURL, config)
+                guard !Task.isCancelled, isLaunching else {
+                    await Self.abortCancelledLaunch(app, graceSeconds: abortGraceSeconds)
+                    if !isGameRunning {
+                        onCancelledLaunchAborted?()
+                    }
+                    return
+                }
                 launchTask = nil
                 isLaunching = false
                 activeApp = app
                 watchProcessExit(pid: app.processIdentifier)
-                app.activate()
+                _ = app.activate(options: [])
                 onGameStarted?()
             } catch {
                 guard !Task.isCancelled, isLaunching else { return }
@@ -148,7 +180,7 @@ final class GameLauncher {
         }
         guard isGameRunning else { return true }
 
-        let targetApp: NSRunningApplication? = if let app = activeApp, !app.isTerminated {
+        let targetApp: (any RunningApplicationHandle)? = if let app = activeApp, !app.isTerminated {
             app
         } else {
             findRunningGameInstance(excludingPID: nil)
@@ -209,9 +241,53 @@ final class GameLauncher {
         }
     }
 
+    /// Terminates a spawned application whose launch was cancelled while `openApplication` was in flight.
+    private static func abortCancelledLaunch(_ app: any RunningApplicationHandle, graceSeconds: Double) async {
+        guard !app.isTerminated else { return }
+        _ = app.terminate()
+        if app.isTerminated {
+            return
+        }
+
+        if app.processIdentifier > 0 {
+            let monitor = ProcessExitMonitor()
+            _ = await withTaskGroup(of: Bool.self) { group in
+                group.addTask { @MainActor in
+                    await withCheckedContinuation { continuation in
+                        var resumed = false
+                        monitor.watch(pid: app.processIdentifier) {
+                            guard !resumed else { return }
+                            resumed = true
+                            continuation.resume()
+                        }
+                        if app.isTerminated, !resumed {
+                            resumed = true
+                            continuation.resume()
+                        }
+                    }
+                    return true
+                }
+                group.addTask {
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, graceSeconds) * 1_000_000_000))
+                    return false
+                }
+                let exited = await group.next() ?? false
+                group.cancelAll()
+                monitor.cancel()
+                return exited
+            }
+        } else {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, graceSeconds) * 1_000_000_000))
+        }
+
+        if !app.isTerminated {
+            _ = app.forceTerminate()
+        }
+    }
+
     /// Re-activates the currently running game if it is still alive, or re-binds to a matching running instance.
     func refocusActiveGame() {
-        let target: NSRunningApplication? = if let app = activeApp, !app.isTerminated {
+        let target: (any RunningApplicationHandle)? = if let app = activeApp, !app.isTerminated {
             app
         } else if let replacement = findRunningGameInstance(excludingPID: nil) {
             {
@@ -224,8 +300,10 @@ final class GameLauncher {
         guard let target else { return }
         unpauseActiveGame()
 
-        NSApp.yieldActivation(to: target)
-        target.activate(options: .activateAllWindows)
+        if let runningApp = target as? NSRunningApplication {
+            NSApp.yieldActivation(to: runningApp)
+        }
+        _ = target.activate(options: .activateAllWindows)
 
         if let bundleURL = target.bundleURL ?? activeAppURL {
             let openCfg = NSWorkspace.OpenConfiguration()
@@ -233,18 +311,20 @@ final class GameLauncher {
             openCfg.createsNewApplicationInstance = false
             Task { @MainActor in
                 _ = try? await NSWorkspace.shared.openApplication(at: bundleURL, configuration: openCfg)
-                NSApp.yieldActivation(to: target)
-                target.activate(options: .activateAllWindows)
+                if let runningApp = target as? NSRunningApplication {
+                    NSApp.yieldActivation(to: runningApp)
+                }
+                _ = target.activate(options: .activateAllWindows)
             }
         }
     }
 
-    private func attach(to app: NSRunningApplication) {
+    private func attach(to app: any RunningApplicationHandle) {
         activeApp = app
         watchProcessExit(pid: app.processIdentifier)
     }
 
-    private func matchesActiveGame(_ app: NSRunningApplication) -> Bool {
+    private func matchesActiveGame(_ app: any RunningApplicationHandle) -> Bool {
         let samePID = activeApp.map { app.processIdentifier == $0.processIdentifier } ?? false
         let sameBundle = activeApp?.bundleIdentifier.map { app.bundleIdentifier == $0 } ?? false
         let sameURL = activeAppURL.map { url in
@@ -264,6 +344,7 @@ final class GameLauncher {
     }
 
     private func watchProcessExit(pid: pid_t) {
+        guard pid > 0 else { return }
         processMonitor.watch(pid: pid) { [weak self] in
             self?.handleGameExited(exitingPID: pid)
         }

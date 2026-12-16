@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **In-Game Switcher & Quick-Return:** Return to **nxLaunch** while a game is running using **`Start + Select`**, **`Home`**, or **`Cmd+Shift+Escape`**, with an active game notification bar (**Resume** / **Quit**), **PLAYING / PAUSED** card badges, and Hero **Resume** / **Quit** controls.
+- **In-Game Switcher & Quick-Return:** Return to **nxLaunch** while a game is running using **`Start + Select`** or **`Home`** with an active game notification bar (**Resume** / **Quit**), **PLAYING / PAUSED** card badges, and Hero **Resume** / **Quit** controls.
 - **Pause Game in Background:** Automatically suspend the running game (`SIGSTOP` / `SIGCONT`) when returning to **nxLaunch**, configurable under **Controllers → In-Game Switcher** (automatically disabled when **Quick-Return Button** is **Off**).
 - **Low-Latency Audio Engine:** Replaced per-play `NSSound` decoding with pre-prepared `AVAudioPlayer` instances for instant UI sound effects across game launches and exits, and filtered hidden CoreAudio aggregate devices from **Output Device**.
 
