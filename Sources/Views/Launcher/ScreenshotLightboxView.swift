@@ -49,7 +49,7 @@ final class ScreenshotLightboxView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -202,7 +202,7 @@ final class ScreenshotLightboxView: NSView {
     func step(_ delta: Int) {
         guard totalCount > 1 else { return }
         currentIndex = (currentIndex + delta + totalCount) % totalCount
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
         updateContent()
     }

@@ -26,7 +26,7 @@ final class LauncherEmptyStateView: NSStackView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {
@@ -64,12 +64,13 @@ final class LauncherEmptyStateView: NSStackView {
     }
 
     func configure(config: LauncherConfig, glyphs: ControllerGlyphs, isControllerConnected: Bool) {
-        let dirs = config.gamesDir.map { raw -> String in
+        let mappedDirs = config.gamesDir.map { raw -> String in
             if raw == LauncherConfig.compileSentinel {
                 return "nxCompile (\(LauncherConfig.nxCompileGamesDir() ?? "/Applications"))"
             }
             return raw
-        }.joined(separator: ", ")
+        }
+        let dirs = mappedDirs.joined(separator: ", ")
         titleLabel.stringValue = config.onlyNxnative ? "No nxnative Games Found" : "No Games Found"
         pathPill.setPath(dirs)
         updateHints(glyphs: glyphs, isControllerConnected: isControllerConnected)
@@ -101,7 +102,7 @@ private final class EmptyPathPillView: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {

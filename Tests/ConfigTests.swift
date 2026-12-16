@@ -39,6 +39,8 @@ struct ConfigTests {
         #expect(config.hapticsEnabled == true)
         #expect(config.keepScreenAwake == true)
         #expect(config.batteryDisplayMode == .battery)
+        #expect(config.returnChordMode == .startSelect)
+        #expect(config.pauseGameInBackground == false)
         #expect(config.fullscreen == true)
         #expect(config.backgroundStyle == .blue)
         #expect(config.onlineMetadataEnabled == true)
@@ -46,6 +48,31 @@ struct ConfigTests {
         #expect(config.screensaverTimeout == .fiveMinutes)
         #expect(config.screensaverStyle == .constellation)
         #expect(config.restoreDisplayOnQuit == true)
+    }
+
+    @Test("ReturnChordMode decodes known values, falls back on unknown, and cycles cleanly")
+    func returnChordModeBehavior() throws {
+        let json = #"["start_select", "home", "off", "unknown_chord"]"#
+        let data = try #require(json.data(using: .utf8))
+        let decoded = try JSONDecoder().decode([ReturnChordMode].self, from: data)
+        #expect(decoded == [.startSelect, .home, .off, .startSelect])
+
+        #expect(ReturnChordMode.startSelect.cycled(by: 1) == .home)
+        #expect(ReturnChordMode.home.cycled(by: 1) == .off)
+        #expect(ReturnChordMode.off.cycled(by: 1) == .startSelect)
+        #expect(ReturnChordMode.startSelect.cycled(by: -1) == .off)
+    }
+
+    @Test("pauseGameInBackground decodes explicit true and round-trips")
+    func pauseGameInBackgroundDecoding() throws {
+        let json = #"{"pause_game_in_background": true}"#
+        let data = try #require(json.data(using: .utf8))
+        let config = try JSONDecoder().decode(LauncherConfig.self, from: data)
+        #expect(config.pauseGameInBackground == true)
+
+        let roundTripped = try JSONDecoder().decode(LauncherConfig.self, from: JSONEncoder().encode(config))
+        #expect(roundTripped.pauseGameInBackground == true)
+        #expect(LauncherConfig.defaultConfig.pauseGameInBackground == false)
     }
 
     @Test("restoreDisplayOnQuit decodes explicit false and round-trips")

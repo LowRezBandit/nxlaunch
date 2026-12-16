@@ -42,7 +42,7 @@ final class OnboardingView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -217,7 +217,7 @@ final class OnboardingView: NSView {
             return
         }
         selectedIndex = next
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
         refreshRowSelection()
     }
@@ -262,14 +262,14 @@ final class OnboardingView: NSView {
         case .welcome:
             handleSkip()
         case .folder:
-            SoundFX.play(.cancel)
+            SoundFX.play(.back)
             Haptics.play(.tick)
             step = .welcome
             selectedIndex = 0
             rebuildStep()
             updateHints()
         case .appearance:
-            SoundFX.play(.cancel)
+            SoundFX.play(.back)
             Haptics.play(.tick)
             step = .folder
             selectedIndex = 0
@@ -301,7 +301,7 @@ final class OnboardingView: NSView {
     }
 
     private func finishOnboarding() {
-        SoundFX.play(.select)
+        SoundFX.play(.success)
         Haptics.play(.launch)
         onComplete?(config)
     }

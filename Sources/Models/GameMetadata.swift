@@ -501,10 +501,10 @@ struct GameMetadata: Codable, Equatable, Sendable {
         if let hexRegex = try? NSRegularExpression(pattern: #"&#x([0-9a-fA-F]+);"#) {
             let ns = result as NSString
             let matches = hexRegex.matches(in: result, range: NSRange(location: 0, length: ns.length))
-            for m in matches.reversed() {
-                let hex = ns.substring(with: m.range(at: 1))
+            for match in matches.reversed() {
+                let hex = ns.substring(with: match.range(at: 1))
                 if let code = UInt32(hex, radix: 16), let scalar = UnicodeScalar(code) {
-                    result = (result as NSString).replacingCharacters(in: m.range, with: String(scalar))
+                    result = (result as NSString).replacingCharacters(in: match.range, with: String(scalar))
                 }
             }
         }

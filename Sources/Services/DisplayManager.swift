@@ -51,6 +51,8 @@ final class DisplayManager {
     private let snapshotURL: URL
     private var screenObserver: NSObjectProtocol?
     private var changeDebounceTask: Task<Void, Never>?
+    private var screenChangeContinuation: CheckedContinuation<Void, Never>?
+    private var screenChangeTimeoutTask: Task<Void, Never>?
 
     init(snapshotURL: URL = DisplaySnapshot.defaultURL) {
         self.snapshotURL = snapshotURL
@@ -58,6 +60,7 @@ final class DisplayManager {
 
     deinit {
         changeDebounceTask?.cancel()
+        screenChangeTimeoutTask?.cancel()
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
         }
@@ -161,6 +164,12 @@ final class DisplayManager {
     func stopMonitoring() {
         changeDebounceTask?.cancel()
         changeDebounceTask = nil
+        screenChangeTimeoutTask?.cancel()
+        screenChangeTimeoutTask = nil
+        if let pending = screenChangeContinuation {
+            screenChangeContinuation = nil
+            pending.resume()
+        }
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
             self.screenObserver = nil
@@ -169,6 +178,15 @@ final class DisplayManager {
 
     private func scheduleChangeNotification() {
         changeDebounceTask?.cancel()
+        changeDebounceTask = nil
+        if let pending = screenChangeContinuation {
+            screenChangeContinuation = nil
+            screenChangeTimeoutTask?.cancel()
+            screenChangeTimeoutTask = nil
+            onDisplayChanged?()
+            pending.resume()
+            return
+        }
         changeDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled, let self else { return }
@@ -191,9 +209,41 @@ final class DisplayManager {
         try beginWork()
         defer { isBusy = false }
         try await captureSnapshotIfNeeded(displayID)
-        try await Task.detached(priority: .userInitiated) {
-            try Self.configure(displayID, to: option)
-        }.value
+        let fadeToken = Self.beginDisplayFade()
+        defer { Self.endDisplayFade(fadeToken) }
+        let waitTask = Task { @MainActor [weak self] in
+            await self?.waitForScreenParametersAndNotify()
+        }
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try Self.configure(displayID, to: option, manageFade: false)
+            }.value
+            await waitTask.value
+        } catch {
+            waitTask.cancel()
+            screenChangeTimeoutTask?.cancel()
+            screenChangeTimeoutTask = nil
+            if let pending = screenChangeContinuation {
+                screenChangeContinuation = nil
+                pending.resume()
+            }
+            throw error
+        }
+    }
+
+    private func waitForScreenParametersAndNotify() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            screenChangeContinuation = continuation
+            screenChangeTimeoutTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard !Task.isCancelled, let self, let pending = screenChangeContinuation else { return }
+                screenChangeContinuation = nil
+                onDisplayChanged?()
+                pending.resume()
+            }
+        }
+        screenChangeTimeoutTask?.cancel()
+        screenChangeTimeoutTask = nil
     }
 
     func setHDR(_ enabled: Bool, on displayID: CGDirectDisplayID) async throws {
@@ -332,7 +382,36 @@ final class DisplayManager {
         )
     }
 
-    private nonisolated static func configure(_ displayID: CGDirectDisplayID, to option: DisplayModeOption) throws {
+    private nonisolated static func beginDisplayFade() -> CGDisplayFadeReservationToken? {
+        var fadeToken: CGDisplayFadeReservationToken = 0
+        guard CGAcquireDisplayFadeReservation(2.0, &fadeToken) == .success else { return nil }
+        CGDisplayFade(
+            fadeToken, 0.14,
+            CGDisplayBlendFraction(kCGDisplayBlendNormal),
+            CGDisplayBlendFraction(kCGDisplayBlendSolidColor),
+            0, 0, 0,
+            boolean_t(1)
+        )
+        return fadeToken
+    }
+
+    private nonisolated static func endDisplayFade(_ fadeToken: CGDisplayFadeReservationToken?) {
+        guard let fadeToken else { return }
+        CGDisplayFade(
+            fadeToken, 0.22,
+            CGDisplayBlendFraction(kCGDisplayBlendSolidColor),
+            CGDisplayBlendFraction(kCGDisplayBlendNormal),
+            0, 0, 0,
+            boolean_t(0)
+        )
+        CGReleaseDisplayFadeReservation(fadeToken)
+    }
+
+    private nonisolated static func configure(
+        _ displayID: CGDirectDisplayID,
+        to option: DisplayModeOption,
+        manageFade: Bool = true
+    ) throws {
         let modes = copyModes(displayID)
         let exact = modes.first { DisplayModeCatalog.descriptor(descriptor($0), matches: option, requireModeID: true) }
         guard let mode = exact ?? modes.first(where: {
@@ -351,6 +430,9 @@ final class DisplayManager {
             CGCancelDisplayConfiguration(configRef)
             throw DisplayManagerError.configurationFailed(configureResult.rawValue)
         }
+        let fadeToken = manageFade ? beginDisplayFade() : nil
+        defer { endDisplayFade(fadeToken) }
+
         let completeResult = CGCompleteDisplayConfiguration(configRef, .forSession)
         guard completeResult == .success else {
             throw DisplayManagerError.configurationFailed(completeResult.rawValue)

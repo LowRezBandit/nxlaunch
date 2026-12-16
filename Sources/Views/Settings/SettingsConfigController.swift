@@ -38,11 +38,19 @@ enum SettingsConfigController {
         ),
         SectionSpec(
             tab: .controllers,
+            header: "IN-GAME SWITCHER",
+            items: [
+                "Quick-Return Button",
+                "Pause Game in Background",
+            ]
+        ),
+        SectionSpec(
+            tab: .controllers,
             header: "CONTROLS & AUDIO",
             items: [
                 "UI Sounds",
                 "Controller Haptics",
-                "Contoller Battery Display",
+                "Controller Battery Display",
             ]
         ),
     ]
@@ -111,12 +119,17 @@ enum SettingsConfigController {
             return (true, .check)
         case .rescanLibrary:
             return nil
-        case .onlyNxnative, .onlineMetadata, .fullscreen, .heroBackdrop, .keepScreenAwake,
-             .soundsEnabled,
-             .hapticsEnabled:
+        case .onlyNxnative, .onlineMetadata, .pauseGameInBackground, .fullscreen, .heroBackdrop,
+             .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
             return toggle(row: row, config: &config)
         case .showBatteryPercentage:
             config.batteryDisplayMode = config.batteryDisplayMode.cycled(by: step)
+            return (false, .check)
+        case .returnChordMode:
+            config.returnChordMode = config.returnChordMode.cycled(by: step)
+            if config.returnChordMode == .off {
+                config.pauseGameInBackground = false
+            }
             return (false, .check)
         case .backgroundStyle:
             let options = LauncherBackgroundStyle.allCases
@@ -147,6 +160,12 @@ enum SettingsConfigController {
         case .onlineMetadata:
             config.onlineMetadataEnabled.toggle()
             return (false, config.onlineMetadataEnabled ? .toggleOn : .toggleOff)
+        case .pauseGameInBackground:
+            guard config.returnChordMode != .off else {
+                return (false, .blocked)
+            }
+            config.pauseGameInBackground.toggle()
+            return (false, config.pauseGameInBackground ? .toggleOn : .toggleOff)
         case .soundsEnabled:
             config.soundsEnabled.toggle()
             SoundFX.isEnabled = config.soundsEnabled
@@ -164,8 +183,8 @@ enum SettingsConfigController {
         case .fullscreen:
             config.fullscreen.toggle()
             return (false, config.fullscreen ? .toggleOn : .toggleOff)
-        case .gamesDir, .rescanLibrary, .backgroundStyle, .screensaverTimeout, .screensaverStyle,
-             .showBatteryPercentage:
+        case .gamesDir, .rescanLibrary, .returnChordMode, .backgroundStyle, .screensaverTimeout,
+             .screensaverStyle, .showBatteryPercentage:
             return nil
         }
     }

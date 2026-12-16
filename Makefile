@@ -25,7 +25,8 @@ SWIFT_FLAGS = \
 	-framework CoreHaptics \
 	-framework IOKit \
 	-framework Network \
-	-framework CoreAudio
+	-framework CoreAudio \
+	-framework AVFoundation
 
 SOUNDS = $(wildcard Resources/sounds/minimal/*.mp3)
 

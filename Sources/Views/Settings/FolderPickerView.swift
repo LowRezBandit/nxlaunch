@@ -33,7 +33,7 @@ final class FolderPickerView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -253,7 +253,7 @@ final class FolderPickerView: NSView {
             return
         }
         selectedIndex = next
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
         refreshRowSelection(scrollToVisible: true)
     }
@@ -366,7 +366,7 @@ final class FolderPickerView: NSView {
                 lastMouseLocation = currentMouse
                 guard selectedIndex != idx else { return }
                 selectedIndex = idx
-                SoundFX.play(.focus)
+                SoundFX.play(.hover)
                 refreshRowSelection(scrollToVisible: false)
             }
             row.onActivate = { [weak self] in

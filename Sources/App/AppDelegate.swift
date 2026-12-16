@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private let displayAndAudio = DisplayAndAudioCoordinator()
     private let scanCoordinator = LibraryScanCoordinator()
     private let idleCoordinator = IdleScreensaverCoordinator()
+    private let midGameSession = MidGameSessionCoordinator()
     private var inputRouter: InputRouter!
 
     private(set) var isQuitPromptOpen = false
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private(set) var isOnboardingOpen = false
     private(set) var isFolderPickerOpen = false
     private var returnToSettingsAfterScreensaver = false
+    private var hasRevealedLauncherUI = false
     private var saveStateTask: Task<Void, Never>?
     private var windowedFrame: NSRect?
     private let launcherWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
@@ -70,8 +72,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         rescanGames(playFeedback: false)
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard launchCoordinator.isGameRunning else { return .terminateNow }
+        Task { @MainActor [weak self] in
+            await self?.launchCoordinator.terminateActiveGame()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         saveStateTask?.cancel()
+        launchCoordinator.unpauseActiveGame()
         launchCoordinator.cancelPendingTask()
         idleCoordinator.stopAll()
         screensaverView?.stop()
@@ -87,21 +99,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
-        controller.pause()
+        if launchCoordinator.isGameRunning {
+            controller.setBackgroundChordOnly(true)
+            launcherView.releaseIconCaches()
+        } else {
+            controller.pause()
+        }
         launcherView.pauseClock()
         idleCoordinator.pauseIdleTimer()
         returnToSettingsAfterScreensaver = false
         dismissScreensaver()
-        if launchCoordinator.isGameRunning {
-            launcherView.releaseIconCaches()
-        }
         window.level = .normal
         NSApp.presentationOptions = []
         idleCoordinator.updateSleepAssertion(keepScreenAwake: false)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        if launchCoordinator.isGameRunning {
+        if launchCoordinator.isGameRunning, !midGameSession.isReturnedMidGame {
             launchCoordinator.gameLauncher.refocusActiveGame()
             return
         }
@@ -116,7 +130,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.updateControllerStatus(
             controller.currentStatus(), sortMode: state.sortMode, gridLayout: state.gridLayout
         )
+        controller.setBackgroundChordOnly(false)
         controller.resume()
+        if launchCoordinator.isGameRunning, midGameSession.isReturnedMidGame, config.pauseGameInBackground {
+            launchCoordinator.pauseActiveGame()
+        }
+        launcherView.setActiveGameBar(
+            midGameSession.isReturnedMidGame ? launchCoordinator.activeGame : nil,
+            isPaused: launchCoordinator.isGamePaused
+        )
         idleCoordinator.recordUserActivity()
         idleCoordinator.startIdleTimer(timeoutSeconds: config.screensaverTimeout.seconds)
         idleCoordinator.updateSleepAssertion(keepScreenAwake: config.keepScreenAwake)
@@ -206,6 +228,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             NSApp.presentationOptions = []
         }
         NSApp.activate()
+        if config.savedDisplayPreferences.isEmpty {
+            revealLauncherUI()
+        }
+    }
+
+    private func revealLauncherUI() {
+        guard !hasRevealedLauncherUI else { return }
+        hasRevealedLauncherUI = true
+        launcherView.layoutSubtreeIfNeeded()
         SoundFX.play(.reward)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.25
@@ -235,8 +266,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             update(&config)
             config.save()
         }
+        displayAndAudio.onStartupDisplayReady = { [weak self] in
+            guard let self else { return }
+            if config.fullscreen, NSApp.isActive {
+                applyLauncherPresentation()
+            }
+            revealLauncherUI()
+        }
         displayAndAudio.onDisplayReconfigured = { [weak self] in
-            guard let self, !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending else { return }
+            guard let self,
+                  !(launchCoordinator.isGameRunning && !midGameSession.isReturnedMidGame),
+                  !launchCoordinator.isLaunchPending
+            else { return }
             if config.fullscreen, NSApp.isActive {
                 applyLauncherPresentation()
             }
@@ -251,8 +292,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     private func bindCoordinators() {
+        midGameSession.configure(
+            MidGameSessionCoordinator.Context(
+                launchCoordinator: launchCoordinator,
+                controller: controller,
+                displayAndAudio: displayAndAudio,
+                idleCoordinator: idleCoordinator,
+                launcherView: { [unowned self] in launcherView },
+                window: { [weak self] in self?.window },
+                isGamePaused: { [weak self] in
+                    guard let self else { return false }
+                    return launchCoordinator.isGamePaused || config.pauseGameInBackground
+                },
+                screensaverTimeoutSeconds: { [weak self] in self?.config.screensaverTimeout.seconds },
+                isQuitPromptOpen: { [weak self] in self?.isQuitPromptOpen ?? false },
+                setQuitPromptOpen: { [weak self] open in self?.isQuitPromptOpen = open },
+                dismissModals: { [weak self] in
+                    guard let self else { return }
+                    if isSettingsOpen {
+                        setSettingsOpen(false)
+                    }
+                },
+                activateLauncher: { [weak self] in self?.activateLauncher() },
+                launchGame: { [weak self] game in self?.launch(game, fullscreenDirect: true) }
+            )
+        )
         inputRouter = InputRouter(delegate: self)
         inputRouter.bind(controller: controller, window: window)
+        controller.onReturnChord = { [weak self] in
+            self?.midGameSession.handleReturnChord()
+        }
 
         launcherView.onSelectionChanged = { [weak self] game in
             guard let self else { return }
@@ -293,12 +362,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             guard let self, !isOnboardingOpen, !isSettingsOpen else { return }
             setQuitPrompt(true)
         }
-        launcherView.onConfirmQuitAction = {
-            SoundFX.play(.stop)
-            NSApp.terminate(nil)
+        launcherView.onConfirmQuitAction = { [weak self] in
+            self?.midGameSession.confirmQuitOrSwitch()
         }
-        launcherView.onCancelQuitAction = { [weak self] in self?.setQuitPrompt(false) }
+        launcherView.onCancelQuitAction = { [weak self] in
+            self?.midGameSession.clearPendingSwitch()
+            self?.setQuitPrompt(false)
+        }
         launcherView.onCancelLaunchAction = { [weak self] in self?.cancelActiveLaunch() }
+        launcherView.onResumeActiveGameAction = { [weak self] in self?.midGameSession.resumeActiveGame() }
+        launcherView.onQuitActiveGameAction = { [weak self] in self?.midGameSession.quitActiveGame() }
 
         bindOverlayCallbacks()
         bindLaunchLifecycle()
@@ -400,6 +473,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 dismissScreensaver()
                 displayAndAudio.displayManager.stopMonitoring()
                 displayAndAudio.audioOutputManager.stopMonitoring()
+                midGameSession.reset()
+                controller.setBackgroundChordOnly(true)
+                launcherView.setActiveGameBar(nil)
                 launcherView.fadeLaunchContentToBlack()
                 launcherView.setStatusMessage(nil)
             },
@@ -410,9 +486,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                     state.save()
                     launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
                 }
+                let wasQuittingFromLauncher = midGameSession.isQuittingActiveGame
+                midGameSession.reset()
+                launcherView.setActiveGameBar(nil)
+                controller.setBackgroundChordOnly(false)
+                if midGameSession.isSwitchingGame {
+                    return
+                }
                 displayAndAudio.displayManager.startMonitoring()
                 displayAndAudio.audioOutputManager.startMonitoring()
-                SoundFX.play(.wake)
+                SoundFX.play(wasQuittingFromLauncher ? .sleep : .stop)
                 launcherView.resumeClock()
                 applyLauncherPresentation()
                 activateLauncher()
@@ -459,10 +542,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func setQuitPrompt(_ open: Bool) {
+        if !open {
+            midGameSession.clearPendingSwitch()
+        }
         SoundFX.play(open ? .checkpoint : .back)
         Haptics.play(.tick)
         isQuitPromptOpen = open
-        launcherView.setQuitPromptVisible(open)
+        launcherView.setQuitPromptVisible(open, title: midGameSession.quitPromptTitle(open: open))
+    }
+
+    func confirmQuitPrompt() {
+        midGameSession.confirmQuitOrSwitch()
     }
 
     @objc private func openSettingsMenuAction() {
@@ -532,6 +622,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         isFolderPickerOpen = open
         if open {
             CursorActivity.clearAllHoverStates()
+            SoundFX.play(.open)
+            Haptics.play(.tick)
             folderPickerView.present(
                 initialURL: config.expandedDirectories().first, controllerStatus: controller.currentStatus()
             )
@@ -543,6 +635,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private func applyConfigSideEffects() {
         SoundFX.isEnabled = config.soundsEnabled
         Haptics.isEnabled = config.hapticsEnabled
+        controller.returnChordMode = config.returnChordMode
+        if !config.pauseGameInBackground {
+            launchCoordinator.unpauseActiveGame()
+        }
+        if midGameSession.isReturnedMidGame, launchCoordinator.isGameRunning {
+            launcherView?.setActiveGameBar(launchCoordinator.activeGame, isPaused: launchCoordinator.isGamePaused)
+        }
         launcherView?.setBackgroundStyle(config.backgroundStyle, animated: true)
         launcherView?.setBatteryDisplayMode(config.batteryDisplayMode)
         launcherView?.setOnlineMetadataEnabled(config.onlineMetadataEnabled)
@@ -586,9 +685,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     @objc private func otherAppDidActivate(_ notification: Notification) {
-        guard !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending,
-              let activated = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-        else { return }
+        guard let activated = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+            return
+        }
+        if launchCoordinator.isGameRunning, !midGameSession.isReturnedMidGame,
+           activated.bundleIdentifier != Bundle.main.bundleIdentifier
+        {
+            window.level = .normal
+            window.orderBack(nil)
+            return
+        }
+        guard !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending else { return }
         if activated.bundleIdentifier != Bundle.main.bundleIdentifier,
            Date().timeIntervalSince(launchCoordinator.lastGameExitAt) > 0.5
         {
@@ -605,7 +712,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 NSApp.presentationOptions = [.hideDock, .hideMenuBar]
             }
             if let screen = window.screen ?? NSScreen.main {
-                window.setFrame(screen.frame, display: true)
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                window.setFrame(screen.frame, display: false)
+                window.contentView?.needsLayout = true
+                window.contentView?.layoutSubtreeIfNeeded()
+                CATransaction.commit()
+                window.displayIfNeeded()
             }
             CursorActivity.hideUntilMouseMoves()
             window.orderFrontRegardless()
@@ -677,6 +790,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launchCoordinator.launchSelected(
             selectedGame: launcherView.selectedGame,
             fullscreenDirect: fullscreenDirect,
+            onConfirmSwitchGame: { [weak self] running, next in
+                self?.midGameSession.handleSwitchGameRequest(runningGame: running, nextGame: next)
+            },
             onBeforeLaunch: { [weak self] _, key in self?.prepareForLaunch(key: key, fromScreensaver: false) },
             onShowLaunching: { [weak self] game in self?.launcherView.setLaunchingGame(game) },
             onLaunchProcess: { [weak self] _ in self?.window.level = .normal }
@@ -687,6 +803,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launchCoordinator.launch(
             game,
             fullscreenDirect: fullscreenDirect,
+            onConfirmSwitchGame: { [weak self] running, next in
+                self?.midGameSession.handleSwitchGameRequest(runningGame: running, nextGame: next)
+            },
             onBeforeLaunch: { [weak self] _, key in self?.prepareForLaunch(key: key, fromScreensaver: fromScreensaver) },
             onShowLaunching: { [weak self] game in
                 self?.launcherView.setLaunchingGame(game)

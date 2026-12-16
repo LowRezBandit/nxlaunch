@@ -76,12 +76,13 @@ enum FolderBrowserLoader {
                     includingPropertiesForKeys: keys,
                     options: [.skipsHiddenFiles]
                 )
-                var dirs = items.filter { item in
+                let filtered = items.filter { item in
                     let values = try? item.resourceValues(forKeys: Set(keys))
                     let isDir = values?.isDirectory == true
                     let isPackage = values?.isPackage == true || item.pathExtension.lowercased() == "app"
                     return isDir && !isPackage
-                }.sorted {
+                }
+                var dirs = filtered.sorted {
                     $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
                 }
                 if targetURL.path == "/" {

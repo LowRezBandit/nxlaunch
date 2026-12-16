@@ -62,12 +62,12 @@ struct GameSetting: Codable, Identifiable, Equatable {
             return options?.contains { $0.first == value } ?? false
         case "range":
             guard !value.contains(where: { $0 == "x" || $0 == "X" }),
-                  let n = Double(value), n.isFinite,
+                  let number = Double(value), number.isFinite,
                   let lo = min, let hi = max
             else {
                 return false
             }
-            return n >= lo && n <= hi
+            return number >= lo && number <= hi
         case "toggle":
             return value == onValue || value == offValue
         default:

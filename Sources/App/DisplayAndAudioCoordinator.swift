@@ -8,6 +8,7 @@ final class DisplayAndAudioCoordinator {
     var onToast: ((_ message: String, _ symbol: String, _ duration: TimeInterval) -> Void)?
     var onConfigUpdated: ((_ update: (inout LauncherConfig) -> Void) -> Void)?
     var onDisplayReconfigured: (() -> Void)?
+    var onStartupDisplayReady: (() -> Void)?
 
     func configure(
         videoOptionsView: VideoOptionsView,
@@ -54,6 +55,7 @@ final class DisplayAndAudioCoordinator {
             guard let self else { return }
             let recovered = await displayManager.recoverFromUncleanExit(restore: shouldRestore)
             if recovered {
+                onStartupDisplayReady?()
                 onToast?(
                     "Restored desktop display settings after unexpected exit",
                     "display",
@@ -62,6 +64,7 @@ final class DisplayAndAudioCoordinator {
                 return
             }
             if launchInSafeMode {
+                onStartupDisplayReady?()
                 if !initialConfig.savedDisplayPreferences.isEmpty || initialConfig.savedAudioPreference != nil {
                     onToast?(
                         "Safe mode: using desktop display & audio settings",
@@ -122,6 +125,8 @@ final class DisplayAndAudioCoordinator {
                 }
             }
         }
+
+        onStartupDisplayReady?()
 
         if let savedAudio = config.savedAudioPreference {
             let audioState = await audioOutputManager.loadState()

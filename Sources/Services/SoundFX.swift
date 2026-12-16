@@ -1,7 +1,10 @@
-import AppKit
+import AVFoundation
+import Foundation
+import os
 
 enum SoundCue: String, CaseIterable {
     case focus
+    case hover
     case blocked
     case check
     case expand
@@ -11,6 +14,8 @@ enum SoundCue: String, CaseIterable {
     case checkpoint
     case back
     case stop
+    case sleep
+    case collapse
     case loading
     case connect
     case disconnect
@@ -18,6 +23,7 @@ enum SoundCue: String, CaseIterable {
     case success
     case info
     case select
+    case forward
     case cancel
     case open
     case toggleOn = "toggle-on"
@@ -25,37 +31,70 @@ enum SoundCue: String, CaseIterable {
 }
 
 enum SoundFX {
-    static var isEnabled = true
-    private static var activeSounds: [SoundCue: NSSound] = [:]
-    private static var lastFocusAt: TimeInterval = 0
-
-    private static let cache: [SoundCue: Data] = {
-        var loaded: [SoundCue: Data] = [:]
-        for cue in SoundCue.allCases {
-            if let url = Bundle.main.url(
-                forResource: cue.rawValue,
-                withExtension: "mp3",
-                subdirectory: "sounds/minimal"
-            ), let data = try? Data(contentsOf: url) {
-                loaded[cue] = data
-            }
-        }
-        return loaded
-    }()
-
-    static func play(_ cue: SoundCue) {
-        guard isEnabled, let data = cache[cue], let sound = NSSound(data: data) else { return }
-        if cue == .focus {
-            let now = ProcessInfo.processInfo.systemUptime
-            guard now - lastFocusAt >= 0.095 else { return }
-            lastFocusAt = now
-        }
-        activeSounds[cue]?.stop()
-        activeSounds[cue] = sound
-        sound.play()
+    private static let enabledState = OSAllocatedUnfairLock(initialState: true)
+    static var isEnabled: Bool {
+        get { enabledState.withLock { $0 } }
+        set { enabledState.withLock { $0 = newValue } }
     }
 
+    private static let logger = Logger(subsystem: "com.nxnative.launch", category: "SoundFX")
+    @MainActor private static let engine = SoundEngine()
+    @MainActor private static var lastScrollAt: TimeInterval = 0
+
+    @MainActor
+    static func play(_ cue: SoundCue) {
+        guard isEnabled else { return }
+        if cue == .focus || cue == .hover {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastScrollAt >= 0.095 else { return }
+            lastScrollAt = now
+        }
+        engine.play(cue)
+    }
+
+    @MainActor
     static func stop(_ cue: SoundCue) {
-        activeSounds.removeValue(forKey: cue)?.stop()
+        engine.stop(cue)
+    }
+
+    @MainActor
+    private final class SoundEngine {
+        private var players: [SoundCue: AVAudioPlayer] = [:]
+
+        init() {
+            loadPlayers()
+        }
+
+        func play(_ cue: SoundCue) {
+            guard let player = players[cue] else { return }
+            if player.isPlaying {
+                player.stop()
+            }
+            player.currentTime = 0
+            player.play()
+        }
+
+        func stop(_ cue: SoundCue) {
+            players[cue]?.stop()
+        }
+
+        private func loadPlayers() {
+            for cue in SoundCue.allCases {
+                guard let url = Bundle.main.url(
+                    forResource: cue.rawValue,
+                    withExtension: "mp3",
+                    subdirectory: "sounds/minimal"
+                ) else { continue }
+                do {
+                    let player = try AVAudioPlayer(contentsOf: url)
+                    player.prepareToPlay()
+                    players[cue] = player
+                } catch {
+                    SoundFX.logger.error(
+                        "Failed to load sound \(cue.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                    )
+                }
+            }
+        }
     }
 }

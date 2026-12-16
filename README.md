@@ -61,7 +61,7 @@ Let the interface check each game's artwork to shift the atmosphere as you brows
 
 ### Game Launch Options & Controller-First Settings
 
-Configure any games' launch options before you start playing. Manage your games and launcher experience straight from your controller without ever reaching for a mouse. From **Video & Sound**, you can also switch TV resolution, refresh rate, HDR, and audio output with automatic keep-or-revert safety and desktop restore on quit.
+Configure any games' launch options before you start playing. Manage your games and launcher experience straight from your controller without ever reaching for a mouse. From **Video & Sound**, you can also switch TV resolution, refresh rate, HDR, and audio output with automatic keep-or-revert safety and desktop restore on quit. With **In-Game Switcher**, you can quick-return to **nxLaunch** mid-game to pause, resume, or quit without losing your place.
 
 <p align="center">
   <img src="docs/screenshots/game-settings.jpg" alt="Per-Game Options" width="100%" />
@@ -184,6 +184,11 @@ Need an easy way to turn your Switch dumps into native macOS games? **[nxCompile
       <td><strong>Settings</strong></td>
       <td><kbd>☰ Menu</kbd></td>
       <td>Click Settings / <kbd>,</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Quick-Return to nxLaunch</strong></td>
+      <td><kbd>Start</kbd> + <kbd>Select</kbd> / <kbd>Home</kbd></td>
+      <td><kbd>⌘⇧⎋</kbd></td>
     </tr>
     <tr>
       <td><strong>Quit / Back</strong></td>

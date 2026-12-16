@@ -4,7 +4,10 @@ import QuartzCore
 final class QuitPromptView: NSView {
     private let scrim = BackdropDismissView()
     private let card = NSView()
+    private let titleLabel = NSTextField(labelWithString: "Quit nxLaunch?")
     private let hintStack = NSStackView()
+    private var confirmTitle = "Quit"
+    private var cancelTitle = "Cancel"
     var onConfirmQuit: (() -> Void)?
     var onCancelQuit: (() -> Void)?
 
@@ -15,7 +18,7 @@ final class QuitPromptView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {
@@ -40,17 +43,18 @@ final class QuitPromptView: NSView {
             self?.onCancelQuit?()
         }
 
-        let title = NSTextField(labelWithString: "Quit nxLaunch?")
-        title.font = .systemFont(ofSize: 34, weight: .semibold)
-        title.textColor = .white
-        title.alignment = .center
-        title.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = .systemFont(ofSize: 30, weight: .semibold)
+        titleLabel.textColor = .white
+        titleLabel.alignment = .center
+        titleLabel.maximumNumberOfLines = 2
+        titleLabel.lineBreakMode = .byWordWrapping
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         hintStack.orientation = .horizontal
         hintStack.spacing = 32
         hintStack.translatesAutoresizingMaskIntoConstraints = false
 
-        card.addSubview(title)
+        card.addSubview(titleLabel)
         card.addSubview(hintStack)
 
         NSLayoutConstraint.activate([
@@ -61,21 +65,28 @@ final class QuitPromptView: NSView {
 
             card.centerXAnchor.constraint(equalTo: scrim.centerXAnchor),
             card.centerYAnchor.constraint(equalTo: scrim.centerYAnchor),
-            card.widthAnchor.constraint(equalToConstant: 520),
+            card.widthAnchor.constraint(equalToConstant: 540),
 
-            title.topAnchor.constraint(equalTo: card.topAnchor, constant: 32),
-            title.centerXAnchor.constraint(equalTo: card.centerXAnchor),
+            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 32),
+            titleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28),
+            titleLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
 
-            hintStack.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 24),
+            hintStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 24),
             hintStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
             hintStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -28),
         ])
     }
 
+    func configure(title: String, confirmTitle: String = "Quit", cancelTitle: String = "Cancel") {
+        titleLabel.stringValue = title
+        self.confirmTitle = confirmTitle
+        self.cancelTitle = cancelTitle
+    }
+
     func updateHints(glyphs: ControllerGlyphs, isControllerConnected: Bool) {
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
-            (glyphs.a, "Quit", "Return: Quit", { [weak self] in self?.onConfirmQuit?() }),
-            (glyphs.b, "Cancel", "Esc: Cancel", { [weak self] in self?.onCancelQuit?() }),
+            (glyphs.a, confirmTitle, "Return: \(confirmTitle)", { [weak self] in self?.onConfirmQuit?() }),
+            (glyphs.b, cancelTitle, "Esc: \(cancelTitle)", { [weak self] in self?.onCancelQuit?() }),
         ]
         HintStackBuilder.populateHintStack(hintStack, hints: hints, isControllerConnected: isControllerConnected)
     }

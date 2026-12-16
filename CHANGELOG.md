@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
+### Added
+
+- **In-Game Switcher & Quick-Return:** Return to **nxLaunch** while a game is running using **`Start + Select`**, **`Home`**, or **`Cmd+Shift+Escape`**, with an active game notification bar (**Resume** / **Quit**), **PLAYING / PAUSED** card badges, and Hero **Resume** / **Quit** controls.
+- **Pause Game in Background:** Automatically suspend the running game (`SIGSTOP` / `SIGCONT`) when returning to **nxLaunch**, configurable under **Controllers → In-Game Switcher** (automatically disabled when **Quick-Return Button** is **Off**).
+- **Low-Latency Audio Engine:** Replaced per-play `NSSound` decoding with pre-prepared `AVAudioPlayer` instances for instant UI sound effects across game launches and exits, and filtered hidden CoreAudio aggregate devices from **Output Device**.
+
+### Changed
+
+- **Settings Relayout:** Added a dedicated **In-Game Switcher** section (**Quick-Return Button**, **Pause Game in Background**) to the **Controllers** tab.
+- **TV-Scaled Overlays & Pulsing Status Dot:** Scaled toast notifications, the active game notification bar, and card **PLAYING / PAUSED** pills across 720p, 1080p, 1440p, and 4K displays, with a pulsing green dot while a game is running.
+- **Soundscape Polish:** Refined modal, navigation, game launch/exit, and mid-game return/resume cues, and suppressed duplicate controller-connect sounds on startup.
+
+### Fixed
+
+- **Smooth Display Mode Transitions:** Faded the display across resolution and refresh-rate switches and deferred initial UI reveal until saved startup display preferences finish applying, eliminating desktop flashes and layout shifts (including when switching resolutions mid-game).
+- **Top-Edge Clipping, Cmd+Q & Animations:** Prevented the active game bar from clipping above the top edge on 1440p HiDPI, fixed **Cmd+Q** leaving a paused game running, fixed toast dismissal snap-back, and smoothed active game bar dismissal when quitting a game.
+
 ## [1.5.2] - 2026-12-15
 
 ### Changed

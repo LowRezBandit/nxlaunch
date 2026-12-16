@@ -59,13 +59,13 @@ final class MosaicWallRenderer {
         wallLayer.bounds = CGRect(x: 0, y: 0, width: wallW, height: wallH)
         wallLayer.position = CGPoint(x: w * 0.5, y: h * 0.5)
 
-        for r in 0 ..< rows {
-            for c in 0 ..< cols {
+        for row in 0 ..< rows {
+            for col in 0 ..< cols {
                 let container = CALayer()
                 container.bounds = CGRect(x: 0, y: 0, width: tileSize, height: tileSize)
                 container.position = CGPoint(
-                    x: CGFloat(c) * step + tileSize * 0.5,
-                    y: CGFloat(r) * step + tileSize * 0.5
+                    x: CGFloat(col) * step + tileSize * 0.5,
+                    y: CGFloat(row) * step + tileSize * 0.5
                 )
                 container.cornerRadius = tileSize * 0.225
                 container.cornerCurve = .continuous
@@ -83,7 +83,7 @@ final class MosaicWallRenderer {
                 iconLayer.borderWidth = 2
                 iconLayer.borderColor = NSColor.clear.cgColor
 
-                let itemIndex = items.isEmpty ? -1 : ((r * cols + c) % items.count)
+                let itemIndex = items.isEmpty ? -1 : ((row * cols + col) % items.count)
                 if itemIndex >= 0, let icon = resolvedIcons[itemIndex] {
                     iconLayer.contents = icon
                 } else if items.isEmpty {
@@ -163,8 +163,8 @@ final class MosaicWallRenderer {
 
         for idx in tiles.indices where tiles[idx].pulseProgress > 0 {
             tiles[idx].pulseProgress = max(tiles[idx].pulseProgress - CGFloat(dt) * 0.35, 0)
-            let p = tiles[idx].pulseProgress
-            let glow = sin(p * .pi)
+            let progress = tiles[idx].pulseProgress
+            let glow = sin(progress * .pi)
             let itemIdx = tiles[idx].itemIndex
             let accent = (itemIdx >= 0 ? resolvedAccents[itemIdx] : nil) ?? fallbackAccent
 

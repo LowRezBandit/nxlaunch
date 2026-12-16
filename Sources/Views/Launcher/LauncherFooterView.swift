@@ -11,6 +11,7 @@ final class LauncherFooterView: NSView {
         let isPaginated: Bool
         let hasGames: Bool
         let isSettingsFocused: Bool
+        var isActiveGameSelected: Bool = false
         let glyphs: ControllerGlyphs
         let isControllerConnected: Bool
     }
@@ -75,7 +76,7 @@ final class LauncherFooterView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {
@@ -271,12 +272,14 @@ final class LauncherFooterView: NSView {
                 (glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() }),
             ]
         } else if context.gridLayout.isHero, context.isHeroExpanded {
+            let playTitle = context.isActiveGameSelected ? "Resume" : "Play"
             let primaryLabel =
                 switch context.focusZone {
                 case .actions(1): "Game Options"
+                case .actions(2): "Quit Game"
                 case .readMore: "Read"
                 case .screenshots: "View"
-                default: "Play"
+                default: playTitle
                 }
             footerHints = [
                 (
@@ -297,8 +300,9 @@ final class LauncherFooterView: NSView {
         } else {
             footerHints = []
             if context.hasGames {
+                let playTitle = context.isActiveGameSelected ? "Resume" : "Play"
                 footerHints.append(
-                    (glyphs.a, "Play", "Play (Return)", { [weak self] in self?.onCardActivated?() })
+                    (glyphs.a, playTitle, "\(playTitle) (Return)", { [weak self] in self?.onCardActivated?() })
                 )
                 footerHints.append(
                     (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
@@ -408,7 +412,7 @@ private final class FooterIconButton: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     func setImage(_ image: NSImage?, tooltip: String) {

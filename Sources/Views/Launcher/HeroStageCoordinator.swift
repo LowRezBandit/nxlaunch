@@ -195,6 +195,8 @@ final class HeroStageCoordinator {
         let totalCount = max(artwork.screenshots.count, meta?.screenshotURLs.count ?? 0)
         activeTotalScreenshotCount = totalCount
         detailsView.setScreenshots(artwork.screenshots, totalCount: totalCount)
+        detailsView.needsLayout = true
+        detailsView.superview?.needsLayout = true
         let wasAwaitingInitial = awaitingInitialBackdrop
         awaitingInitialBackdrop = false
         let showBackdrop = backdropEnabled && artwork.banner != nil
@@ -287,21 +289,22 @@ final class HeroStageCoordinator {
         switch (focusZone, dir) {
         case (.actions, .up), (nil, .up):
             collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
-            SoundFX.play(.focus)
+            SoundFX.play(.hover)
             Haptics.play(.tick)
         case let (.actions(idx), .left):
             if idx > 0 {
                 setFocusZone(.actions(idx - 1))
-                SoundFX.play(.focus)
+                SoundFX.play(.hover)
                 Haptics.play(.tick)
             } else {
                 SoundFX.play(.blocked)
                 Haptics.play(.bump)
             }
         case let (.actions(idx), .right):
-            if idx < 1 {
+            let maxIdx = detailsView.isQuitButtonVisible ? 2 : 1
+            if idx < maxIdx {
                 setFocusZone(.actions(idx + 1))
-                SoundFX.play(.focus)
+                SoundFX.play(.hover)
                 Haptics.play(.tick)
             } else {
                 SoundFX.play(.blocked)
@@ -310,11 +313,11 @@ final class HeroStageCoordinator {
         case (.actions, .down):
             if detailsView.hasReadMore {
                 setFocusZone(.readMore)
-                SoundFX.play(.focus)
+                SoundFX.play(.hover)
                 Haptics.play(.tick)
             } else if !activeScreenshots.isEmpty {
                 setFocusZone(.screenshots(0))
-                SoundFX.play(.focus)
+                SoundFX.play(.hover)
                 Haptics.play(.tick)
             } else {
                 SoundFX.play(.blocked)
@@ -322,12 +325,12 @@ final class HeroStageCoordinator {
             }
         case (.readMore, .up):
             setFocusZone(.actions(0))
-            SoundFX.play(.focus)
+            SoundFX.play(.hover)
             Haptics.play(.tick)
         case (.readMore, .down):
             if !activeScreenshots.isEmpty {
                 setFocusZone(.screenshots(0))
-                SoundFX.play(.focus)
+                SoundFX.play(.hover)
                 Haptics.play(.tick)
             } else {
                 SoundFX.play(.blocked)
@@ -337,7 +340,7 @@ final class HeroStageCoordinator {
             break
         case (.screenshots, .up):
             setFocusZone(detailsView.hasReadMore ? .readMore : .actions(0))
-            SoundFX.play(.focus)
+            SoundFX.play(.hover)
             Haptics.play(.tick)
         case (.screenshots, .left):
             stepFocusedScreenshot(-1)
@@ -366,7 +369,7 @@ final class HeroStageCoordinator {
             return
         }
         setFocusZone(.screenshots(next))
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
     }
 
@@ -377,13 +380,13 @@ final class HeroStageCoordinator {
         if isHero, isExpanded {
             setFocusZone(.readMore)
         }
-        SoundFX.play(.check)
+        SoundFX.play(.expand)
         Haptics.play(.tick)
         descriptionModal.present(title: entry.title, description: desc, status: status)
     }
 
     func closeDescriptionModal() {
-        SoundFX.play(.cancel)
+        SoundFX.play(.collapse)
         Haptics.play(.tick)
         descriptionModal.dismiss()
     }
@@ -393,7 +396,7 @@ final class HeroStageCoordinator {
         if isHero, isExpanded {
             setFocusZone(.screenshots(index))
         }
-        SoundFX.play(.check)
+        SoundFX.play(.expand)
         Haptics.play(.tick)
         screenshotLightbox.present(
             ScreenshotLightboxView.PresentationRequest(
@@ -408,7 +411,7 @@ final class HeroStageCoordinator {
     }
 
     func closeScreenshotLightbox() {
-        SoundFX.play(.cancel)
+        SoundFX.play(.collapse)
         Haptics.play(.tick)
         screenshotLightbox.dismiss()
     }
@@ -418,12 +421,14 @@ final class HeroStageCoordinator {
         isHero: Bool,
         status: ControllerStatus?,
         onPlay: (() -> Void)?,
-        onOptions: (() -> Void)?
+        onOptions: (() -> Void)?,
+        onQuit: (() -> Void)? = nil
     ) -> Bool {
         guard isHero, isExpanded, let zone = focusZone else { return false }
         switch zone {
         case .actions(0): onPlay?()
         case .actions(1): onOptions?()
+        case .actions(2): onQuit?()
         case .actions: break
         case .readMore: openDescriptionModal(entry: entry, isHero: isHero, status: status)
         case let .screenshots(idx):
@@ -445,7 +450,7 @@ final class HeroStageCoordinator {
         }
         if isHero, isExpanded {
             collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
-            SoundFX.play(.cancel)
+            SoundFX.play(.collapse)
             Haptics.play(.tick)
             return true
         }

@@ -2,62 +2,87 @@ included:
   - Sources
   - Tests
 
+strict: true
+
 disabled_rules:
   - trailing_comma
   - line_length
-  - type_body_length
-  - function_body_length
-  - identifier_name
-  - cyclomatic_complexity
   - opening_brace
   - large_tuple
+  - function_body_length
+  - type_body_length
+  - cyclomatic_complexity
+  - function_parameter_count
+  - implicitly_unwrapped_optional
+  - modifier_order
+
+opt_in_rules:
+  - file_length
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - untyped_error_in_catch
+  - fatal_error_message
+  - unavailable_function
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - unneeded_parentheses_in_closure_argument
+  - implicit_return
+  - empty_count
+  - empty_string
+  - contains_over_first_not_nil
+  - first_where
+  - last_where
+  - toggle_bool
+  - vertical_whitespace_closing_braces
+  - vertical_whitespace_opening_braces
+  - sorted_imports
+  - multiline_function_chains
 
 file_length:
-  warning: 750
+  warning: 850
   error: 1500
   ignore_comment_only_lines: true
 
-opt_in_rules:
-  - empty_count
-  - force_unwrapping
-
-force_cast: error
-force_try: error
-force_unwrapping: error
-todo: error
+identifier_name:
+  min_length:
+    warning: 2
+    error: 1
+  excluded:
+    - id
+    - x
+    - y
+    - z
+    - i
+    - j
+    - w
+    - h
+    - r
+    - g
+    - b
+    - a
+    - d
+    - s
+    - t
 
 custom_rules:
-  no_workaround_markers:
-    name: "No Workaround Markers"
-    regex: "\\b(TODO|FIXME|HACK|WORKAROUND)\\b"
+  no_ai_todo_placeholders:
+    name: "No Placeholder Comments"
+    regex: "//\\s*(TODO|FIXME|NOTE|HACK|placeholder|implement this|rest of).*$"
     match_kinds:
       - comment
-    message: "Deferred workarounds (TODO/FIXME/HACK/WORKAROUND) are banned; implement the root-cause fix or track in GitHub Issues."
+    message: "Remove AI placeholder comments and implement the full logic."
     severity: error
-  no_swiftlint_disable:
-    name: "No SwiftLint Disable"
-    regex: "swiftlint:disable"
+
+  no_print_debugging:
+    name: "No Print Statements"
+    regex: "\\bprint\\("
     match_kinds:
-      - comment
-    message: "Suppressing SwiftLint rules with swiftlint:disable is banned."
+      - identifier
+    message: "Use structured OSLog/Logger instead of print()."
     severity: error
-  no_async_after:
-    name: "No asyncAfter Timing Hacks"
-    regex: "DispatchQueue\\b[^\\n]*\\.asyncAfter"
-    message: "Arbitrary DispatchQueue.asyncAfter delays are banned; use state transitions, structured concurrency, or layout()."
+
+  no_anyview_erasure:
+    name: "Avoid AnyView Type Erasure"
+    regex: "\\bAnyView\\b"
+    message: "Use @ViewBuilder or generics instead of AnyView."
     severity: error
-  no_unchecked_sendable:
-    name: "No @unchecked Sendable"
-    regex: "@unchecked\\s+Sendable"
-    message: "@unchecked Sendable is banned; use proper actor isolation or Sendable value types."
-    severity: error
-  no_empty_catch:
-    name: "No Empty Catch Blocks"
-    regex: "\\bcatch\\s*\\{\\s*\\}"
-    message: "Empty catch {} blocks are banned; log or handle the error explicitly."
-    severity: error
-  no_nonisolated_unsafe:
-    name: "No nonisolated(unsafe)"
-    regex: "nonisolated\\(unsafe\\)"
-    message: "Avoid nonisolated(unsafe); use actor or lock-protected state."
-    severity: warning

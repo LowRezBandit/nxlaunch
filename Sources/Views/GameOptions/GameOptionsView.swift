@@ -39,7 +39,7 @@ final class GameOptionsView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {
@@ -220,7 +220,7 @@ final class GameOptionsView: NSView {
         selectedIndex = next
         lastMouseLocation = NSEvent.mouseLocation
         clearAllHover()
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
         refreshSelectionStates()
         scrollSelectedRowIntoView()
@@ -266,7 +266,7 @@ final class GameOptionsView: NSView {
             }
         case .advancedToggle:
             isAdvancedExpanded.toggle()
-            SoundFX.play(isAdvancedExpanded ? .expand : .back)
+            SoundFX.play(isAdvancedExpanded ? .expand : .collapse)
             Haptics.play(.tick)
             rebuildRows(preserveSelectionEnv: "__advanced__")
             if isAdvancedExpanded {
@@ -301,7 +301,6 @@ final class GameOptionsView: NSView {
 
     func triggerPlay() {
         guard let game = store?.game else { return }
-        SoundFX.play(.open)
         Haptics.play(.tick)
         onPlay?(game)
     }
@@ -556,7 +555,7 @@ final class GameOptionsView: NSView {
         guard index >= 0, index < navItems.count, selectedIndex != index else { return }
         selectedIndex = index
         if playSound {
-            SoundFX.play(.focus)
+            SoundFX.play(.hover)
         }
         refreshSelectionStates()
     }

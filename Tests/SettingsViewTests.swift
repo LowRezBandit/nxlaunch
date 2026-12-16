@@ -76,4 +76,43 @@ struct SettingsViewTests {
         )
         #expect(settings.activeTab == .appearance)
     }
+
+    @MainActor
+    @Test("Quick-Return Button and Pause Game in Background belong to Controllers tab")
+    func inGameSwitcherRowsBelongToControllersTab() {
+        #expect(SettingsView.Row.returnChordMode.tab == .controllers)
+        #expect(SettingsView.Row.pauseGameInBackground.tab == .controllers)
+
+        let totalItems = SettingsConfigController.sections.reduce(0) { $0 + $1.items.count }
+        #expect(totalItems == SettingsView.Row.allCases.count)
+    }
+
+    @MainActor
+    @Test("Pause Game in Background is disabled and cannot toggle on when Quick-Return is Off")
+    func pauseGameInBackgroundDisabledWhenQuickReturnOff() {
+        var config = LauncherConfig.defaultConfig
+        config.returnChordMode = .off
+        config.pauseGameInBackground = false
+
+        let blockedResult = SettingsConfigController.toggle(row: .pauseGameInBackground, config: &config)
+        #expect(blockedResult?.sound == .blocked)
+        #expect(config.pauseGameInBackground == false)
+
+        config.returnChordMode = .home
+        let enabledResult = SettingsConfigController.toggle(row: .pauseGameInBackground, config: &config)
+        #expect(enabledResult?.sound == .toggleOn)
+        #expect(config.pauseGameInBackground == true)
+
+        // Cycling from .home forward (+1) moves to .off and clears pauseGameInBackground
+        var lastCustomDir: String?
+        _ = SettingsConfigController.cycle(
+            row: .returnChordMode,
+            step: 1,
+            isRepeat: false,
+            config: &config,
+            lastCustomGamesDir: &lastCustomDir
+        )
+        #expect(config.returnChordMode == .off)
+        #expect(config.pauseGameInBackground == false)
+    }
 }

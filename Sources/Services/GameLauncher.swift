@@ -29,9 +29,12 @@ private final class ProcessExitMonitor {
 final class GameLauncher {
     private var activeApp: NSRunningApplication?
     private var activeAppURL: URL?
+    private(set) var activeGame: GameEntry?
+    private(set) var isGamePaused = false
     private let processMonitor = ProcessExitMonitor()
     private var isLaunching = false
     private var launchTask: Task<Void, Never>?
+    private var exitWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     var onGameStarted: (() -> Void)?
     var onGameExited: (() -> Void)?
@@ -51,6 +54,7 @@ final class GameLauncher {
     }
 
     deinit {
+        launchTask?.cancel()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
@@ -64,6 +68,7 @@ final class GameLauncher {
     func launch(_ game: GameEntry, fullscreenDirect: Bool) {
         guard !isGameRunning else { return }
         isLaunching = true
+        activeGame = game
         activeAppURL = game.appURL
 
         launchTask?.cancel()
@@ -96,6 +101,7 @@ final class GameLauncher {
                 isLaunching = false
                 activeApp = nil
                 activeAppURL = nil
+                activeGame = nil
                 onLaunchFailed?(error.localizedDescription)
             }
         }
@@ -108,17 +114,128 @@ final class GameLauncher {
         isLaunching = false
         activeApp = nil
         activeAppURL = nil
+        activeGame = nil
+        isGamePaused = false
+    }
+
+    func pauseActiveGame() {
+        guard isGameRunning, !isGamePaused else { return }
+        let target = (activeApp.flatMap { $0.isTerminated ? nil : $0 })
+            ?? findRunningGameInstance(excludingPID: nil)
+        guard let pid = target?.processIdentifier, pid > 0 else { return }
+        if kill(pid, SIGSTOP) == 0 {
+            isGamePaused = true
+        }
+    }
+
+    func unpauseActiveGame() {
+        guard isGamePaused else { return }
+        let target = (activeApp.flatMap { $0.isTerminated ? nil : $0 })
+            ?? findRunningGameInstance(excludingPID: nil)
+        if let pid = target?.processIdentifier, pid > 0 {
+            _ = kill(pid, SIGCONT)
+        }
+        isGamePaused = false
+    }
+
+    /// Terminates the running game gracefully (`terminate()`), falling back to `forceTerminate()` after 2s.
+    @discardableResult
+    func terminateActiveGame() async -> Bool {
+        unpauseActiveGame()
+        if isLaunching {
+            cancelLaunch()
+            return true
+        }
+        guard isGameRunning else { return true }
+
+        let targetApp: NSRunningApplication? = if let app = activeApp, !app.isTerminated {
+            app
+        } else {
+            findRunningGameInstance(excludingPID: nil)
+        }
+
+        guard let targetApp else {
+            processMonitor.cancel()
+            activeApp = nil
+            activeAppURL = nil
+            activeGame = nil
+            resumeExitWaiters()
+            onGameExited?()
+            return true
+        }
+
+        targetApp.terminate()
+        let exitedGracefully = await waitForActiveGameExit(timeoutSeconds: 2.0)
+        if exitedGracefully || !isGameRunning {
+            return true
+        }
+
+        let liveApp = (activeApp.flatMap { $0.isTerminated ? nil : $0 })
+            ?? findRunningGameInstance(excludingPID: nil)
+            ?? targetApp
+        liveApp.forceTerminate()
+        return await waitForActiveGameExit(timeoutSeconds: 2.0)
+    }
+
+    private func waitForActiveGameExit(timeoutSeconds: Double) async -> Bool {
+        guard isGameRunning else { return true }
+        let waiterID = UUID()
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask { @MainActor [weak self] in
+                guard let self, isGameRunning else { return true }
+                await withCheckedContinuation { continuation in
+                    self.exitWaiters[waiterID] = continuation
+                }
+                return true
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
+                return false
+            }
+            let result = await group.next() ?? false
+            group.cancelAll()
+            if let pending = exitWaiters.removeValue(forKey: waiterID) {
+                pending.resume()
+            }
+            return result
+        }
+    }
+
+    private func resumeExitWaiters() {
+        let waiters = exitWaiters.values
+        exitWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 
     /// Re-activates the currently running game if it is still alive, or re-binds to a matching running instance.
     func refocusActiveGame() {
-        if let app = activeApp, !app.isTerminated {
-            app.activate()
-            return
+        let target: NSRunningApplication? = if let app = activeApp, !app.isTerminated {
+            app
+        } else if let replacement = findRunningGameInstance(excludingPID: nil) {
+            {
+                attach(to: replacement)
+                return replacement
+            }()
+        } else {
+            nil
         }
-        if let replacement = findRunningGameInstance(excludingPID: nil) {
-            attach(to: replacement)
-            replacement.activate()
+        guard let target else { return }
+        unpauseActiveGame()
+
+        NSApp.yieldActivation(to: target)
+        target.activate(options: .activateAllWindows)
+
+        if let bundleURL = target.bundleURL ?? activeAppURL {
+            let openCfg = NSWorkspace.OpenConfiguration()
+            openCfg.activates = true
+            openCfg.createsNewApplicationInstance = false
+            Task { @MainActor in
+                _ = try? await NSWorkspace.shared.openApplication(at: bundleURL, configuration: openCfg)
+                NSApp.yieldActivation(to: target)
+                target.activate(options: .activateAllWindows)
+            }
         }
     }
 
@@ -175,6 +292,9 @@ final class GameLauncher {
         processMonitor.cancel()
         activeApp = nil
         activeAppURL = nil
+        activeGame = nil
+        isGamePaused = false
+        resumeExitWaiters()
         onGameExited?()
     }
 }

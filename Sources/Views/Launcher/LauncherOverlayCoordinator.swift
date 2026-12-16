@@ -32,7 +32,6 @@ final class LauncherOverlayCoordinator {
             toastOverlay.centerXAnchor.constraint(equalTo: host.centerXAnchor),
             toastCenterY,
             toastOverlay.topAnchor.constraint(greaterThanOrEqualTo: host.safeAreaLayoutGuide.topAnchor, constant: 10),
-            toastOverlay.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
         ])
 
         for overlay in [launchOverlay, quitPrompt] {
@@ -45,9 +44,24 @@ final class LauncherOverlayCoordinator {
         }
     }
 
-    func setQuitPromptVisible(_ visible: Bool) {
+    func updateLayout(for viewportSize: CGSize) {
+        toastOverlay.updateLayout(for: viewportSize)
+    }
+
+    func setQuitPromptVisible(
+        _ visible: Bool,
+        title: String = "Quit nxLaunch?",
+        confirmTitle: String = "Quit",
+        cancelTitle: String = "Cancel",
+        glyphs: ControllerGlyphs? = nil,
+        isControllerConnected: Bool = false
+    ) {
         if visible {
             CursorActivity.clearAllHoverStates()
+            quitPrompt.configure(title: title, confirmTitle: confirmTitle, cancelTitle: cancelTitle)
+            if let glyphs {
+                quitPrompt.updateHints(glyphs: glyphs, isControllerConnected: isControllerConnected)
+            }
         }
         quitPrompt.setVisible(visible)
     }

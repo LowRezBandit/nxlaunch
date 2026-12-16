@@ -245,8 +245,12 @@ final class AudioOutputManager {
     private nonisolated static func readState() -> AudioOutputState {
         let deviceIDs = readAllDeviceIDs()
         let devices = deviceIDs.compactMap { id -> AudioOutputDevice? in
-            guard hasOutputStreams(id), let name = readDeviceName(id) else { return nil }
-            return AudioOutputDevice(id: id, uid: readDeviceUID(id), name: name)
+            guard !isDeviceHidden(id), hasOutputStreams(id), let name = readDeviceName(id) else { return nil }
+            let uid = readDeviceUID(id)
+            if isInternalAggregateDevice(name: name, uid: uid) {
+                return nil
+            }
+            return AudioOutputDevice(id: id, uid: uid, name: name)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let defaultID = readDefaultOutputDeviceID()
@@ -271,6 +275,31 @@ final class AudioOutputManager {
             return []
         }
         return ids
+    }
+
+    private nonisolated static func isDeviceHidden(_ deviceID: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyIsHidden,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(deviceID, &address) else { return false }
+        var hidden: UInt32 = 0
+        var dataSize = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, &hidden) == noErr else {
+            return false
+        }
+        return hidden != 0
+    }
+
+    private nonisolated static func isInternalAggregateDevice(name: String, uid: String?) -> Bool {
+        if name.hasPrefix("CAudioDeviceAggregate") || name.hasPrefix("CADefaultDeviceAggregate") {
+            return true
+        }
+        if let uid, uid.hasPrefix("CADefaultDeviceAggregate") || uid.hasPrefix("CAudioDeviceAggregate") {
+            return true
+        }
+        return false
     }
 
     private nonisolated static func hasOutputStreams(_ deviceID: AudioDeviceID) -> Bool {

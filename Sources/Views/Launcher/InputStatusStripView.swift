@@ -18,7 +18,7 @@ final class InputStatusStripView: NSStackView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     func setBatteryDisplayMode(_ mode: BatteryDisplayMode, status: ControllerStatus?) {

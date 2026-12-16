@@ -18,6 +18,23 @@ extension CALayer {
         add(anim, forKey: keyPath)
     }
 
+    func setPulseAnimation(_ active: Bool) {
+        let key = "nxPulseOpacity"
+        guard active else {
+            removeAnimation(forKey: key)
+            return
+        }
+        guard animation(forKey: key) == nil else { return }
+        let anim = CABasicAnimation(keyPath: "opacity")
+        anim.fromValue = 1.0
+        anim.toValue = 0.45
+        anim.duration = 0.9
+        anim.autoreverses = true
+        anim.repeatCount = .infinity
+        anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        add(anim, forKey: key)
+    }
+
     func setCenteredScale(_ scale: CGFloat, in size: CGSize, duration: CFTimeInterval = 0.06) {
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = duration
@@ -77,7 +94,7 @@ final class ClickableDotView: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     func setActive(_ active: Bool) {
@@ -240,7 +257,7 @@ final class ClickableHintView: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     override func updateTrackingAreas() {
@@ -353,7 +370,7 @@ final class PageIndicatorView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     func update(currentPage: Int, totalPages: Int, axis: NSUserInterfaceLayoutOrientation) {
@@ -470,7 +487,7 @@ class ModalIconButton: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     override func updateTrackingAreas() {

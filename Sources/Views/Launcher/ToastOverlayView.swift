@@ -8,6 +8,13 @@ final class ToastOverlayView: NSView {
     private let label = NSTextField(labelWithString: "")
     private var dismissTask: Task<Void, Never>?
     private var isShowingScanToast = false
+    private var isDismissing = false
+    private var currentScale: CGFloat = 1.0
+    private var leadingConstraint: NSLayoutConstraint?
+    private var trailingConstraint: NSLayoutConstraint?
+    private var topConstraint: NSLayoutConstraint?
+    private var bottomConstraint: NSLayoutConstraint?
+    private var maxWidthConstraint: NSLayoutConstraint?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -16,7 +23,7 @@ final class ToastOverlayView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -26,7 +33,7 @@ final class ToastOverlayView: NSView {
     private func setup() {
         wantsLayer = true
         layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.94).cgColor
-        layer?.cornerRadius = 18
+        layer?.cornerRadius = 20
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1.25
         layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
@@ -45,11 +52,11 @@ final class ToastOverlayView: NSView {
         scanSpinner.translatesAutoresizingMaskIntoConstraints = false
         scanSpinner.isHidden = true
 
-        iconView.symbolConfiguration = .init(pointSize: 18, weight: .semibold)
+        iconView.symbolConfiguration = .init(pointSize: 20, weight: .semibold)
         iconView.contentTintColor = Theme.nxWhite
         iconView.translatesAutoresizingMaskIntoConstraints = false
 
-        label.font = .systemFont(ofSize: 18, weight: .semibold)
+        label.font = .systemFont(ofSize: 20, weight: .semibold)
         label.textColor = Theme.nxWhite
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -63,12 +70,38 @@ final class ToastOverlayView: NSView {
         stack.addArrangedSubview(label)
         addSubview(stack)
 
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
-        ])
+        let leading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22)
+        let trailing = stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -22)
+        let top = stack.topAnchor.constraint(equalTo: topAnchor, constant: 12)
+        let bottom = stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
+        let maxWidth = widthAnchor.constraint(lessThanOrEqualToConstant: 680)
+        leadingConstraint = leading
+        trailingConstraint = trailing
+        topConstraint = top
+        bottomConstraint = bottom
+        maxWidthConstraint = maxWidth
+
+        NSLayoutConstraint.activate([leading, trailing, top, bottom, maxWidth])
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        guard viewportSize.width > 0, viewportSize.height > 0 else { return }
+        let scale = min(max(viewportSize.height / 1080.0, 0.88), 1.5)
+        maxWidthConstraint?.constant = floor(min(viewportSize.width * 0.62, 680 * scale))
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        layer?.cornerRadius = 20 * scale
+        iconView.symbolConfiguration = .init(pointSize: round(20 * scale), weight: .semibold)
+        label.font = .systemFont(ofSize: round(20 * scale), weight: .semibold)
+        stack.spacing = round(10 * scale)
+
+        let hPad = round(22 * scale)
+        let vPad = round(12 * scale)
+        leadingConstraint?.constant = hPad
+        trailingConstraint?.constant = -hPad
+        topConstraint?.constant = vPad
+        bottomConstraint?.constant = -vPad
     }
 
     func setScanning(_ scanning: Bool) {
@@ -137,46 +170,62 @@ final class ToastOverlayView: NSView {
     func hide() {
         dismissTask?.cancel()
         dismissTask = nil
-        guard !isHidden else { return }
+        guard !isHidden, !isDismissing else { return }
+        isDismissing = true
         let timing = CAMediaTimingFunction(name: .easeIn)
+        let targetTransform = CATransform3DMakeTranslation(0, 8 * currentScale, 0)
+        layer?.removeAnimation(forKey: "transform")
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.transform = targetTransform
+        CATransaction.commit()
         layer?.animateKeyPath(
             "transform",
             from: NSValue(caTransform3D: CATransform3DIdentity),
-            to: NSValue(caTransform3D: CATransform3DMakeTranslation(0, 6, 0)),
-            duration: 0.16,
+            to: NSValue(caTransform3D: targetTransform),
+            duration: 0.20,
             timing: timing
         )
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.22
+            ctx.duration = 0.20
             ctx.timingFunction = timing
             animator().alphaValue = 0
         } completionHandler: { [weak self] in
             Task { @MainActor in
-                guard let self, self.alphaValue == 0 else { return }
-                self.layer?.setAffineTransform(.identity)
+                guard let self, self.isDismissing else { return }
+                self.isDismissing = false
                 self.isHidden = true
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                self.layer?.transform = CATransform3DIdentity
+                CATransaction.commit()
             }
         }
     }
 
     private func present() {
-        let wasHidden = isHidden || alphaValue < 0.05
+        let wasHidden = isHidden || isDismissing || alphaValue < 0.05
+        isDismissing = false
         isHidden = false
         layoutSubtreeIfNeeded()
         let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-        layer?.setAffineTransform(.identity)
+        layer?.removeAnimation(forKey: "transform")
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.transform = CATransform3DIdentity
+        CATransaction.commit()
         if wasHidden {
             alphaValue = 0
             layer?.animateKeyPath(
                 "transform",
-                from: NSValue(caTransform3D: CATransform3DMakeTranslation(0, 8, 0)),
+                from: NSValue(caTransform3D: CATransform3DMakeTranslation(0, 8 * currentScale, 0)),
                 to: NSValue(caTransform3D: CATransform3DIdentity),
                 duration: 0.20,
                 timing: timing
             )
         }
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
+            ctx.duration = 0.20
             ctx.timingFunction = timing
             animator().alphaValue = 1
         }

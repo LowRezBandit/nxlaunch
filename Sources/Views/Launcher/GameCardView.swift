@@ -10,6 +10,14 @@ final class GameCardView: NSView, HoverResettable {
     private let borderMaskLayer = CALayer()
     private let borderGradientLayer = CAGradientLayer()
     private let imageView = NSImageView()
+    private let activeBadge = NSView()
+    private let activeBadgeStack = NSStackView()
+    private let activeBadgeDot = NSView()
+    private let activeBadgeLabel = NSTextField(labelWithString: "")
+    private var activeBadgeDotWidthConstraint: NSLayoutConstraint?
+    private var activeBadgeDotHeightConstraint: NSLayoutConstraint?
+    private var activeBadgeLeadingConstraint: NSLayoutConstraint?
+    private var activeBadgeTrailingConstraint: NSLayoutConstraint?
     private let titleClipView = NSView()
     private let titleLabel = NSTextField(labelWithString: "")
     private var isSelected = false
@@ -30,6 +38,10 @@ final class GameCardView: NSView, HoverResettable {
         imageView.image
     }
 
+    var isActiveBadgeVisible: Bool {
+        !activeBadge.isHidden
+    }
+
     init(entry: GameEntry) {
         self.entry = entry
         super.init(frame: .zero)
@@ -38,7 +50,7 @@ final class GameCardView: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -73,6 +85,49 @@ final class GameCardView: NSView, HoverResettable {
         imageView.layer?.masksToBounds = true
         cardBox.addSubview(imageView)
         cardBox.layer?.addSublayer(borderContainerLayer)
+
+        activeBadge.wantsLayer = true
+        activeBadge.layer?.backgroundColor = Theme.surface.withAlphaComponent(0.92).cgColor
+        activeBadge.layer?.cornerRadius = 12
+        activeBadge.layer?.cornerCurve = .continuous
+        activeBadge.layer?.borderWidth = 1
+        activeBadge.layer?.borderColor = Theme.subtleBorder.cgColor
+        activeBadge.isHidden = true
+
+        activeBadgeDot.wantsLayer = true
+        activeBadgeDot.layer?.cornerRadius = 4
+        activeBadgeDot.translatesAutoresizingMaskIntoConstraints = false
+
+        activeBadgeLabel.font = .systemFont(ofSize: 12, weight: .bold)
+        activeBadgeLabel.textColor = Theme.nxWhite
+        activeBadgeLabel.alignment = .center
+        activeBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        activeBadgeStack.orientation = .horizontal
+        activeBadgeStack.spacing = 6
+        activeBadgeStack.alignment = .centerY
+        activeBadgeStack.translatesAutoresizingMaskIntoConstraints = false
+        activeBadgeStack.addArrangedSubview(activeBadgeDot)
+        activeBadgeStack.addArrangedSubview(activeBadgeLabel)
+        activeBadge.addSubview(activeBadgeStack)
+
+        let dotW = activeBadgeDot.widthAnchor.constraint(equalToConstant: 8)
+        let dotH = activeBadgeDot.heightAnchor.constraint(equalToConstant: 8)
+        let badgeLeading = activeBadgeStack.leadingAnchor.constraint(equalTo: activeBadge.leadingAnchor, constant: 10)
+        let badgeTrailing = activeBadgeStack.trailingAnchor.constraint(equalTo: activeBadge.trailingAnchor, constant: -10)
+        activeBadgeDotWidthConstraint = dotW
+        activeBadgeDotHeightConstraint = dotH
+        activeBadgeLeadingConstraint = badgeLeading
+        activeBadgeTrailingConstraint = badgeTrailing
+
+        NSLayoutConstraint.activate([
+            dotW,
+            dotH,
+            badgeLeading,
+            badgeTrailing,
+            activeBadgeStack.centerYAnchor.constraint(equalTo: activeBadge.centerYAnchor),
+        ])
+        cardBox.addSubview(activeBadge)
         addSubview(cardBox)
 
         titleClipView.wantsLayer = true
@@ -138,6 +193,27 @@ final class GameCardView: NSView, HoverResettable {
         borderGradientLayer.position = CGPoint(x: cardBox.bounds.midX, y: cardBox.bounds.midY)
         titleClipView.isHidden = heroZoom
         titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
+        let imgFrame = imageView.frame
+        let badgeFontSize = min(20, max(10.5, round(iconSize * 0.062)))
+        let dotSize = max(7, round(badgeFontSize * 0.65))
+        let badgeHPad = max(8, round(badgeFontSize * 0.85))
+        activeBadgeLabel.font = .systemFont(ofSize: badgeFontSize, weight: .bold)
+        activeBadgeStack.spacing = max(5, round(badgeFontSize * 0.45))
+        activeBadgeDotWidthConstraint?.constant = dotSize
+        activeBadgeDotHeightConstraint?.constant = dotSize
+        activeBadgeDot.layer?.cornerRadius = dotSize / 2
+        activeBadgeLeadingConstraint?.constant = badgeHPad
+        activeBadgeTrailingConstraint?.constant = -badgeHPad
+        let badgeH = ceil(badgeFontSize * 1.35) + max(8, round(badgeFontSize * 0.65))
+        let contentW = ceil(activeBadgeStack.fittingSize.width)
+        let badgeW = min(max(0, imgFrame.width - 16), contentW + badgeHPad * 2)
+        activeBadge.layer?.cornerRadius = badgeH / 2
+        activeBadge.frame = NSRect(
+            x: floor(imgFrame.midX - badgeW / 2),
+            y: imgFrame.minY + max(8, round(iconSize * 0.05)),
+            width: badgeW,
+            height: badgeH
+        )
         CATransaction.commit()
 
         GameCardIconLoader.updateTitleMarquee(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
@@ -168,6 +244,19 @@ final class GameCardView: NSView, HoverResettable {
         if isSelected {
             applySelectionTransform(animated: animated)
         }
+    }
+
+    func setActiveBadge(running: Bool, paused: Bool) {
+        guard running else {
+            activeBadgeDot.layer?.setPulseAnimation(false)
+            activeBadge.isHidden = true
+            return
+        }
+        activeBadgeLabel.stringValue = paused ? "PAUSED" : "PLAYING"
+        activeBadgeDot.layer?.backgroundColor = (paused ? Theme.lowBattery : Theme.chargingBattery).cgColor
+        activeBadgeDot.layer?.setPulseAnimation(!paused)
+        activeBadge.isHidden = false
+        needsLayout = true
     }
 
     func restoreSelectionTransform(animated: Bool) {

@@ -21,6 +21,7 @@ protocol InputRouterDelegate: AnyObject {
     func presentScreensaver()
     func cancelActiveLaunch()
     func setQuitPrompt(_ open: Bool)
+    func confirmQuitPrompt()
     func setSettingsOpen(_ open: Bool)
     func setGameOptionsOpen(_ open: Bool)
     func rescanGames(playFeedback: Bool)
@@ -194,8 +195,7 @@ final class InputRouter {
         } else if d.isGameOptionsOpen {
             d.gameOptionsView.confirmCurrentRow()
         } else if d.isQuitPromptOpen {
-            SoundFX.play(.stop)
-            NSApp.terminate(nil)
+            d.confirmQuitPrompt()
         } else if !d.isLaunchActive {
             d.launcherView.handlePrimaryConfirm()
         }
@@ -351,8 +351,7 @@ final class InputRouter {
         }
         if d.isQuitPromptOpen {
             if keyCode == 36 || keyCode == 76 {
-                SoundFX.play(.stop)
-                NSApp.terminate(nil)
+                d.confirmQuitPrompt()
             } else if keyCode == 53 {
                 d.setQuitPrompt(false)
             }

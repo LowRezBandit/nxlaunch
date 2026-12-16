@@ -202,6 +202,31 @@ enum BatteryDisplayMode: String, Codable, CaseIterable, Equatable, Sendable {
     }
 }
 
+enum ReturnChordMode: String, Codable, CaseIterable, Equatable, Sendable {
+    case startSelect = "start_select"
+    case home
+    case off
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ReturnChordMode(rawValue: raw) ?? .startSelect
+    }
+
+    var displayName: String {
+        switch self {
+        case .startSelect: "Start + Select"
+        case .home: "Home"
+        case .off: "Off"
+        }
+    }
+
+    func cycled(by step: Int) -> ReturnChordMode {
+        let all = Self.allCases
+        guard let index = all.firstIndex(of: self) else { return .startSelect }
+        return all[(index + step + all.count) % all.count]
+    }
+}
+
 struct SavedAudioPreference: Codable, Equatable, Sendable {
     var uid: String?
     var name: String
@@ -218,6 +243,8 @@ struct LauncherConfig: Codable {
     var hapticsEnabled: Bool
     var keepScreenAwake: Bool
     var batteryDisplayMode: BatteryDisplayMode
+    var returnChordMode: ReturnChordMode
+    var pauseGameInBackground: Bool
     var fullscreen: Bool
     var backgroundStyle: LauncherBackgroundStyle
     var onlineMetadataEnabled: Bool
@@ -235,6 +262,8 @@ struct LauncherConfig: Codable {
         case hapticsEnabled = "haptics_enabled"
         case keepScreenAwake = "keep_screen_awake"
         case batteryDisplayMode = "battery_display_mode"
+        case returnChordMode = "return_chord_mode"
+        case pauseGameInBackground = "pause_game_in_background"
         case fullscreen
         case backgroundStyle = "background_style"
         case onlineMetadataEnabled = "online_metadata_enabled"
@@ -257,6 +286,8 @@ struct LauncherConfig: Codable {
         hapticsEnabled: true,
         keepScreenAwake: true,
         batteryDisplayMode: .battery,
+        returnChordMode: .startSelect,
+        pauseGameInBackground: false,
         fullscreen: true,
         backgroundStyle: .dynamic,
         onlineMetadataEnabled: true,
@@ -275,6 +306,8 @@ struct LauncherConfig: Codable {
         hapticsEnabled: Bool = true,
         keepScreenAwake: Bool = true,
         batteryDisplayMode: BatteryDisplayMode = .battery,
+        returnChordMode: ReturnChordMode = .startSelect,
+        pauseGameInBackground: Bool = false,
         fullscreen: Bool = true,
         backgroundStyle: LauncherBackgroundStyle = .dynamic,
         onlineMetadataEnabled: Bool = true,
@@ -291,6 +324,8 @@ struct LauncherConfig: Codable {
         self.hapticsEnabled = hapticsEnabled
         self.keepScreenAwake = keepScreenAwake
         self.batteryDisplayMode = batteryDisplayMode
+        self.returnChordMode = returnChordMode
+        self.pauseGameInBackground = pauseGameInBackground
         self.fullscreen = fullscreen
         self.backgroundStyle = backgroundStyle
         self.onlineMetadataEnabled = onlineMetadataEnabled
@@ -319,6 +354,10 @@ struct LauncherConfig: Codable {
             let legacyShowPct = try legacy.decodeIfPresent(Bool.self, forKey: .showBatteryPercentage)
             batteryDisplayMode = legacyShowPct == true ? .percentage : .battery
         }
+        returnChordMode =
+            try container.decodeIfPresent(ReturnChordMode.self, forKey: .returnChordMode) ?? .startSelect
+        pauseGameInBackground =
+            try container.decodeIfPresent(Bool.self, forKey: .pauseGameInBackground) ?? false
         fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? true
         backgroundStyle =
             try container.decodeIfPresent(LauncherBackgroundStyle.self, forKey: .backgroundStyle)

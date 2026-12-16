@@ -103,7 +103,7 @@ final class OnboardingRowView: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     override func updateTrackingAreas() {

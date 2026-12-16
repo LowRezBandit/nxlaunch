@@ -76,7 +76,7 @@ final class VideoOptionsView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {
@@ -161,7 +161,7 @@ final class VideoOptionsView: NSView {
             lastMouseLocation = currentMouse
             if selectedRow != rowIndex {
                 selectedRow = rowIndex
-                SoundFX.play(.focus)
+                SoundFX.play(.hover)
                 refreshRows(animated: true)
                 onHintsChanged?()
             }
@@ -227,7 +227,7 @@ final class VideoOptionsView: NSView {
         selectedRow = next
         lastMouseLocation = NSEvent.mouseLocation
         rowViews.forEach { $0.clearHover() }
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
         refreshRows(animated: true)
         rowViews[selectedRow].scrollToVisible(rowViews[selectedRow].bounds.insetBy(dx: 0, dy: -8))

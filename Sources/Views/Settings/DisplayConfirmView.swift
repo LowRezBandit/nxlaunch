@@ -45,7 +45,7 @@ final class PillButtonView: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     func setHighlighted(_ highlighted: Bool) {
@@ -139,7 +139,7 @@ final class DisplayConfirmView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -234,7 +234,7 @@ final class DisplayConfirmView: NSView {
 
     func moveFocus() {
         setKeepFocused(!isKeepFocused)
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
     }
 

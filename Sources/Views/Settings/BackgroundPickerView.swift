@@ -56,7 +56,7 @@ final class BackgroundPickerView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     func setSelected(_ selectedStyle: LauncherBackgroundStyle, rowSelected: Bool) {
@@ -95,7 +95,7 @@ private final class SwatchOptionView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     override func mouseDown(with event: NSEvent) {

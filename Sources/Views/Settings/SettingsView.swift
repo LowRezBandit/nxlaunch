@@ -21,6 +21,8 @@ final class SettingsView: NSView {
         case screensaverTimeout
         case screensaverStyle
         case keepScreenAwake
+        case returnChordMode
+        case pauseGameInBackground
         case soundsEnabled
         case hapticsEnabled
         case showBatteryPercentage
@@ -31,7 +33,7 @@ final class SettingsView: NSView {
                 .library
             case .fullscreen, .backgroundStyle, .heroBackdrop, .screensaverTimeout, .screensaverStyle, .keepScreenAwake:
                 .appearance
-            case .soundsEnabled, .hapticsEnabled, .showBatteryPercentage:
+            case .returnChordMode, .pauseGameInBackground, .soundsEnabled, .hapticsEnabled, .showBatteryPercentage:
                 .controllers
             }
         }
@@ -77,7 +79,7 @@ final class SettingsView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {
@@ -205,7 +207,7 @@ final class SettingsView: NSView {
                     lastMouseLocation = currentMouse
                     if selectedRow != rowIndex {
                         selectedRow = rowIndex
-                        SoundFX.play(.focus)
+                        SoundFX.play(.hover)
                         refreshRows()
                         updateHintsIfPossible()
                     }
@@ -319,7 +321,7 @@ final class SettingsView: NSView {
 
     private func selectTab(_ tab: Tab) {
         guard tab != activeTab, !confirmView.isActive else { return }
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
         applyTab(tab)
         updateHintsIfPossible()
@@ -498,7 +500,7 @@ final class SettingsView: NSView {
         selectedRow = tabRows[nextIdx].rawValue
         lastMouseLocation = NSEvent.mouseLocation
         rowViews.forEach { $0.clearHover() }
-        SoundFX.play(.focus)
+        SoundFX.play(.hover)
         Haptics.play(.tick)
         refreshRows()
         rowViews[selectedRow].scrollToVisible(rowViews[selectedRow].bounds.insetBy(dx: 0, dy: -8))
@@ -527,7 +529,8 @@ final class SettingsView: NSView {
               )
         else { return }
         SoundFX.play(result.sound)
-        Haptics.play(.tick)
+        Haptics.play(result.sound == .blocked ? .bump : .tick)
+        guard result.sound != .blocked else { return }
         refreshRows()
         onConfigChanged?(config, result.needsRescan)
     }
@@ -554,14 +557,15 @@ final class SettingsView: NSView {
         case .backgroundStyle:
             SoundFX.play(.check)
             Haptics.play(.tick)
-        case .onlyNxnative, .onlineMetadata, .fullscreen, .heroBackdrop, .keepScreenAwake, .soundsEnabled,
-             .hapticsEnabled:
+        case .onlyNxnative, .onlineMetadata, .pauseGameInBackground, .fullscreen, .heroBackdrop,
+             .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
             guard let result = SettingsConfigController.toggle(row: row, config: &config) else { return }
             SoundFX.play(result.sound)
-            Haptics.play(.tick)
+            Haptics.play(result.sound == .blocked ? .bump : .tick)
+            guard result.sound != .blocked else { return }
             refreshRows()
             onConfigChanged?(config, result.needsRescan)
-        case .showBatteryPercentage, .screensaverTimeout:
+        case .showBatteryPercentage, .screensaverTimeout, .returnChordMode:
             cycleCurrentRow(step: 1)
         case .screensaverStyle:
             SoundFX.play(.check)
@@ -619,13 +623,15 @@ final class SettingsView: NSView {
 
     private func confirmLabel(for row: Row?) -> String {
         switch row {
-        case .onlyNxnative, .onlineMetadata, .heroBackdrop, .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
+        case .onlyNxnative, .onlineMetadata, .pauseGameInBackground, .heroBackdrop, .keepScreenAwake,
+             .soundsEnabled, .hapticsEnabled:
             "Toggle"
         case .rescanLibrary:
             "Rescan"
         case .screensaverStyle:
             "Preview"
-        case .gamesDir, .fullscreen, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, nil:
+        case .gamesDir, .fullscreen, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
+             nil:
             "Cycle"
         }
     }
@@ -661,6 +667,22 @@ final class SettingsView: NSView {
         rowViews[Row.rescanLibrary.rawValue].configure(
             text: "Refresh Now", steppable: false, selected: selectedRow == Row.rescanLibrary.rawValue
         )
+        rowViews[Row.returnChordMode.rawValue].configure(
+            text: config.returnChordMode.displayName,
+            steppable: true,
+            selected: selectedRow == Row.returnChordMode.rawValue,
+            onStep: { [weak self] step in
+                self?.selectedRow = Row.returnChordMode.rawValue
+                self?.cycleCurrentRow(step: step)
+            }
+        )
+        let pauseAvailable = config.returnChordMode != .off
+        rowViews[Row.pauseGameInBackground.rawValue].configure(
+            isOn: pauseAvailable && config.pauseGameInBackground,
+            selected: selectedRow == Row.pauseGameInBackground.rawValue,
+            animated: animated
+        )
+        rowViews[Row.pauseGameInBackground.rawValue].setEnabled(pauseAvailable)
         rowViews[Row.fullscreen.rawValue].configure(
             isOn: config.fullscreen, selected: selectedRow == Row.fullscreen.rawValue, animated: animated
         )

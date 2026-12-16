@@ -19,7 +19,7 @@ final class HeroActionButton: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup(title: String?, symbol: String) {
@@ -87,6 +87,10 @@ final class HeroActionButton: NSView, HoverResettable {
         guard isFocused != focused else { return }
         isFocused = focused
         applyVisualState(animated: true)
+    }
+
+    func setTitle(_ title: String) {
+        label.stringValue = title
     }
 
     private func applyVisualState(animated: Bool) {
@@ -212,7 +216,7 @@ final class HeroTextLinkButton: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func setup() {
@@ -241,6 +245,10 @@ final class HeroTextLinkButton: NSView, HoverResettable {
         guard isFocused != focused else { return }
         isFocused = focused
         applyVisualState(animated: true)
+    }
+
+    func setTitle(_ title: String) {
+        label.stringValue = title
     }
 
     private func applyVisualState(animated: Bool) {

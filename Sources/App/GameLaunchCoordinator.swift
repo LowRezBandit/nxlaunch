@@ -10,12 +10,37 @@ final class GameLaunchCoordinator {
     private var activeGameStartedAt: Date?
     private(set) var lastGameExitAt: Date = .distantPast
 
+    var activeGame: GameEntry? {
+        gameLauncher.activeGame
+    }
+
     var isGameRunning: Bool {
         gameLauncher.isGameRunning
     }
 
+    var isGamePaused: Bool {
+        gameLauncher.isGamePaused
+    }
+
     var isLaunchingProcess: Bool {
         gameLauncher.isLaunchingProcess
+    }
+
+    func resumeActiveGame() {
+        gameLauncher.refocusActiveGame()
+    }
+
+    func pauseActiveGame() {
+        gameLauncher.pauseActiveGame()
+    }
+
+    func unpauseActiveGame() {
+        gameLauncher.unpauseActiveGame()
+    }
+
+    @discardableResult
+    func terminateActiveGame() async -> Bool {
+        await gameLauncher.terminateActiveGame()
     }
 
     deinit {
@@ -58,19 +83,27 @@ final class GameLaunchCoordinator {
     func launchSelected(
         selectedGame: GameEntry?,
         fullscreenDirect: Bool,
+        onConfirmSwitchGame: ((_ runningGame: GameEntry, _ nextGame: GameEntry) -> Void)? = nil,
         onBeforeLaunch: (_ game: GameEntry, _ key: String) -> Void,
         onShowLaunching: @escaping (_ game: GameEntry) -> Void,
         onLaunchProcess: @escaping (_ game: GameEntry) -> Void
     ) {
-        guard !isLaunchPending, !gameLauncher.isGameRunning else { return }
+        guard !isLaunchPending else { return }
         guard let game = selectedGame else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
             return
         }
+        if gameLauncher.isGameRunning {
+            if let running = gameLauncher.activeGame {
+                onConfirmSwitchGame?(running, game)
+            }
+            return
+        }
         launch(
             game,
             fullscreenDirect: fullscreenDirect,
+            onConfirmSwitchGame: onConfirmSwitchGame,
             onBeforeLaunch: onBeforeLaunch,
             onShowLaunching: onShowLaunching,
             onLaunchProcess: onLaunchProcess
@@ -80,11 +113,18 @@ final class GameLaunchCoordinator {
     func launch(
         _ game: GameEntry,
         fullscreenDirect: Bool,
+        onConfirmSwitchGame: ((_ runningGame: GameEntry, _ nextGame: GameEntry) -> Void)? = nil,
         onBeforeLaunch: (_ game: GameEntry, _ key: String) -> Void,
         onShowLaunching: @escaping (_ game: GameEntry) -> Void,
         onLaunchProcess: @escaping (_ game: GameEntry) -> Void
     ) {
-        guard !isLaunchPending, !gameLauncher.isGameRunning else { return }
+        guard !isLaunchPending else { return }
+        if gameLauncher.isGameRunning {
+            if let running = gameLauncher.activeGame {
+                onConfirmSwitchGame?(running, game)
+            }
+            return
+        }
         isLaunchPending = true
         SoundFX.play(.processing)
         Haptics.play(.launch)
@@ -116,7 +156,7 @@ final class GameLaunchCoordinator {
         gameLauncher.cancelLaunch()
         activeGameKey = nil
         activeGameStartedAt = nil
-        SoundFX.play(.back)
+        SoundFX.play(.stop)
         Haptics.play(.tick)
         onCancelled()
     }

@@ -11,6 +11,7 @@ final class SettingsRowView: NSView, HoverResettable {
     private let backgroundPicker = BackgroundPickerView()
     private var isHovered = false
     private var isRowSelected = false
+    private var isRowEnabled = true
     private var trackingAreaRef: NSTrackingArea?
 
     var onSelect: (() -> Bool)?
@@ -101,7 +102,7 @@ final class SettingsRowView: NSView, HoverResettable {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     override func updateTrackingAreas() {
@@ -141,6 +142,7 @@ final class SettingsRowView: NSView, HoverResettable {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard isRowEnabled else { return }
         onActivate?()
     }
 
@@ -196,8 +198,9 @@ final class SettingsRowView: NSView, HoverResettable {
         applySelectionStyle(selected)
     }
 
-    /// Dims the row for unavailable settings without changing its size.
+    /// Dims the row and blocks pointer activation for unavailable settings without changing its size.
     func setEnabled(_ enabled: Bool) {
+        isRowEnabled = enabled
         alphaValue = enabled ? 1.0 : 0.45
     }
 

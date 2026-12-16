@@ -22,6 +22,7 @@ final class KaleidoscopeRenderer {
     private var coreLayer: CAShapeLayer?
     private var foldCount = 8
     private var corePoints = 8
+    private var transitionToken = UUID()
 
     init() {
         layer.addSublayer(mandalaContainer)
@@ -108,23 +109,33 @@ final class KaleidoscopeRenderer {
         accent: NSColor,
         shouldContinue: @escaping () -> Bool
     ) {
+        let token = UUID()
+        transitionToken = token
+
         let fadeOut = CABasicAnimation(keyPath: "opacity")
-        fadeOut.fromValue = mandalaContainer.opacity
+        fadeOut.fromValue = mandalaContainer.presentation()?.opacity ?? mandalaContainer.opacity
         fadeOut.toValue = 0.0
         fadeOut.duration = 0.45
         fadeOut.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fadeOut.fillMode = .forwards
+        fadeOut.isRemovedOnCompletion = false
 
         CATransaction.begin()
+        CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { [weak self] in
-            guard let self, shouldContinue() else { return }
-            build(bounds: bounds, seedTitle: seedTitle, accent: accent)
+            guard let self, shouldContinue(), transitionToken == token else { return }
             let fadeIn = CABasicAnimation(keyPath: "opacity")
             fadeIn.fromValue = 0.0
             fadeIn.toValue = 1.0
             fadeIn.duration = 0.65
             fadeIn.timingFunction = CAMediaTimingFunction(name: .easeIn)
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            build(bounds: bounds, seedTitle: seedTitle, accent: accent)
             mandalaContainer.opacity = 1.0
             mandalaContainer.add(fadeIn, forKey: "kaleidoscopeMorphFade")
+            CATransaction.commit()
         }
         mandalaContainer.opacity = 0.0
         mandalaContainer.add(fadeOut, forKey: "kaleidoscopeMorphFade")
@@ -283,6 +294,7 @@ final class KaleidoscopeRenderer {
     }
 
     func clear() {
+        transitionToken = UUID()
         mandalaContainer.removeAllAnimations()
         mandalaContainer.opacity = 1.0
         for ring in rings {

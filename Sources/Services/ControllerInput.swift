@@ -17,7 +17,9 @@ struct ControllerGlyphs {
     var lt: String = "l2.rectangle.roundedtop"
     var rt: String = "r2.rectangle.roundedtop"
     var grid: String = "rectangle.grid.2x2"
+    var options: String = "ellipsis.circle"
     var menu: String = "line.3.horizontal.circle"
+    var home: String = "house.circle"
     var l3: String = "l.joystick.press.down"
 }
 
@@ -52,14 +54,19 @@ final class ControllerInput {
     var onPageUp: (() -> Void)?
     var onPageDown: (() -> Void)?
     var onMenu: (() -> Void)?
+    var onReturnChord: (() -> Void)?
     var onStatusChanged: ((ControllerStatus) -> Void)?
     var onConnectionEvent: ((Bool) -> Void)?
+    var returnChordMode: ReturnChordMode = .startSelect
 
     private var isPaused = false
+    private var isBackgroundChordOnly = false
     private var hasReportedConnected = false
+    private var startedAt: TimeInterval = 0
     private var attachedControllerIDs = Set<ObjectIdentifier>()
     private var activeDirection: NavDirection?
     private var repeatTask: Task<Void, Never>?
+    private var homePressStartedAt: Date?
     private var batteryObservations: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
 
     private var wasAPressed = false
@@ -73,10 +80,17 @@ final class ControllerInput {
     private var wasGridPressed = false
     private var wasMenuPressed = false
     private var wasLeftThumbstickPressed = false
+    private var wasReturnChordPressed = false
 
     private let stickDeadzone: Float = 0.45
 
+    deinit {
+        repeatTask?.cancel()
+        NotificationCenter.default.removeObserver(self)
+    }
+
     func start() {
+        startedAt = ProcessInfo.processInfo.systemUptime
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(controllerConnected(_:)),
@@ -90,6 +104,7 @@ final class ControllerInput {
             object: nil
         )
 
+        GCController.shouldMonitorBackgroundEvents = true
         GCController.startWirelessControllerDiscovery(completionHandler: nil)
         for controller in GCController.controllers() {
             attach(controller)
@@ -98,10 +113,32 @@ final class ControllerInput {
         notifyConnection()
     }
 
+    func setBackgroundChordOnly(_ enabled: Bool) {
+        isBackgroundChordOnly = enabled
+        stopRepeat()
+        activeDirection = nil
+        if enabled {
+            resetPressedStates()
+        } else {
+            syncPressedStatesFromControllers()
+        }
+    }
+
     func pause() {
         isPaused = true
         stopRepeat()
         activeDirection = nil
+        resetPressedStates()
+    }
+
+    func resume() {
+        isPaused = false
+        syncPressedStatesFromControllers()
+        syncPlayerIndices()
+        notifyConnection()
+    }
+
+    private func resetPressedStates() {
         wasAPressed = false
         wasBPressed = false
         wasYPressed = false
@@ -113,10 +150,11 @@ final class ControllerInput {
         wasGridPressed = false
         wasMenuPressed = false
         wasLeftThumbstickPressed = false
+        wasReturnChordPressed = false
+        homePressStartedAt = nil
     }
 
-    func resume() {
-        isPaused = false
+    private func syncPressedStatesFromControllers() {
         // Sync current button state so a button held during transition doesn't fire
         for controller in GCController.controllers() {
             if !attachedControllerIDs.contains(ObjectIdentifier(controller)) {
@@ -134,10 +172,21 @@ final class ControllerInput {
                 wasGridPressed = wasGridPressed || (gp.buttonOptions?.isPressed ?? false) || (gp.rightThumbstickButton?.isPressed ?? false)
                 wasMenuPressed = wasMenuPressed || gp.buttonMenu.isPressed
                 wasLeftThumbstickPressed = wasLeftThumbstickPressed || (gp.leftThumbstickButton?.isPressed ?? false)
+                let chordPressed = isReturnChordPressed(gp)
+                wasReturnChordPressed = wasReturnChordPressed || chordPressed
             }
         }
-        syncPlayerIndices()
-        notifyConnection()
+    }
+
+    private func isReturnChordPressed(_ gp: GCExtendedGamepad) -> Bool {
+        switch returnChordMode {
+        case .startSelect:
+            gp.buttonMenu.isPressed && (gp.buttonOptions?.isPressed ?? false)
+        case .home:
+            gp.buttonHome?.isPressed ?? false
+        case .off:
+            false
+        }
     }
 
     func currentStatus() -> ControllerStatus {
@@ -157,7 +206,9 @@ final class ControllerInput {
                     lt: gp.leftTrigger.sfSymbolsName ?? "l2.rectangle.roundedtop",
                     rt: gp.rightTrigger.sfSymbolsName ?? "r2.rectangle.roundedtop",
                     grid: gp.buttonOptions?.sfSymbolsName ?? "rectangle.grid.2x2",
+                    options: gp.buttonOptions?.sfSymbolsName ?? "ellipsis.circle",
                     menu: gp.buttonMenu.sfSymbolsName ?? "line.3.horizontal.circle",
+                    home: gp.buttonHome?.sfSymbolsName ?? "house.circle",
                     l3: gp.leftThumbstickButton?.sfSymbolsName ?? "l.joystick.press.down"
                 )
             }
@@ -203,11 +254,14 @@ final class ControllerInput {
     }
 
     @objc private func controllerConnected(_ note: Notification) {
-        if let controller = note.object as? GCController {
+        let controller = note.object as? GCController
+        let wasAlreadyAttached = controller.map { attachedControllerIDs.contains(ObjectIdentifier($0)) } ?? false
+        if let controller {
             attach(controller)
         }
         syncPlayerIndices()
-        if !isPaused {
+        let isInitialDiscovery = ProcessInfo.processInfo.systemUptime - startedAt < 1.2
+        if !isPaused, !wasAlreadyAttached, !isInitialDiscovery {
             SoundFX.play(.connect)
             Haptics.play(.tick)
             onConnectionEvent?(true)
@@ -286,6 +340,12 @@ final class ControllerInput {
                 self?.handleGamepad(gamepad)
             }
         }
+        gp.buttonHome?.pressedChangedHandler = { [weak self, weak gp] _, _, pressed in
+            Task { @MainActor [weak self, weak gp] in
+                guard let self, let gp else { return }
+                handleHomeButtonChanged(pressed: pressed, gamepad: gp)
+            }
+        }
         batteryObservations.removeValue(forKey: key)
         if let battery = controller.battery {
             let stateObs = battery.observe(\.batteryState, options: [.new]) { [weak self] _, _ in
@@ -302,8 +362,47 @@ final class ControllerInput {
         }
     }
 
+    private func handleHomeButtonChanged(pressed: Bool, gamepad gp: GCExtendedGamepad) {
+        guard !isPaused else { return }
+        if returnChordMode == .home, isBackgroundChordOnly {
+            if pressed {
+                if homePressStartedAt == nil {
+                    homePressStartedAt = Date()
+                }
+                wasReturnChordPressed = true
+            } else {
+                wasReturnChordPressed = false
+                let heldSeconds = homePressStartedAt.map { Date().timeIntervalSince($0) } ?? 0
+                homePressStartedAt = nil
+                if heldSeconds < 0.5 {
+                    onReturnChord?()
+                }
+            }
+            return
+        }
+        handleGamepad(gp)
+    }
+
     private func handleGamepad(_ gp: GCExtendedGamepad) {
         guard !isPaused else { return }
+
+        let returnChord = isReturnChordPressed(gp)
+        if isBackgroundChordOnly {
+            if returnChordMode == .home {
+                return
+            }
+            if returnChord, !wasReturnChordPressed {
+                wasReturnChordPressed = true
+                wasMenuPressed = true
+                wasGridPressed = true
+                onReturnChord?()
+            } else if !returnChord {
+                wasReturnChordPressed = false
+            }
+            return
+        }
+        wasReturnChordPressed = returnChord
+
         if !hasReportedConnected {
             syncPlayerIndices()
             notifyConnection()

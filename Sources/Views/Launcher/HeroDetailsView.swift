@@ -8,6 +8,7 @@ final class HeroDetailsView: NSView {
     private let actionsStack = NSStackView()
     private let playButton = HeroActionButton(title: "Play", symbol: "play.fill")
     private let optionsButton = HeroActionButton(title: nil, symbol: "slider.horizontal.3")
+    private let quitButton = HeroActionButton(title: nil, symbol: "stop.fill")
     private let statsStack = NSStackView()
     private let descriptionContainer = NSView()
     private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
@@ -24,8 +25,18 @@ final class HeroDetailsView: NSView {
 
     var onPlay: (() -> Void)?
     var onOptions: (() -> Void)?
+    var onQuit: (() -> Void)?
     var onOpenDescription: (() -> Void)?
     var onOpenScreenshot: ((Int) -> Void)?
+
+    var isQuitButtonVisible: Bool {
+        !quitButton.isHidden
+    }
+
+    func setIsActiveGame(_ active: Bool) {
+        playButton.setTitle(active ? "Resume" : "Play")
+        quitButton.isHidden = !active
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -34,7 +45,7 @@ final class HeroDetailsView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError()
+        fatalError("init(coder:) has not been implemented")
     }
 
     private static func makeTextShadow() -> NSShadow {
@@ -66,6 +77,9 @@ final class HeroDetailsView: NSView {
 
         playButton.onActivate = { [weak self] in self?.onPlay?() }
         optionsButton.onActivate = { [weak self] in self?.onOptions?() }
+        quitButton.onActivate = { [weak self] in self?.onQuit?() }
+        quitButton.toolTip = "Quit Game"
+        quitButton.isHidden = true
         moreButton.onActivate = { [weak self] in self?.onOpenDescription?() }
         moreButton.isHidden = true
 
@@ -91,8 +105,9 @@ final class HeroDetailsView: NSView {
         actionsStack.translatesAutoresizingMaskIntoConstraints = false
         actionsStack.addArrangedSubview(playButton)
         actionsStack.addArrangedSubview(optionsButton)
+        actionsStack.addArrangedSubview(quitButton)
         actionsStack.addArrangedSubview(statsStack)
-        actionsStack.setCustomSpacing(22, after: optionsButton)
+        actionsStack.setCustomSpacing(22, after: quitButton)
 
         descriptionContainer.translatesAutoresizingMaskIntoConstraints = false
 
@@ -111,11 +126,12 @@ final class HeroDetailsView: NSView {
         descriptionContainer.addSubview(moreButton)
 
         let descHeight = descriptionContainer.heightAnchor.constraint(equalToConstant: 184)
-        descHeight.priority = .defaultHigh
+        descHeight.priority = NSLayoutConstraint.Priority(740)
 
         NSLayoutConstraint.activate([
             descriptionContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 1080),
             descriptionContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 88),
+            descriptionContainer.heightAnchor.constraint(lessThanOrEqualToConstant: 184),
             descHeight,
 
             descriptionLabel.leadingAnchor.constraint(equalTo: descriptionContainer.leadingAnchor),
@@ -145,6 +161,7 @@ final class HeroDetailsView: NSView {
         mainStack.orientation = .vertical
         mainStack.alignment = .leading
         mainStack.spacing = 12
+        mainStack.setHuggingPriority(.required, for: .vertical)
         mainStack.translatesAutoresizingMaskIntoConstraints = false
         mainStack.addArrangedSubview(titleLabel)
         mainStack.addArrangedSubview(chipsStack)
@@ -160,11 +177,14 @@ final class HeroDetailsView: NSView {
         let descPrefWidth = descriptionContainer.widthAnchor.constraint(equalToConstant: 1080)
         descPrefWidth.priority = .defaultHigh
 
+        let mainBottom = mainStack.bottomAnchor.constraint(equalTo: bottomAnchor)
+        mainBottom.priority = NSLayoutConstraint.Priority(745)
+
         NSLayoutConstraint.activate([
             mainStack.leadingAnchor.constraint(equalTo: leadingAnchor),
             mainStack.topAnchor.constraint(equalTo: topAnchor),
             mainStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            mainStack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
+            mainBottom,
 
             titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 1120),
             descPrefWidth,
@@ -350,6 +370,7 @@ final class HeroDetailsView: NSView {
     func setFocusedAction(_ index: Int?) {
         playButton.setFocused(index == 0)
         optionsButton.setFocused(index == 1)
+        quitButton.setFocused(index == 2 && !quitButton.isHidden)
     }
 
     func setFocusedReadMore(_ focused: Bool) {
