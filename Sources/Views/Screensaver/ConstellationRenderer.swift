@@ -129,7 +129,11 @@ final class ConstellationRenderer {
     }
 
     func updateIcon(index: Int, image: NSImage) {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.25
         for node in nodes where node.itemIndex == index {
+            node.layer.add(fade, forKey: "iconFade")
             node.layer.contents = image
         }
     }

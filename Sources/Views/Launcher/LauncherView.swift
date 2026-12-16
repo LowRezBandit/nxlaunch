@@ -22,6 +22,7 @@ final class LauncherView: NSView {
     private var lastControllerStatus: ControllerStatus?
     private var sortMode: SortMode = .recent
     private var gridLayout: GridLayout = .cozy
+    private var lastConfig = LauncherConfig.defaultConfig
 
     private var scrollController: LauncherScrollController {
         homeShelf.scrollController
@@ -105,9 +106,13 @@ final class LauncherView: NSView {
             : (cards.indices.contains(selectedIndex) ? cards[selectedIndex].entry : nil)
     }
 
+    private var currentSelectedCard: GameCardView? {
+        isAllGamesOpen ? allGamesStage.selectedCard
+            : (cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil)
+    }
+
     var selectedGameIcon: NSImage? {
-        isAllGamesOpen ? allGamesStage.selectedCard?.currentImage
-            : (cards.indices.contains(selectedIndex) ? cards[selectedIndex].currentImage : nil)
+        currentSelectedCard?.currentImage
     }
 
     override init(frame frameRect: NSRect) {
@@ -283,6 +288,7 @@ final class LauncherView: NSView {
         }
         self.sortMode = sortMode
         self.gridLayout = gridLayout.normalized()
+        lastConfig = config
         heroStage.setAllGamesPool(games)
 
         let activeKey = activeRunningGame.map { LauncherState.key(for: $0) }
@@ -497,11 +503,20 @@ final class LauncherView: NSView {
         refreshHeroStage(animated: true)
     }
 
-    func updateLastPlayed(_ lastPlayed: [String: Double], playTime: [String: Double]? = nil) {
+    func updateLastPlayed(
+        _ lastPlayed: [String: Double],
+        playTime: [String: Double]? = nil,
+        reorderShelf: Bool = false
+    ) {
         lastPlayedTimestamps = lastPlayed
         heroStage.lastPlayedByKey = lastPlayed
         if let playTime {
             heroStage.playTimeByKey = playTime
+        }
+        if reorderShelf, !allGamesTransition.allGames.isEmpty {
+            let key = selectedGame.map { LauncherState.key(for: $0) }
+            setGames(allGamesTransition.allGames, config: lastConfig, selectedKey: key, sortMode: sortMode, gridLayout: gridLayout)
+            return
         }
         refreshHeroStage(animated: false)
     }
@@ -817,8 +832,7 @@ final class LauncherView: NSView {
             if isAllGamesOpen {
                 return allGamesStage.selectedCard
             }
-            return cards.first { LauncherState.key(for: $0.entry) == LauncherState.key(for: target) }
-                ?? (cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil)
+            return cards.first { LauncherState.key(for: $0.entry) == LauncherState.key(for: target) } ?? currentSelectedCard
         }
         let stageView: NSView = isAllGamesOpen ? allGamesStage : scrollController.scrollView
         let chromeViews: [NSView] = [
@@ -830,11 +844,7 @@ final class LauncherView: NSView {
                 selectedCard: selectedCard, backgroundStyle: backgroundStyle,
                 glyphs: currentGlyphs, isControllerConnected: isControllerConnected, chromeViews: chromeViews
             ) { [weak self] in
-                guard let self else { return }
-                let activeCard = isAllGamesOpen
-                    ? allGamesStage.selectedCard
-                    : (cards.indices.contains(selectedIndex) ? cards[selectedIndex] : nil)
-                activeCard?.restoreSelectionTransform(animated: true)
+                self?.currentSelectedCard?.restoreSelectionTransform(animated: true)
             }
         )
     }
@@ -859,14 +869,7 @@ final class LauncherView: NSView {
         backgroundStyle = style
         homeShelf.setUseNeutralBorder(style.usesNeutralBorder, allGamesTile: allGamesTile, animated: animated)
         allGamesStage.setUseNeutralBorder(style.usesNeutralBorder, animated: animated)
-        let avgColor: NSColor? = if isAllGamesOpen {
-            allGamesStage.selectedCard?.currentAverageColor
-        } else if cards.indices.contains(selectedIndex) {
-            cards[selectedIndex].currentAverageColor
-        } else {
-            nil
-        }
-        updateAmbientColor(for: avgColor, animated: animated)
+        updateAmbientColor(for: currentSelectedCard?.currentAverageColor, animated: animated)
     }
 
     private func updateAmbientColor(for avgColor: NSColor?, animated: Bool) {
@@ -896,7 +899,7 @@ final class LauncherView: NSView {
     }
 
     func screensaverItems(state: LauncherState) -> [ScreensaverGameItem] {
-        homeShelf.screensaverItems(state: state)
+        homeShelf.screensaverItems(state: state, library: allGamesTransition.allGames)
     }
 
     func pauseClock() {
@@ -915,14 +918,8 @@ final class LauncherView: NSView {
         guard isSettingsFocused != focused else { return }
         isSettingsFocused = focused
         statusBar.setSettingsFocused(focused)
-        if isAllGamesOpen {
-            allGamesStage.selectedCard?.setSelected(
-                !focused, shelfLift: false, heroZoom: false, animated: true
-            )
-        } else if cards.indices.contains(selectedIndex) {
-            cards[selectedIndex].setSelected(
-                !focused, shelfLift: true, heroZoom: true, animated: true
-            )
+        if let card = currentSelectedCard {
+            card.setSelected(!focused, shelfLift: !isAllGamesOpen, heroZoom: !isAllGamesOpen, animated: true)
         } else if isAllGamesTileSelected {
             allGamesTile?.setSelected(!focused, animated: true)
         }

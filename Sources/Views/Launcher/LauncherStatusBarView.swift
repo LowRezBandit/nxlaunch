@@ -260,13 +260,17 @@ private final class StatusBarIconButton: NSView, HoverResettable {
         translatesAutoresizingMaskIntoConstraints = false
 
         iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: tooltip)
-        iconView.symbolConfiguration = .init(pointSize: 19, weight: .medium)
+        iconView.symbolConfiguration = .init(pointSize: 18, weight: .medium)
+        iconView.imageAlignment = .alignCenter
+        iconView.imageScaling = .scaleProportionallyDown
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
 
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: 32),
             heightAnchor.constraint(equalToConstant: 32),
+            iconView.widthAnchor.constraint(equalToConstant: 22),
+            iconView.heightAnchor.constraint(equalToConstant: 22),
             iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])

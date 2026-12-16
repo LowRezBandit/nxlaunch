@@ -83,10 +83,7 @@ final class ColorAuraRenderer {
     }
 
     func updatePalette(accent: NSColor, item: ScreensaverGameItem?, animated: Bool) {
-        let srgb = accent.usingColorSpace(.sRGB) ?? accent
-        let h = srgb.hueComponent
-        let s = max(srgb.saturationComponent, 0.55)
-        let b = max(srgb.brightnessComponent, 0.55)
+        let (h, s, b) = accent.screensaverHSB(minSaturation: 0.55, minBrightness: 0.55)
 
         let baseOffsets: [(hue: CGFloat, satScale: CGFloat, briScale: CGFloat)] = [
             (0.00, 1.00, 1.00),

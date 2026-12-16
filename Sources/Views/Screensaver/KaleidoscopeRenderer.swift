@@ -173,10 +173,7 @@ final class KaleidoscopeRenderer {
     }
 
     func updatePalette(accent: NSColor, animated: Bool) {
-        let srgb = accent.usingColorSpace(.sRGB) ?? accent
-        let h = srgb.hueComponent
-        let s = max(srgb.saturationComponent, 0.65)
-        let b = max(srgb.brightnessComponent, 0.62)
+        let (h, s, b) = accent.screensaverHSB(minSaturation: 0.65, minBrightness: 0.62)
 
         let palette: [NSColor] = [
             NSColor(

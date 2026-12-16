@@ -68,7 +68,11 @@ final class StarfieldRenderer {
     }
 
     func updateIcon(index: Int, image: NSImage) {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.25
         for star in nodes where star.itemIndex == index {
+            star.layer.add(fade, forKey: "iconFade")
             star.layer.contents = image
         }
     }

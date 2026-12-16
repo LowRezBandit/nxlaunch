@@ -591,7 +591,17 @@ final class ScreensaverView: NSView {
                 starfield.updateIcon(index: idx, image: image)
                 mosaicWall.updateIcon(index: idx, image: image)
                 if currentSpotlightIndex == idx {
-                    spotlightStage.setContents(icon: image, accent: accent ?? Theme.nxWhite)
+                    let resolvedAccent = accent ?? Theme.nxWhite
+                    spotlightStage.setContents(icon: image, accent: resolvedAccent)
+                    currentAccentColor = resolvedAccent
+                    updateAura(color: resolvedAccent, animated: true)
+                    if currentStyle == .colorAura {
+                        colorAura.updatePalette(accent: resolvedAccent, item: items[idx], animated: true)
+                    } else if currentStyle == .waves {
+                        waves.updatePalette(accent: resolvedAccent, animated: true)
+                    } else if currentStyle == .kaleidoscope {
+                        kaleidoscope.updatePalette(accent: resolvedAccent, animated: true)
+                    }
                 }
                 CATransaction.commit()
             }

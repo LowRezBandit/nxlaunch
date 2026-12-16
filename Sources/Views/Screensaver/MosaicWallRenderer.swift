@@ -134,7 +134,11 @@ final class MosaicWallRenderer {
     }
 
     func updateIcon(index: Int, image: NSImage) {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.25
         for tile in tiles where tile.itemIndex == index {
+            tile.iconLayer.add(fade, forKey: "iconFade")
             tile.iconLayer.contents = image
         }
     }

@@ -44,8 +44,8 @@ final class HomeShelfCoordinator {
     }
 
     func install(in host: NSView, statusBar: NSView, footerView: NSView) {
-        host.addSubview(scrollController.scrollView)
-        host.addSubview(scrollController.scrollTrack)
+        host.addSubview(scrollController.scrollView, positioned: .below, relativeTo: statusBar)
+        host.addSubview(scrollController.scrollTrack, positioned: .below, relativeTo: statusBar)
         NSLayoutConstraint.activate([
             scrollController.scrollView.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             scrollController.scrollView.trailingAnchor.constraint(equalTo: host.trailingAnchor),
@@ -227,13 +227,20 @@ final class HomeShelfCoordinator {
         allGamesTile?.setUseNeutralBorder(neutral, animated: animated)
     }
 
-    func screensaverItems(state: LauncherState) -> [ScreensaverGameItem] {
-        cards.map {
-            ScreensaverGameItem(
-                entry: $0.entry,
-                icon: $0.currentImage,
-                accentColor: $0.currentAccentColorIfLoaded,
-                playTimeSeconds: state.playTimeSeconds[LauncherState.key(for: $0.entry)]
+    func screensaverItems(state: LauncherState, library: [GameEntry] = []) -> [ScreensaverGameItem] {
+        let entries = library.isEmpty ? cards.map(\.entry) : library
+        let cachedCards = Dictionary(
+            cards.map { (LauncherState.key(for: $0.entry), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return entries.map { entry in
+            let key = LauncherState.key(for: entry)
+            let card = cachedCards[key]
+            return ScreensaverGameItem(
+                entry: entry,
+                icon: card?.currentImage,
+                accentColor: card?.currentAccentColorIfLoaded,
+                playTimeSeconds: state.playTimeSeconds[key]
             )
         }
     }

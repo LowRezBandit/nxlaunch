@@ -484,11 +484,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 if let key, elapsed > 0 {
                     state.playTimeSeconds[key, default: 0] += elapsed
                     state.save()
-                    launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
                 }
                 let wasQuittingFromLauncher = midGameSession.isQuittingActiveGame
                 midGameSession.reset()
                 launcherView.setActiveGameBar(nil)
+                launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds, reorderShelf: true)
                 returnHotKey.unregister()
                 controller.setBackgroundChordOnly(false)
                 if midGameSession.isSwitchingGame {
