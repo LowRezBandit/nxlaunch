@@ -66,10 +66,6 @@ Browse your 12 most recent games on the Home shelf, then jump into **All Games**
 Let the interface check each game's artwork to shift the atmosphere as you browse—or lock in one of **9 built-in presets** to match your setup.
 
 <p align="center">
-  <img src="docs/screenshots/grid-dynamic.gif" alt="Dynamic Selection Backdrop" width="100%" />
-</p>
-
-<p align="center">
   <img src="docs/screenshots/static-themes.gif" alt="Custom Static Color Themes" width="100%" />
 </p>
 
@@ -94,7 +90,7 @@ From **Video & Sound**, you can also switch TV resolution, refresh rate, HDR, an
 Take a break between games and relax with 9 specially crafted screensavers.
 
 <p align="center">
-  <img src="docs/screenshots/screensaver-3.jpg" alt="Controller-First Settings" width="100%" />
+  <img src="docs/screenshots/screensaver-1.jpg" alt="Controller-First Settings" width="100%" />
 </p>
 
 <p align="center">
@@ -102,16 +98,16 @@ Take a break between games and relax with 9 specially crafted screensavers.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/screensaver-1.jpg" alt="Controller-First Settings" width="100%" />
+  <img src="docs/screenshots/screensaver-3.jpg" alt="Controller-First Settings" width="100%" />
 </p>
 
 <p align="center">
   <img src="docs/screenshots/screensaver-4.jpg" alt="Controller-First Settings" width="100%" />
 </p>
 
-### Pure Speed, Zero Overhead
+### Pure Speed, Zero Bloat
 
-Written for macOS with no background bloat. nxLaunch opens instantly and uses **0% CPU** while you play so every ounce of Apple Silicon performance goes to you.
+Written for macOS with no background bloat. nxLaunch opens instantly and effectively uses **0% CPU** while you play so every ounce of Apple Silicon performance goes to you.
 
 ### Plug-and-Play External Libraries
 
