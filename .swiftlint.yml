@@ -65,6 +65,46 @@ identifier_name:
     - t
 
 custom_rules:
+  no_workaround_markers:
+    name: "No Workaround Markers"
+    regex: "\\b(TODO|FIXME|HACK|WORKAROUND)\\b"
+    match_kinds:
+      - comment
+    message: "Deferred workarounds (TODO/FIXME/HACK/WORKAROUND) are banned; implement the root-cause fix or track in GitHub Issues."
+    severity: error
+
+  no_swiftlint_disable:
+    name: "No SwiftLint Disable"
+    regex: "swiftlint:disable"
+    match_kinds:
+      - comment
+    message: "Suppressing SwiftLint rules with swiftlint:disable is banned."
+    severity: error
+
+  no_async_after:
+    name: "No asyncAfter Timing Hacks"
+    regex: "DispatchQueue\\b[^\\n]*\\.asyncAfter"
+    message: "Arbitrary DispatchQueue.asyncAfter delays are banned; use state transitions, structured concurrency, or layout()."
+    severity: error
+
+  no_unchecked_sendable:
+    name: "No @unchecked Sendable"
+    regex: "@unchecked\\s+Sendable"
+    message: "@unchecked Sendable is banned; use proper actor isolation or Sendable value types."
+    severity: error
+
+  no_empty_catch:
+    name: "No Empty Catch Blocks"
+    regex: "\\bcatch\\s*\\{\\s*\\}"
+    message: "Empty catch {} blocks are banned; log or handle the error explicitly."
+    severity: error
+
+  no_nonisolated_unsafe:
+    name: "No nonisolated(unsafe)"
+    regex: "nonisolated\\(unsafe\\)"
+    message: "Avoid nonisolated(unsafe); use actor or lock-protected state."
+    severity: warning
+
   no_ai_todo_placeholders:
     name: "No Placeholder Comments"
     regex: "//\\s*(TODO|FIXME|NOTE|HACK|placeholder|implement this|rest of).*$"
