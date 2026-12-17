@@ -23,7 +23,7 @@ A pure native macOS TV launcher that turns your **[nxCompile](https://github.com
 
 ## Your Mac, now a living-room console.
 
-Hook your Mac up to a TV—or sit down at your desk—and step straight into your games. **nxLaunch** replaces Finder folders with a fast, full-screen dashboard built around your controller, complete with artwork-reactive backdrops, rich game details, screenshot galleries, and instant fullscreen launch.
+Hook your Mac up to a TV, or sit down at your desk, and step straight into your games. **nxLaunch** replaces Finder folders and the macOS Dock with a fast, full-screen console home screen built around your controller, complete with reactive backdrops, rich game details, screenshot galleries, and instant fullscreen launch.
 
 ### Browse effortlessly. Launch in an instant.
 
@@ -33,7 +33,7 @@ Your 12 most recently played titles sit front and center on the **Home** shelf. 
   <img src="docs/screenshots/showcase-library.jpg" alt="Home Shelf and All Games Grid" width="100%" />
 </p>
 
-When you press **Play**, nxLaunch glides straight into fullscreen—with a 1.5-second window to press **Back** if you change your mind.
+When you press **Play**, nxLaunch glides straight into fullscreen.
 
 <p align="center">
   <img src="docs/screenshots/showcase-launch.jpg" alt="Cancellable Fullscreen Game Launch" width="100%" />
@@ -43,9 +43,9 @@ When you press **Play**, nxLaunch glides straight into fullscreen—with a 1.5-s
 
 ## Jump out. Jump right back in.
 
-Need to check something or switch titles mid-session? Tap **`Start + Select`** or **`Home`** to return to nxLaunch without losing your place.
+Need to check something or switch titles mid-session? Tap Quick-Return to go back to nxLaunch without losing your place.
 
-- **Auto-Paused in Background:** Your active game suspends cleanly so you can resume right where you left off.
+- **Auto-Paused in Background:** Your active game pauses so you can resume right where you left off.
 - **Switch Games in One Tap:** Pick another title and nxLaunch closes the paused game and launches the next one automatically.
 
 <p align="center">
@@ -79,18 +79,18 @@ Manage your entire living-room setup without ever reaching for a mouse.
 
 ## Controllers that feel alive.
 
-Pick up an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or USB and start navigating immediately.
+Pick up an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or USB and start playing immediately.
 
-- **Adaptive Glyphs:** On-screen button prompts automatically match your connected Xbox, PlayStation, or Switch controller.
-- **Player LEDs & Lightbars:** Automatic player-index LEDs and lightbar colors for Switch Pro, Joy-Con pairs, DualSense, and DualShock 4—plus live battery status.
-- **CoreHaptics & Zen Audio:** Subtle controller haptics and low-latency sound effects give every scroll, toggle, and launch crisp tactile feedback.
-- **Three-Way Input Parity:** Every screen—from onboarding and folder picking to Video & Sound—works seamlessly with controller, keyboard, mouse, or trackpad.
+- **Adaptive Button Icons:** On-screen button prompts automatically match your connected Xbox, PlayStation, or Switch controller.
+- **Player LEDs & Lightbars:** Player assignment LEDs and lightbar colors for Switch Pro, Joy-Con pairs, DualSense, and DualShock 4.
+- **CoreHaptics & Audio:** Subtle controller feedback and sound effects give every scroll, toggle, and launch a crisp feel.
+- **Three-Way Input Parity:** Every screen works seamlessly with controller, keyboard, mouse, or trackpad.
 
 ---
 
-## Nine screensavers. Zero idle clutter.
+## Nine screensavers.
 
-Step away for a moment and your TV transforms into a living gallery. Choose from **9 crafted screensavers**—including _Mosaic Wall_, _Kaleidoscope_, _Constellation_, _Waves_, _Attract Mode_, _Starfield_, _Pixel Dust_, _Color Aura_, and _Icon Bounce_—complete with a clock and one-press **Play** prompt.
+Step away and your TV transforms into a living gallery. Choose from **9 crafted screensavers**—including _Mosaic Wall_, _Kaleidoscope_, _Constellation_, _Waves_, _Attract Mode_, _Starfield_, _Pixel Dust_, _Color Aura_, and _Icon Bounce_—complete with a clock and one-press **Play** prompt.
 
 <p align="center">
   <img src="docs/screenshots/showcase-screensavers.jpg" alt="Nine Idle Screensaver Styles" width="100%" />
