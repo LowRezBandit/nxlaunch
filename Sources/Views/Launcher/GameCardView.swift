@@ -216,7 +216,7 @@ final class GameCardView: NSView, HoverResettable {
         )
         CATransaction.commit()
 
-        GameCardIconLoader.updateTitleMarquee(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
+        TitleMarqueeAnimator.update(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
         applySelectionTransform(animated: false)
     }
 
@@ -235,7 +235,7 @@ final class GameCardView: NSView, HoverResettable {
             needsLayout = true
         }
         applySelectionTransform(animated: animated)
-        GameCardIconLoader.updateTitleMarquee(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
+        TitleMarqueeAnimator.update(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
     }
 
     func setUseNeutralBorder(_ neutral: Bool, animated: Bool) {
@@ -477,7 +477,21 @@ final class GameCardView: NSView, HoverResettable {
         let appURL = entry.appURL
 
         iconLoadTask = Task { [weak self] in
-            guard let loaded = await GameCardIconLoader.load(iconURL: iconURL, appURL: appURL), let self, !Task.isCancelled else { return }
+            if let cached = await GameAssetStore.shared.cachedColors(for: appURL, iconURL: iconURL),
+               let self,
+               !Task.isCancelled
+            {
+                cachedAverageColor = cached.average
+                cachedBorderColor = cached.accent
+                if isSelected {
+                    applySelectionTransform(animated: false)
+                    onIconLoaded?()
+                }
+            }
+            guard let loaded = await GameAssetStore.shared.assets(for: appURL, iconURL: iconURL),
+                  let self,
+                  !Task.isCancelled
+            else { return }
             iconLoadTask = nil
             imageView.image = loaded.image
             imageView.layer?.backgroundColor =

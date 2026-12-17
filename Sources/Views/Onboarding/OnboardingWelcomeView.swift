@@ -130,7 +130,7 @@ final class OnboardingWelcomeView: NSView {
             gamesIcon.contentTintColor = NSColor.systemGreen
             gamesLabel.textColor = Theme.nxWhite
             let noun = count == 1 ? "game" : "games"
-            gamesLabel.stringValue = "Found \(count) \(noun) in \(OnboardingFolderScanner.displayLabel(for: activeDir))"
+            gamesLabel.stringValue = "Found \(count) \(noun) in \(SettingsConfigController.displayLabel(for: activeDir))"
         } else {
             gamesIcon.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
             gamesIcon.contentTintColor = NSColor(white: 1.0, alpha: 0.65)

@@ -203,7 +203,7 @@ final class OnboardingView: NSView {
         onConfigChanged?(config, true)
         startFolderCountScan()
         if step == .folder {
-            selectedIndex = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
+            selectedIndex = GameScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
             rebuildStep()
         }
     }
@@ -224,7 +224,7 @@ final class OnboardingView: NSView {
 
     func cycleCurrentRow(step delta: Int) {
         guard step == .folder else { return }
-        let toggleIdx = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first).count + 1
+        let toggleIdx = GameScanner.folderPresets(currentDir: config.gamesDir.first).count + 1
         if selectedIndex == toggleIdx {
             toggleOnlyNxnative()
         }
@@ -235,7 +235,7 @@ final class OnboardingView: NSView {
         case .welcome:
             advanceTo(.folder)
         case .folder:
-            let presets = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first)
+            let presets = GameScanner.folderPresets(currentDir: config.gamesDir.first)
             if selectedIndex < presets.count {
                 hasUserPickedFolder = true
                 config.gamesDir = [presets[selectedIndex]]
@@ -292,7 +292,7 @@ final class OnboardingView: NSView {
            let active = config.gamesDir.first,
            (folderCounts[active] ?? 0) > 0
         {
-            selectedIndex = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
+            selectedIndex = GameScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
         } else {
             selectedIndex = 0
         }
@@ -321,7 +321,7 @@ final class OnboardingView: NSView {
         let presets = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first)
         let onlyNxnative = config.onlyNxnative
         scanTask = Task {
-            let counts = await OnboardingFolderScanner.scanCounts(presets: presets, onlyNxnative: onlyNxnative)
+            let counts = await GameScanner.scanCounts(presets: presets, onlyNxnative: onlyNxnative)
             guard !Task.isCancelled else { return }
             self.folderCounts = counts
             self.isScanningCounts = false
@@ -410,7 +410,7 @@ final class OnboardingView: NSView {
             let hasGames = (folderCounts[preset] ?? 0) > 0
             let isActive = (preset == activeDir)
             let row = makeActionRow(
-                title: OnboardingFolderScanner.displayLabel(for: preset),
+                title: SettingsConfigController.displayLabel(for: preset),
                 badge: isActive ? "Selected · \(countText)" : countText,
                 badgeHighlighted: hasGames,
                 checkmark: hasGames,

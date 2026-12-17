@@ -884,7 +884,10 @@ final class LauncherView: NSView {
         homeShelf.releaseIconCaches()
         allGamesTile?.setCollageCyclingPaused(true)
         heroStage.releaseCaches(cards: cards)
-        Task { await MetadataService.shared.releaseImageCaches() }
+        Task {
+            await MetadataService.shared.releaseImageCaches()
+            await GameAssetStore.shared.releaseImageCaches()
+        }
     }
 
     func reloadIconCaches() {
@@ -898,8 +901,8 @@ final class LauncherView: NSView {
         layoutSubtreeIfNeeded()
     }
 
-    func screensaverItems(state: LauncherState) -> [ScreensaverGameItem] {
-        homeShelf.screensaverItems(state: state, library: allGamesTransition.allGames)
+    func screensaverItems(libraryStore: LibraryStore) -> [ScreensaverGameItem] {
+        homeShelf.screensaverItems(state: libraryStore.state, library: libraryStore.allGames)
     }
 
     func pauseClock() {

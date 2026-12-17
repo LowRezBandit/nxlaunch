@@ -188,7 +188,7 @@ final class AllGamesCardView: NSView, HoverResettable {
             await withTaskGroup(of: (Int, NSImage?).self) { group in
                 for (index, entry) in selectedGames.enumerated() {
                     group.addTask {
-                        let loaded = await GameCardIconLoader.load(iconURL: entry.iconURL, appURL: entry.appURL)
+                        let loaded = await GameAssetStore.shared.assets(for: entry.appURL, iconURL: entry.iconURL)
                         return (index, loaded?.image)
                     }
                 }
@@ -238,7 +238,7 @@ final class AllGamesCardView: NSView, HoverResettable {
               let nextGame = candidates.randomElement()
         else { return }
 
-        let loaded = await GameCardIconLoader.load(iconURL: nextGame.iconURL, appURL: nextGame.appURL)
+        let loaded = await GameAssetStore.shared.assets(for: nextGame.appURL, iconURL: nextGame.iconURL)
         guard !Task.isCancelled, isSelected, !isCollageCyclingPaused,
               let image = loaded?.image,
               collageSlots.indices.contains(slotIndex),

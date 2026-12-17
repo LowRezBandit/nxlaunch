@@ -12,7 +12,7 @@ enum AllGamesMosaicBuilder {
         await withTaskGroup(of: CGImage?.self) { group in
             for entry in samplePool {
                 group.addTask {
-                    guard let loaded = await GameCardIconLoader.load(iconURL: entry.iconURL, appURL: entry.appURL) else {
+                    guard let loaded = await GameAssetStore.shared.assets(for: entry.appURL, iconURL: entry.iconURL) else {
                         return nil
                     }
                     return loaded.image.cgImage(forProposedRect: nil, context: nil, hints: nil)

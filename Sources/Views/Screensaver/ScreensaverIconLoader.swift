@@ -1,7 +1,7 @@
 import AppKit
 
 /// Lightweight snapshot of a game entry and its cached icon/accent for the screensaver.
-struct ScreensaverGameItem {
+struct ScreensaverGameItem: Sendable {
     let entry: GameEntry
     let icon: NSImage?
     let accentColor: NSColor?
@@ -33,18 +33,13 @@ enum ScreensaverIconLoader {
                         if Task.isCancelled {
                             return nil
                         }
-                        let raw: NSImage =
-                            if let iconURL, let img = NSImage(contentsOf: iconURL) {
-                                img
-                            } else {
-                                NSWorkspace.shared.icon(forFile: appURL.path)
-                            }
-                        let normalized = raw.trimmedToOpaqueBounds().aspectFilledSquareIfNearSquare()
-                        let accent = normalized.image.vibrantAccentColor()
+                        guard let assets = await GameAssetStore.shared.assets(for: appURL, iconURL: iconURL) else {
+                            return nil
+                        }
                         if Task.isCancelled {
                             return nil
                         }
-                        return (idx, normalized.image, accent)
+                        return (idx, assets.image, assets.accentColor)
                     }
                 }
 

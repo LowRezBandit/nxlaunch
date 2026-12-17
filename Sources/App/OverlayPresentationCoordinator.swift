@@ -1,0 +1,112 @@
+import AppKit
+
+@MainActor
+final class OverlayPresentationCoordinator {
+    var isQuitPromptOpen = false
+    private(set) var isSettingsOpen = false
+    private(set) var isGameOptionsOpen = false
+    private(set) var isOnboardingOpen = false
+    private(set) var isFolderPickerOpen = false
+
+    func setQuitPrompt(
+        _ open: Bool,
+        midGameSession: MidGameSessionCoordinator,
+        launcherView: LauncherView
+    ) {
+        if !open {
+            midGameSession.clearPendingSwitch()
+        }
+        SoundFX.play(open ? .checkpoint : .back)
+        Haptics.play(.tick)
+        isQuitPromptOpen = open
+        launcherView.setQuitPromptVisible(open, title: midGameSession.quitPromptTitle(open: open))
+    }
+
+    func setOnboardingOpen(
+        _ open: Bool,
+        config: LauncherConfig,
+        controllerStatus: ControllerStatus,
+        onboardingView: OnboardingView
+    ) {
+        guard open != isOnboardingOpen else { return }
+        isOnboardingOpen = open
+        if open {
+            CursorActivity.clearAllHoverStates()
+            onboardingView.present(with: config, controllerStatus: controllerStatus)
+        } else {
+            onboardingView.dismiss()
+        }
+    }
+
+    func setSettingsOpen(
+        _ open: Bool,
+        initialRow: SettingsView.Row = .gamesDir,
+        config: LauncherConfig,
+        controllerStatus: ControllerStatus,
+        settingsView: SettingsView,
+        launcherView: LauncherView
+    ) {
+        guard open != isSettingsOpen else { return }
+        isSettingsOpen = open
+        SoundFX.play(open ? .open : .back)
+        Haptics.play(.tick)
+        if open {
+            CursorActivity.clearAllHoverStates()
+            settingsView.present(with: config, controllerStatus: controllerStatus, initialRow: initialRow)
+        } else {
+            settingsView.dismiss()
+            launcherView.clearSettingsFocus()
+        }
+    }
+
+    func setGameOptionsOpen(
+        _ open: Bool,
+        launchCoordinator: GameLaunchCoordinator,
+        launcherView: LauncherView,
+        controllerStatus: ControllerStatus,
+        gameOptionsView: GameOptionsView
+    ) {
+        guard open != isGameOptionsOpen else { return }
+        if open {
+            guard !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending,
+                  let game = launcherView.selectedGame
+            else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+                return
+            }
+            isGameOptionsOpen = true
+            CursorActivity.clearAllHoverStates()
+            SoundFX.play(.open)
+            Haptics.play(.tick)
+            gameOptionsView.present(
+                for: game, icon: launcherView.selectedGameIcon, controllerStatus: controllerStatus
+            )
+        } else {
+            isGameOptionsOpen = false
+            SoundFX.play(.back)
+            Haptics.play(.tick)
+            gameOptionsView.dismiss()
+        }
+    }
+
+    func setFolderPickerOpen(
+        _ open: Bool,
+        config: LauncherConfig,
+        controllerStatus: ControllerStatus,
+        folderPickerView: FolderPickerView
+    ) {
+        guard open != isFolderPickerOpen else { return }
+        isFolderPickerOpen = open
+        if open {
+            CursorActivity.clearAllHoverStates()
+            SoundFX.play(.open)
+            Haptics.play(.tick)
+            folderPickerView.present(
+                initialURL: config.expandedDirectories().first, controllerStatus: controllerStatus
+            )
+        } else {
+            folderPickerView.dismiss()
+        }
+    }
+}

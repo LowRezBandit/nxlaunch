@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     var screensaverView: ScreensaverView!
 
     private var config = LauncherConfig.loadOrCreate()
-    private var state = LauncherState.load()
+    private let libraryStore = LibraryStore()
     private let controller = ControllerInput()
     private let returnHotKey = GlobalReturnHotKey()
     private let launchCoordinator = GameLaunchCoordinator()
@@ -19,25 +19,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private let scanCoordinator = LibraryScanCoordinator()
     private let idleCoordinator = IdleScreensaverCoordinator()
     private let midGameSession = MidGameSessionCoordinator()
+    private let windowPresentation = WindowPresentationCoordinator()
+    private let overlayPresentation = OverlayPresentationCoordinator()
     private var inputRouter: InputRouter!
 
-    private(set) var isQuitPromptOpen = false
-    private(set) var isSettingsOpen = false
-    private(set) var isGameOptionsOpen = false
-    private(set) var isOnboardingOpen = false
-    private(set) var isFolderPickerOpen = false
+    var isQuitPromptOpen: Bool { overlayPresentation.isQuitPromptOpen }
+    var isSettingsOpen: Bool { overlayPresentation.isSettingsOpen }
+    var isGameOptionsOpen: Bool { overlayPresentation.isGameOptionsOpen }
+    var isOnboardingOpen: Bool { overlayPresentation.isOnboardingOpen }
+    var isFolderPickerOpen: Bool { overlayPresentation.isFolderPickerOpen }
     private var returnToSettingsAfterScreensaver = false
     private var hasRevealedLauncherUI = false
     private var saveStateTask: Task<Void, Never>?
-    private var windowedFrame: NSRect?
-    private let launcherWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
 
     var isLaunchActive: Bool {
         launchCoordinator.isLaunchPending || launchCoordinator.isLaunchingProcess
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        state.gridLayout = state.gridLayout.normalized()
         applyConfigSideEffects()
         setupMenu()
         setupWindow()
@@ -45,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         setupDisplayAndAudio()
         controller.start()
         rescanGames(playFeedback: false)
-        if !state.hasCompletedOnboarding {
+        if !libraryStore.state.hasCompletedOnboarding {
             setOnboardingOpen(true)
         }
         idleCoordinator.updateSleepAssertion(keepScreenAwake: config.keepScreenAwake)
@@ -130,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.setLaunchingGame(nil)
         launcherView.setStatusMessage(nil)
         launcherView.updateControllerStatus(
-            controller.currentStatus(), sortMode: state.sortMode, gridLayout: state.gridLayout
+            controller.currentStatus(), sortMode: libraryStore.state.sortMode, gridLayout: libraryStore.state.gridLayout
         )
         controller.setBackgroundChordOnly(false)
         controller.resume()
@@ -161,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private func setupWindow() {
         let initialFrame = config.fullscreen
             ? (NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 720))
-            : defaultWindowedFrame(on: NSScreen.main)
+            : windowPresentation.defaultWindowedFrame(on: NSScreen.main)
         let styleMask: NSWindow.StyleMask = config.fullscreen
             ? [.borderless]
             : [.titled, .closable, .miniaturizable, .resizable]
@@ -247,18 +246,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
     }
 
-    private func defaultWindowedFrame(on screen: NSScreen?) -> NSRect {
-        let visible = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        let w = max(960, floor(visible.width * 0.82))
-        let h = max(620, floor(visible.height * 0.82))
-        return NSRect(
-            x: floor(visible.minX + (visible.width - w) / 2),
-            y: floor(visible.minY + (visible.height - h) / 2),
-            width: w,
-            height: h
-        )
-    }
-
     private func setupDisplayAndAudio() {
         displayAndAudio.onToast = { [weak self] message, symbol, duration in
             self?.launcherView.showToast(message, symbol: symbol, style: .info, duration: duration)
@@ -308,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 },
                 screensaverTimeoutSeconds: { [weak self] in self?.config.screensaverTimeout.seconds },
                 isQuitPromptOpen: { [weak self] in self?.isQuitPromptOpen ?? false },
-                setQuitPromptOpen: { [weak self] open in self?.isQuitPromptOpen = open },
+                setQuitPromptOpen: { [weak self] open in self?.overlayPresentation.isQuitPromptOpen = open },
                 dismissModals: { [weak self] in
                     guard let self else { return }
                     if isSettingsOpen {
@@ -330,12 +317,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
 
         launcherView.onSelectionChanged = { [weak self] game in
             guard let self else { return }
-            state.lastSelectedKey = LauncherState.key(for: game)
+            let key = LauncherState.key(for: game)
             saveStateTask?.cancel()
             saveStateTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 guard let self, !Task.isCancelled else { return }
-                state.save()
+                libraryStore.updateLastSelected(key: key)
             }
         }
         launcherView.onCardActivated = { [weak self] in self?.launchSelected(fullscreenDirect: true) }
@@ -439,8 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             guard let self else { return }
             config = updated
             config.save()
-            state.hasCompletedOnboarding = true
-            state.save()
+            libraryStore.completeOnboarding()
             applyConfigSideEffects()
             setOnboardingOpen(false)
             rescanGames(playFeedback: true)
@@ -482,13 +468,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             onExited: { [weak self] key, elapsed in
                 guard let self else { return }
                 if let key, elapsed > 0 {
-                    state.playTimeSeconds[key, default: 0] += elapsed
-                    state.save()
+                    libraryStore.recordPlayTime(key: key, elapsed: elapsed)
                 }
                 let wasQuittingFromLauncher = midGameSession.isQuittingActiveGame
                 midGameSession.reset()
                 launcherView.setActiveGameBar(nil)
-                launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds, reorderShelf: true)
+                launcherView.updateLastPlayed(
+                    libraryStore.state.lastPlayed,
+                    playTime: libraryStore.state.playTimeSeconds,
+                    reorderShelf: true
+                )
                 returnHotKey.unregister()
                 controller.setBackgroundChordOnly(false)
                 if midGameSession.isSwitchingGame {
@@ -539,7 +528,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func handleControllerStatusChanged(_ status: ControllerStatus) {
-        launcherView.updateControllerStatus(status, sortMode: state.sortMode, gridLayout: state.gridLayout)
+        launcherView.updateControllerStatus(status, sortMode: libraryStore.state.sortMode, gridLayout: libraryStore.state.gridLayout)
         settingsView.updateHints(controllerStatus: status)
         gameOptionsView.updateControllerStatus(status)
         onboardingView.updateControllerStatus(status)
@@ -548,13 +537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func setQuitPrompt(_ open: Bool) {
-        if !open {
-            midGameSession.clearPendingSwitch()
-        }
-        SoundFX.play(open ? .checkpoint : .back)
-        Haptics.play(.tick)
-        isQuitPromptOpen = open
-        launcherView.setQuitPromptVisible(open, title: midGameSession.quitPromptTitle(open: open))
+        overlayPresentation.setQuitPrompt(open, midGameSession: midGameSession, launcherView: launcherView)
     }
 
     func confirmQuitPrompt() {
@@ -570,14 +553,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     private func setOnboardingOpen(_ open: Bool) {
-        guard open != isOnboardingOpen else { return }
-        isOnboardingOpen = open
-        if open {
-            CursorActivity.clearAllHoverStates()
-            onboardingView.present(with: config, controllerStatus: controller.currentStatus())
-        } else {
-            onboardingView.dismiss()
-        }
+        overlayPresentation.setOnboardingOpen(
+            open, config: config, controllerStatus: controller.currentStatus(), onboardingView: onboardingView
+        )
     }
 
     func setSettingsOpen(_ open: Bool) {
@@ -585,57 +563,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     private func setSettingsOpen(_ open: Bool, initialRow: SettingsView.Row) {
-        guard open != isSettingsOpen else { return }
-        isSettingsOpen = open
-        SoundFX.play(open ? .open : .back)
-        Haptics.play(.tick)
-        if open {
-            CursorActivity.clearAllHoverStates()
-            settingsView.present(with: config, controllerStatus: controller.currentStatus(), initialRow: initialRow)
-        } else {
-            settingsView.dismiss()
-            launcherView.clearSettingsFocus()
-        }
+        overlayPresentation.setSettingsOpen(
+            open,
+            initialRow: initialRow,
+            config: config,
+            controllerStatus: controller.currentStatus(),
+            settingsView: settingsView,
+            launcherView: launcherView
+        )
     }
 
     func setGameOptionsOpen(_ open: Bool) {
-        guard open != isGameOptionsOpen else { return }
-        if open {
-            guard !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending,
-                  let game = launcherView.selectedGame
-            else {
-                SoundFX.play(.blocked)
-                Haptics.play(.bump)
-                return
-            }
-            isGameOptionsOpen = true
-            CursorActivity.clearAllHoverStates()
-            SoundFX.play(.open)
-            Haptics.play(.tick)
-            gameOptionsView.present(
-                for: game, icon: launcherView.selectedGameIcon, controllerStatus: controller.currentStatus()
-            )
-        } else {
-            isGameOptionsOpen = false
-            SoundFX.play(.back)
-            Haptics.play(.tick)
-            gameOptionsView.dismiss()
-        }
+        overlayPresentation.setGameOptionsOpen(
+            open,
+            launchCoordinator: launchCoordinator,
+            launcherView: launcherView,
+            controllerStatus: controller.currentStatus(),
+            gameOptionsView: gameOptionsView
+        )
     }
 
     private func setFolderPickerOpen(_ open: Bool) {
-        guard open != isFolderPickerOpen else { return }
-        isFolderPickerOpen = open
-        if open {
-            CursorActivity.clearAllHoverStates()
-            SoundFX.play(.open)
-            Haptics.play(.tick)
-            folderPickerView.present(
-                initialURL: config.expandedDirectories().first, controllerStatus: controller.currentStatus()
-            )
-        } else {
-            folderPickerView.dismiss()
-        }
+        overlayPresentation.setFolderPickerOpen(
+            open, config: config, controllerStatus: controller.currentStatus(), folderPickerView: folderPickerView
+        )
     }
 
     private func applyConfigSideEffects() {
@@ -652,33 +603,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView?.setBatteryDisplayMode(config.batteryDisplayMode)
         launcherView?.setOnlineMetadataEnabled(config.onlineMetadataEnabled)
         launcherView?.setHeroBackdropEnabled(config.heroBackdropEnabled)
-        applyWindowMode()
+        windowPresentation.applyWindowMode(
+            window: window,
+            fullscreen: config.fullscreen,
+            isGameActive: launchCoordinator.isGameRunning || launchCoordinator.isLaunchPending
+        )
         idleCoordinator.updateSleepAssertion(keepScreenAwake: config.keepScreenAwake)
         idleCoordinator.restartIdleTimer(timeoutSeconds: config.screensaverTimeout.seconds)
-    }
-
-    private func applyWindowMode() {
-        guard let window else { return }
-        let isBorderless = !window.styleMask.contains(.titled)
-        guard isBorderless != config.fullscreen else { return }
-        if config.fullscreen {
-            windowedFrame = window.frame
-            window.styleMask = [.borderless]
-            window.title = "nxLaunch"
-            applyLauncherPresentation()
-        } else {
-            window.level = .normal
-            NSApp.presentationOptions = []
-            NSCursor.unhide()
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.title = "nxLaunch"
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.titlebarAppearsTransparent = true
-            window.minSize = NSSize(width: 800, height: 540)
-            let target = windowedFrame ?? defaultWindowedFrame(on: window.screen ?? NSScreen.main)
-            window.setFrame(target, display: true)
-            window.makeKeyAndOrderFront(nil)
-        }
     }
 
     @objc private func activeSpaceDidChange(_ notification: Notification) {
@@ -697,45 +628,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         if launchCoordinator.isGameRunning, !midGameSession.isReturnedMidGame,
            activated.bundleIdentifier != Bundle.main.bundleIdentifier
         {
-            window.level = .normal
-            window.orderBack(nil)
+            windowPresentation.sendToBack(window: window)
             return
         }
         guard !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending else { return }
         if activated.bundleIdentifier != Bundle.main.bundleIdentifier,
            Date().timeIntervalSince(launchCoordinator.lastGameExitAt) > 0.5
         {
-            window.level = .normal
+            windowPresentation.setNormalLevel(window: window)
         }
     }
 
     private func applyLauncherPresentation() {
-        if config.fullscreen {
-            if !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending {
-                window.level = launcherWindowLevel
-            }
-            if NSApp.isActive, NSApp.presentationOptions != [.hideDock, .hideMenuBar] {
-                NSApp.presentationOptions = [.hideDock, .hideMenuBar]
-            }
-            if let screen = window.screen ?? NSScreen.main {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                window.setFrame(screen.frame, display: false)
-                window.contentView?.needsLayout = true
-                window.contentView?.layoutSubtreeIfNeeded()
-                CATransaction.commit()
-                window.displayIfNeeded()
-            }
-            CursorActivity.hideUntilMouseMoves()
-            window.orderFrontRegardless()
-            window.makeKeyAndOrderFront(nil)
-        } else {
-            window.level = .normal
-            if NSApp.presentationOptions != [] {
-                NSApp.presentationOptions = []
-            }
-            window.makeKeyAndOrderFront(nil)
-        }
+        windowPresentation.applyLauncherPresentation(
+            window: window,
+            fullscreen: config.fullscreen,
+            isGameActive: launchCoordinator.isGameRunning || launchCoordinator.isLaunchPending
+        )
     }
 
     private func activateLauncher() {
@@ -752,7 +661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             launcherView.reloadIconCaches()
             launcherView.resumeClock()
             launcherView.updateControllerStatus(
-                controller.currentStatus(), sortMode: state.sortMode, gridLayout: state.gridLayout
+                controller.currentStatus(), sortMode: libraryStore.state.sortMode, gridLayout: libraryStore.state.gridLayout
             )
             controller.resume()
         }
@@ -765,7 +674,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private func rescanGames(playFeedback: Bool, forceMetadataRefresh: Bool) {
         scanCoordinator.rescan(
             config: config,
-            state: state,
+            libraryStore: libraryStore,
             controllerStatusProvider: { [controller] in controller.currentStatus() },
             launcherView: launcherView,
             playFeedback: playFeedback,
@@ -778,9 +687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         guard launcherView.isAllGamesOpen else { return }
         SoundFX.play(.check)
         Haptics.play(.tick)
-        state.sortMode = state.sortMode.toggled()
-        state.lastSelectedKey = nil
-        state.save()
+        libraryStore.toggleSortMode()
         rescanGames(playFeedback: false)
         launcherView.pulseStatusBadge()
     }
@@ -793,9 +700,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
         SoundFX.play(.expand)
         Haptics.play(.tick)
-        state.gridLayout = state.gridLayout.toggled()
-        state.save()
-        launcherView.setGridLayout(state.gridLayout)
+        let layout = libraryStore.toggleGridLayout()
+        launcherView.setGridLayout(layout)
     }
 
     private func launchSelected(fullscreenDirect: Bool) {
@@ -835,10 +741,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
         idleCoordinator.pauseIdleTimer()
         launcherView.playLaunchPressIn()
-        state.lastSelectedKey = key
-        state.lastPlayed[key] = Date().timeIntervalSince1970
-        state.save()
-        launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
+        libraryStore.recordLaunch(key: key)
+        launcherView.updateLastPlayed(libraryStore.state.lastPlayed, playTime: libraryStore.state.playTimeSeconds)
     }
 
     func cancelActiveLaunch() {
@@ -854,13 +758,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         guard let screensaverView, !screensaverView.isActive, !launchCoordinator.isGameRunning, !isLaunchActive else {
             return
         }
-        let items = launcherView.screensaverItems(state: state)
-        screensaverView.start(
-            games: items,
-            style: config.screensaverStyle,
-            allowNetwork: config.onlineMetadataEnabled,
-            controllerStatus: controller.currentStatus()
-        )
+        let rawItems = launcherView.screensaverItems(libraryStore: libraryStore)
+        Task { @MainActor [weak self] in
+            let hydrated = await GameAssetStore.shared.hydratedScreensaverItems(rawItems)
+            guard let self,
+                  let screensaverView = self.screensaverView,
+                  !screensaverView.isActive,
+                  !launchCoordinator.isGameRunning,
+                  !isLaunchActive
+            else { return }
+            screensaverView.start(
+                games: hydrated,
+                style: config.screensaverStyle,
+                allowNetwork: config.onlineMetadataEnabled,
+                controllerStatus: controller.currentStatus()
+            )
+        }
     }
 
     func dismissScreensaver() {

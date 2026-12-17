@@ -1,48 +1,9 @@
 import AppKit
 import QuartzCore
 
-struct LoadedCardIcon: Sendable {
-    let image: NSImage
-    let isNearSquare: Bool
-    let averageColor: NSColor?
-    let accentColor: NSColor?
-}
-
-enum GameCardIconLoader {
-    static func load(iconURL: URL?, appURL: URL) async -> LoadedCardIcon? {
-        let fallbackIcon: NSImage? =
-            iconURL == nil ? NSWorkspace.shared.icon(forFile: appURL.path) : nil
-
-        return await Task.detached(priority: .userInitiated) { () -> LoadedCardIcon? in
-            let rawIcon: NSImage = if let iconURL, let img = NSImage(contentsOf: iconURL) {
-                img
-            } else if let fallbackIcon {
-                fallbackIcon
-            } else {
-                NSImage()
-            }
-            if Task.isCancelled {
-                return nil
-            }
-
-            let normalized = rawIcon.trimmedToOpaqueBounds().aspectFilledSquareIfNearSquare()
-            let avg = normalized.image.averageColor()
-            let accent = normalized.image.vibrantAccentColor()
-            if Task.isCancelled {
-                return nil
-            }
-
-            return LoadedCardIcon(
-                image: normalized.image,
-                isNearSquare: normalized.isNearSquare,
-                averageColor: avg,
-                accentColor: accent
-            )
-        }.value
-    }
-
+enum TitleMarqueeAnimator {
     @MainActor
-    static func updateTitleMarquee(
+    static func update(
         label: NSTextField,
         clipView: NSView,
         isSelected: Bool

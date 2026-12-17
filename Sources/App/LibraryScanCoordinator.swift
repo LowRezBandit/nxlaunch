@@ -6,10 +6,11 @@ final class LibraryScanCoordinator {
     private var pendingRescan = false
     private var pendingRescanFeedback = false
     private var knownGameCount: Int?
+    private var prewarmTask: Task<Void, Never>?
 
     func rescan(
         config: LauncherConfig,
-        state: LauncherState,
+        libraryStore: LibraryStore,
         controllerStatusProvider: @escaping () -> ControllerStatus,
         launcherView: LauncherView,
         playFeedback: Bool = false,
@@ -47,7 +48,8 @@ final class LibraryScanCoordinator {
             }
 
             await MainActor.run {
-                let games = Self.sorted(scannedGames, state: state)
+                let games = libraryStore.updateScannedGames(scannedGames)
+                let state = libraryStore.state
                 knownGameCount = games.count
                 isScanning = false
                 launcherView.setScanning(false)
@@ -64,6 +66,11 @@ final class LibraryScanCoordinator {
                     sortMode: state.sortMode,
                     gridLayout: state.gridLayout
                 )
+
+                prewarmTask?.cancel()
+                prewarmTask = Task {
+                    await GameAssetStore.shared.prewarm(games: games)
+                }
 
                 hydrateMetadata(
                     games: games,
@@ -86,7 +93,7 @@ final class LibraryScanCoordinator {
                     pendingRescanFeedback = false
                     rescan(
                         config: config,
-                        state: state,
+                        libraryStore: libraryStore,
                         controllerStatusProvider: controllerStatusProvider,
                         launcherView: launcherView,
                         playFeedback: queuedFeedback,
@@ -94,24 +101,6 @@ final class LibraryScanCoordinator {
                     )
                 }
             }
-        }
-    }
-
-    private static func sorted(_ games: [GameEntry], state: LauncherState) -> [GameEntry] {
-        switch state.sortMode {
-        case .recent:
-            games.sorted { a, b in
-                let ta = state.lastPlayed[LauncherState.key(for: a)] ?? 0
-                let tb = state.lastPlayed[LauncherState.key(for: b)] ?? 0
-                if ta != tb {
-                    return ta > tb
-                }
-                return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
-            }
-        case .alphabetical:
-            games
-        case .reverseAlphabetical:
-            games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
         }
     }
 
