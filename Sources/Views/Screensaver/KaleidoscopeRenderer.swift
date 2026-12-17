@@ -28,7 +28,13 @@ final class KaleidoscopeRenderer {
         layer.addSublayer(mandalaContainer)
     }
 
-    func build(bounds: CGRect, seedTitle: String, accent: NSColor) {
+    func build(
+        bounds: CGRect,
+        seedTitle: String,
+        primary: NSColor,
+        secondary: NSColor? = nil,
+        tertiary: NSColor? = nil
+    ) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         clear()
@@ -98,7 +104,7 @@ final class KaleidoscopeRenderer {
         }
 
         layout(in: bounds)
-        updatePalette(accent: accent, animated: false)
+        updatePalette(primary: primary, secondary: secondary, tertiary: tertiary, animated: false)
         step(now: CACurrentMediaTime(), width: max(bounds.width, 1280), height: max(bounds.height, 800))
         CATransaction.commit()
     }
@@ -106,7 +112,9 @@ final class KaleidoscopeRenderer {
     func transition(
         bounds: CGRect,
         seedTitle: String,
-        accent: NSColor,
+        primary: NSColor,
+        secondary: NSColor? = nil,
+        tertiary: NSColor? = nil,
         shouldContinue: @escaping () -> Bool
     ) {
         let token = UUID()
@@ -132,7 +140,7 @@ final class KaleidoscopeRenderer {
 
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            build(bounds: bounds, seedTitle: seedTitle, accent: accent)
+            build(bounds: bounds, seedTitle: seedTitle, primary: primary, secondary: secondary, tertiary: tertiary)
             mandalaContainer.opacity = 1.0
             mandalaContainer.add(fadeIn, forKey: "kaleidoscopeMorphFade")
             CATransaction.commit()
@@ -172,24 +180,37 @@ final class KaleidoscopeRenderer {
         CATransaction.commit()
     }
 
-    func updatePalette(accent: NSColor, animated: Bool) {
-        let (h, s, b) = accent.screensaverHSB(minSaturation: 0.65, minBrightness: 0.62)
+    func updatePalette(
+        primary: NSColor,
+        secondary: NSColor? = nil,
+        tertiary: NSColor? = nil,
+        animated: Bool
+    ) {
+        let (h, s, b) = primary.screensaverHSB(minSaturation: 0.65, minBrightness: 0.62)
 
-        let palette: [NSColor] = [
+        let slot0: NSColor = if let secondary {
+            Self.normalizedPaletteColor(secondary)
+        } else {
             NSColor(
                 hue: (h + 0.94).truncatingRemainder(dividingBy: 1.0),
                 saturation: s,
                 brightness: min(b * 1.05, 1),
                 alpha: 1
-            ),
-            NSColor(hue: h, saturation: s, brightness: b, alpha: 1),
+            )
+        }
+        let slot1 = NSColor(hue: h, saturation: s, brightness: b, alpha: 1)
+        let slot2: NSColor = if let tertiary {
+            Self.normalizedPaletteColor(tertiary)
+        } else {
             NSColor(
                 hue: (h + 0.08).truncatingRemainder(dividingBy: 1.0),
                 saturation: s * 0.88,
                 brightness: min(b * 1.12, 1),
                 alpha: 1
-            ),
-        ]
+            )
+        }
+
+        let palette: [NSColor] = [slot0, slot1, slot2]
 
         let coreFill = palette[1].withAlphaComponent(0.22).cgColor
         let coreStroke = palette[1].withAlphaComponent(0.75).cgColor
@@ -300,6 +321,11 @@ final class KaleidoscopeRenderer {
         rings.removeAll()
         coreLayer?.removeFromSuperlayer()
         coreLayer = nil
+    }
+
+    private static func normalizedPaletteColor(_ color: NSColor) -> NSColor {
+        let (h, s, b) = color.screensaverHSB(minSaturation: 0.65, minBrightness: 0.62)
+        return NSColor(hue: h, saturation: s, brightness: b, alpha: 1)
     }
 
     private func kaleidoscopeSeed(title: String, date: Date = Date()) -> UInt64 {

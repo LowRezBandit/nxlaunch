@@ -239,7 +239,7 @@ final class HomeShelfCoordinator {
             return ScreensaverGameItem(
                 entry: entry,
                 icon: card?.currentImage,
-                accentColor: card?.currentAccentColorIfLoaded,
+                primaryColor: card?.currentAccentColorIfLoaded,
                 playTimeSeconds: state.playTimeSeconds[key]
             )
         }

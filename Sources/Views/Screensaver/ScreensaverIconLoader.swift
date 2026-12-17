@@ -4,15 +4,39 @@ import AppKit
 struct ScreensaverGameItem: Sendable {
     let entry: GameEntry
     let icon: NSImage?
-    let accentColor: NSColor?
+    let primaryColor: NSColor?
+    let secondaryColor: NSColor?
+    let tertiaryColor: NSColor?
     let playTimeSeconds: Double?
+
+    init(
+        entry: GameEntry,
+        icon: NSImage?,
+        primaryColor: NSColor?,
+        secondaryColor: NSColor? = nil,
+        tertiaryColor: NSColor? = nil,
+        playTimeSeconds: Double?
+    ) {
+        self.entry = entry
+        self.icon = icon
+        self.primaryColor = primaryColor
+        self.secondaryColor = secondaryColor
+        self.tertiaryColor = tertiaryColor
+        self.playTimeSeconds = playTimeSeconds
+    }
 }
 
 enum ScreensaverIconLoader {
     static func loadMissingIcons(
         items: [ScreensaverGameItem],
         existingIcons: [Int: NSImage],
-        onResolved: @escaping @MainActor (_ index: Int, _ image: NSImage, _ accent: NSColor?) -> Void
+        onResolved: @escaping @MainActor (
+            _ index: Int,
+            _ image: NSImage,
+            _ primary: NSColor?,
+            _ secondary: NSColor?,
+            _ tertiary: NSColor?
+        ) -> Void
     ) -> Task<Void, Never>? {
         let missing = items.enumerated().compactMap { idx, item -> (Int, URL?, URL)? in
             guard existingIcons[idx] == nil else { return nil }
@@ -21,7 +45,7 @@ enum ScreensaverIconLoader {
         guard !missing.isEmpty else { return nil }
 
         return Task.detached(priority: .userInitiated) {
-            await withTaskGroup(of: (Int, NSImage, NSColor?)?.self) { group in
+            await withTaskGroup(of: (Int, NSImage, NSColor?, NSColor?, NSColor?)?.self) { group in
                 let maxConcurrent = 6
                 var nextOffset = 0
 
@@ -39,7 +63,7 @@ enum ScreensaverIconLoader {
                         if Task.isCancelled {
                             return nil
                         }
-                        return (idx, assets.image, assets.accentColor)
+                        return (idx, assets.image, assets.primaryColor, assets.secondaryColor, assets.tertiaryColor)
                     }
                 }
 
@@ -52,10 +76,10 @@ enum ScreensaverIconLoader {
                         group.cancelAll()
                         return
                     }
-                    if let (idx, image, accent) = result {
+                    if let (idx, image, primary, secondary, tertiary) = result {
                         await MainActor.run {
                             guard !Task.isCancelled else { return }
-                            onResolved(idx, image, accent)
+                            onResolved(idx, image, primary, secondary, tertiary)
                         }
                     }
                     enqueueNext()

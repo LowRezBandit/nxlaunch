@@ -482,7 +482,7 @@ final class GameCardView: NSView, HoverResettable {
                !Task.isCancelled
             {
                 cachedAverageColor = cached.average
-                cachedBorderColor = cached.accent
+                cachedBorderColor = cached.primary
                 if isSelected {
                     applySelectionTransform(animated: false)
                     onIconLoaded?()
@@ -497,7 +497,7 @@ final class GameCardView: NSView, HoverResettable {
             imageView.layer?.backgroundColor =
                 loaded.isNearSquare ? NSColor.clear.cgColor : Theme.surface.cgColor
             cachedAverageColor = loaded.averageColor
-            cachedBorderColor = loaded.accentColor
+            cachedBorderColor = loaded.primaryColor
             imageView.alphaValue = 0
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.15

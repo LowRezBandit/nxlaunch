@@ -4,7 +4,9 @@ struct GameVisualAssets: Sendable {
     let image: NSImage
     let isNearSquare: Bool
     let averageColor: NSColor?
-    let accentColor: NSColor?
+    let primaryColor: NSColor?
+    let secondaryColor: NSColor?
+    let tertiaryColor: NSColor?
 }
 
 struct RGBAColor: Codable, Sendable, Equatable {
@@ -27,17 +29,34 @@ struct RGBAColor: Codable, Sendable, Equatable {
 }
 
 struct CachedIconColors: Codable, Sendable, Equatable {
+    static let currentPaletteVersion = 5
+
     let average: RGBAColor?
-    let accent: RGBAColor?
+    let primary: RGBAColor?
+    let secondary: RGBAColor?
+    let tertiary: RGBAColor?
+    let paletteVersion: Int?
     let isNearSquare: Bool
     let iconMtime: TimeInterval?
+
+    var isCurrentPalette: Bool {
+        paletteVersion == Self.currentPaletteVersion
+    }
 
     var averageColor: NSColor? {
         average?.nsColor
     }
 
-    var accentColor: NSColor? {
-        accent?.nsColor
+    var primaryColor: NSColor? {
+        primary?.nsColor
+    }
+
+    var secondaryColor: NSColor? {
+        secondary?.nsColor
+    }
+
+    var tertiaryColor: NSColor? {
+        tertiary?.nsColor
     }
 }
 
@@ -71,28 +90,37 @@ actor GameAssetStore {
     func cachedColors(
         for appURL: URL,
         iconURL: URL?
-    ) -> (average: NSColor?, accent: NSColor?, isNearSquare: Bool)? {
+    ) -> (average: NSColor?, primary: NSColor?, secondary: NSColor?, tertiary: NSColor?, isNearSquare: Bool)? {
         ensureColorCacheLoaded()
-        guard let cached = colorCache[appURL.path] else { return nil }
+        guard let cached = colorCache[appURL.path], cached.isCurrentPalette else { return nil }
         let currentMtime = Self.iconModificationTimestamp(iconURL: iconURL, appURL: appURL)
         guard cached.iconMtime == currentMtime else { return nil }
-        return (cached.averageColor, cached.accentColor, cached.isNearSquare)
+        return (cached.averageColor, cached.primaryColor, cached.secondaryColor, cached.tertiaryColor, cached.isNearSquare)
     }
 
-    /// Populates any missing `icon` or `accentColor` on screensaver items from already-cached
+    /// Populates any missing `icon` or palette colors on screensaver items from already-cached
     /// in-memory assets or `mtime`-valid disk color entries without triggering new decodes.
     func hydratedScreensaverItems(_ items: [ScreensaverGameItem]) -> [ScreensaverGameItem] {
         ensureColorCacheLoaded()
         return items.map { item in
             let cachedAsset = assetCache[item.entry.appURL]
+            let diskColors = cachedColors(for: item.entry.appURL, iconURL: item.entry.iconURL)
             let icon = item.icon ?? cachedAsset?.image
-            let accent = item.accentColor
-                ?? cachedAsset?.accentColor
-                ?? cachedColors(for: item.entry.appURL, iconURL: item.entry.iconURL)?.accent
+            let primary = item.primaryColor
+                ?? cachedAsset?.primaryColor
+                ?? diskColors?.primary
+            let secondary = item.secondaryColor
+                ?? cachedAsset?.secondaryColor
+                ?? diskColors?.secondary
+            let tertiary = item.tertiaryColor
+                ?? cachedAsset?.tertiaryColor
+                ?? diskColors?.tertiary
             return ScreensaverGameItem(
                 entry: item.entry,
                 icon: icon,
-                accentColor: accent,
+                primaryColor: primary,
+                secondaryColor: secondary,
+                tertiaryColor: tertiary,
                 playTimeSeconds: item.playTimeSeconds
             )
         }
@@ -113,7 +141,10 @@ actor GameAssetStore {
 
         let currentMtime = Self.iconModificationTimestamp(iconURL: iconURL, appURL: appURL)
         let validDiskColors: CachedIconColors? = {
-            guard let entry = colorCache[appURL.path], entry.iconMtime == currentMtime else {
+            guard let entry = colorCache[appURL.path],
+                  entry.iconMtime == currentMtime,
+                  entry.isCurrentPalette
+            else {
                 return nil
             }
             return entry
@@ -135,7 +166,11 @@ actor GameAssetStore {
             }
 
             let avg = validDiskColors?.averageColor ?? normalized.image.averageColor()
-            let accent = validDiskColors?.accentColor ?? normalized.image.vibrantAccentColor()
+            let palette: (primary: NSColor?, secondary: NSColor?, tertiary: NSColor?) = if let validDiskColors {
+                (validDiskColors.primaryColor, validDiskColors.secondaryColor, validDiskColors.tertiaryColor)
+            } else {
+                normalized.image.extractPaletteColors()
+            }
             if Task.isCancelled {
                 return nil
             }
@@ -144,7 +179,9 @@ actor GameAssetStore {
                 image: normalized.image,
                 isNearSquare: normalized.isNearSquare,
                 averageColor: avg,
-                accentColor: accent
+                primaryColor: palette.primary,
+                secondaryColor: palette.secondary,
+                tertiaryColor: palette.tertiary
             )
         }
 
@@ -158,7 +195,10 @@ actor GameAssetStore {
         if validDiskColors == nil {
             colorCache[appURL.path] = CachedIconColors(
                 average: RGBAColor(nsColor: result.averageColor),
-                accent: RGBAColor(nsColor: result.accentColor),
+                primary: RGBAColor(nsColor: result.primaryColor),
+                secondary: RGBAColor(nsColor: result.secondaryColor),
+                tertiary: RGBAColor(nsColor: result.tertiaryColor),
+                paletteVersion: CachedIconColors.currentPaletteVersion,
                 isNearSquare: result.isNearSquare,
                 iconMtime: currentMtime
             )

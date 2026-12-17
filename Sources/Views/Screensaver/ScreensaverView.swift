@@ -29,6 +29,8 @@ final class ScreensaverView: NSView {
     private var items: [ScreensaverGameItem] = []
     private var resolvedIcons: [Int: NSImage] = [:]
     private var resolvedAccents: [Int: NSColor] = [:]
+    private var resolvedSecondary: [Int: NSColor] = [:]
+    private var resolvedTertiary: [Int: NSColor] = [:]
     private var spotlightOrder: [Int] = []
     private var spotlightCursor = 0
     private var currentSpotlightIndex: Int?
@@ -183,12 +185,20 @@ final class ScreensaverView: NSView {
         items = games
         resolvedIcons.removeAll()
         resolvedAccents.removeAll()
+        resolvedSecondary.removeAll()
+        resolvedTertiary.removeAll()
         for (idx, item) in items.enumerated() {
             if let icon = item.icon {
                 resolvedIcons[idx] = icon
             }
-            if let accent = item.accentColor {
-                resolvedAccents[idx] = accent
+            if let primary = item.primaryColor {
+                resolvedAccents[idx] = primary
+            }
+            if let secondary = item.secondaryColor {
+                resolvedSecondary[idx] = secondary
+            }
+            if let tertiary = item.tertiaryColor {
+                resolvedTertiary[idx] = tertiary
             }
         }
 
@@ -288,10 +298,14 @@ final class ScreensaverView: NSView {
         case .waves:
             waves.build(bounds: bounds, accent: currentAccentColor)
         case .kaleidoscope:
+            let secondary = currentSpotlightIndex.flatMap { resolvedSecondary[$0] }
+            let tertiary = currentSpotlightIndex.flatMap { resolvedTertiary[$0] }
             kaleidoscope.build(
                 bounds: bounds,
                 seedTitle: currentSpotlightItem?.entry.title ?? "nxLaunch",
-                accent: currentAccentColor
+                primary: currentAccentColor,
+                secondary: secondary,
+                tertiary: tertiary
             )
         }
     }
@@ -323,6 +337,8 @@ final class ScreensaverView: NSView {
         items.removeAll()
         resolvedIcons.removeAll()
         resolvedAccents.removeAll()
+        resolvedSecondary.removeAll()
+        resolvedTertiary.removeAll()
     }
 
     func updateControllerHint(status: ControllerStatus?) {
@@ -389,23 +405,40 @@ final class ScreensaverView: NSView {
         currentSpotlightIndex = nextIndex
 
         let item = items[nextIndex]
-        let accent = resolvedAccents[nextIndex] ?? Theme.nxWhite
+        let primary = resolvedAccents[nextIndex] ?? Theme.nxWhite
+        let secondary = resolvedSecondary[nextIndex]
+        let tertiary = resolvedTertiary[nextIndex]
         let icon = resolvedIcons[nextIndex]
 
-        applySpotlightVisuals(icon: icon, accent: accent, item: item, animated: animated)
+        applySpotlightVisuals(
+            icon: icon,
+            accent: primary,
+            secondary: secondary,
+            tertiary: tertiary,
+            item: item,
+            animated: animated
+        )
         if currentStyle == .kaleidoscope {
             if animated {
                 kaleidoscope.transition(
                     bounds: bounds,
                     seedTitle: item.entry.title,
-                    accent: accent,
+                    primary: primary,
+                    secondary: secondary,
+                    tertiary: tertiary,
                     shouldContinue: { [weak self] in
                         guard let self else { return false }
                         return isActive && currentStyle == .kaleidoscope
                     }
                 )
             } else {
-                kaleidoscope.build(bounds: bounds, seedTitle: item.entry.title, accent: accent)
+                kaleidoscope.build(
+                    bounds: bounds,
+                    seedTitle: item.entry.title,
+                    primary: primary,
+                    secondary: secondary,
+                    tertiary: tertiary
+                )
             }
         }
 
@@ -425,6 +458,8 @@ final class ScreensaverView: NSView {
     private func applySpotlightVisuals(
         icon: NSImage?,
         accent: NSColor,
+        secondary: NSColor? = nil,
+        tertiary: NSColor? = nil,
         item: ScreensaverGameItem,
         animated: Bool
     ) {
@@ -436,7 +471,7 @@ final class ScreensaverView: NSView {
         } else if currentStyle == .waves {
             waves.updatePalette(accent: accent, animated: animated)
         } else if currentStyle == .kaleidoscope {
-            kaleidoscope.updatePalette(accent: accent, animated: animated)
+            kaleidoscope.updatePalette(primary: accent, secondary: secondary, tertiary: tertiary, animated: animated)
         }
 
         guard currentStyle != .starfield, currentStyle != .mosaicWall else {
@@ -579,11 +614,17 @@ final class ScreensaverView: NSView {
         iconLoadTask = ScreensaverIconLoader.loadMissingIcons(
             items: items,
             existingIcons: resolvedIcons,
-            onResolved: { [weak self] idx, image, accent in
+            onResolved: { [weak self] idx, image, primary, secondary, tertiary in
                 guard let self, isActive else { return }
                 resolvedIcons[idx] = image
-                if let accent {
-                    resolvedAccents[idx] = accent
+                if let primary {
+                    resolvedAccents[idx] = primary
+                }
+                if let secondary {
+                    resolvedSecondary[idx] = secondary
+                }
+                if let tertiary {
+                    resolvedTertiary[idx] = tertiary
                 }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
@@ -591,7 +632,7 @@ final class ScreensaverView: NSView {
                 starfield.updateIcon(index: idx, image: image)
                 mosaicWall.updateIcon(index: idx, image: image)
                 if currentSpotlightIndex == idx {
-                    let resolvedAccent = accent ?? Theme.nxWhite
+                    let resolvedAccent = primary ?? Theme.nxWhite
                     spotlightStage.setContents(icon: image, accent: resolvedAccent)
                     currentAccentColor = resolvedAccent
                     updateAura(color: resolvedAccent, animated: true)
@@ -600,7 +641,12 @@ final class ScreensaverView: NSView {
                     } else if currentStyle == .waves {
                         waves.updatePalette(accent: resolvedAccent, animated: true)
                     } else if currentStyle == .kaleidoscope {
-                        kaleidoscope.updatePalette(accent: resolvedAccent, animated: true)
+                        kaleidoscope.updatePalette(
+                            primary: resolvedAccent,
+                            secondary: secondary,
+                            tertiary: tertiary,
+                            animated: true
+                        )
                     }
                 }
                 CATransaction.commit()

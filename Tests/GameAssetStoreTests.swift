@@ -20,7 +20,7 @@ struct GameAssetStoreTests {
         let loaded = await store.assets(for: appURL, iconURL: iconURL)
         #expect(loaded != nil)
         #expect(loaded?.averageColor != nil)
-        #expect(loaded?.accentColor != nil)
+        #expect(loaded?.primaryColor != nil)
 
         await store.releaseImageCaches()
 
@@ -36,7 +36,7 @@ struct GameAssetStoreTests {
         let coldColors = await coldStore.cachedColors(for: appURL, iconURL: iconURL)
         #expect(coldColors != nil)
         #expect(coldColors?.average != nil)
-        #expect(coldColors?.accent != nil)
+        #expect(coldColors?.primary != nil)
     }
 
     @Test("Invalidates disk color cache when icon mtime changes")
@@ -74,7 +74,14 @@ struct GameAssetStoreTests {
 
         let iconURL = tempRoot.appendingPathComponent("icon.png")
         let appURL = tempRoot.appendingPathComponent("HydrateGame.app")
-        try Self.writeSolidPNG(to: iconURL, color: NSColor(srgbRed: 0.2, green: 0.8, blue: 0.3, alpha: 1.0))
+        try Self.writeTriColorPNG(
+            to: iconURL,
+            colors: [
+                NSColor(srgbRed: 0.9, green: 0.2, blue: 0.2, alpha: 1.0),
+                NSColor(srgbRed: 0.2, green: 0.8, blue: 0.3, alpha: 1.0),
+                NSColor(srgbRed: 0.2, green: 0.3, blue: 0.9, alpha: 1.0),
+            ]
+        )
 
         let entry = GameEntry(
             title: "Hydrate Game",
@@ -83,7 +90,7 @@ struct GameAssetStoreTests {
             appURL: appURL,
             iconURL: iconURL
         )
-        let unhydrated = [ScreensaverGameItem(entry: entry, icon: nil, accentColor: nil, playTimeSeconds: 120)]
+        let unhydrated = [ScreensaverGameItem(entry: entry, icon: nil, primaryColor: nil, playTimeSeconds: 120)]
 
         let store = GameAssetStore(cacheRoot: tempRoot, maxCachedImages: 4)
         _ = await store.assets(for: appURL, iconURL: iconURL)
@@ -91,14 +98,125 @@ struct GameAssetStoreTests {
         let warmHydrated = await store.hydratedScreensaverItems(unhydrated)
         #expect(warmHydrated.count == 1)
         #expect(warmHydrated[0].icon != nil)
-        #expect(warmHydrated[0].accentColor != nil)
+        #expect(warmHydrated[0].primaryColor != nil)
+        #expect(warmHydrated[0].secondaryColor != nil)
+        #expect(warmHydrated[0].tertiaryColor != nil)
 
         await store.releaseImageCaches()
 
         let colorOnlyHydrated = await store.hydratedScreensaverItems(unhydrated)
         #expect(colorOnlyHydrated.count == 1)
         #expect(colorOnlyHydrated[0].icon == nil)
-        #expect(colorOnlyHydrated[0].accentColor != nil)
+        #expect(colorOnlyHydrated[0].primaryColor != nil)
+        #expect(colorOnlyHydrated[0].secondaryColor != nil)
+        #expect(colorOnlyHydrated[0].tertiaryColor != nil)
+    }
+
+    @Test("Extracts and persists up to 2 distinct secondary dominant colors for multi-color icons")
+    func multiColorSecondaryExtraction() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nxlaunch-secondary-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let iconURL = tempRoot.appendingPathComponent("tri-icon.png")
+        let appURL = tempRoot.appendingPathComponent("TriGame.app")
+        try Self.writeTriColorPNG(
+            to: iconURL,
+            colors: [
+                NSColor(srgbRed: 0.95, green: 0.15, blue: 0.15, alpha: 1.0),
+                NSColor(srgbRed: 0.15, green: 0.85, blue: 0.25, alpha: 1.0),
+                NSColor(srgbRed: 0.15, green: 0.35, blue: 0.95, alpha: 1.0),
+            ]
+        )
+
+        let store = GameAssetStore(cacheRoot: tempRoot, maxCachedImages: 4)
+        let loaded = try #require(await store.assets(for: appURL, iconURL: iconURL))
+        #expect(loaded.primaryColor != nil)
+        #expect(loaded.secondaryColor != nil)
+        #expect(loaded.tertiaryColor != nil)
+
+        await store.flushColorCacheToDisk()
+
+        let coldStore = GameAssetStore(cacheRoot: tempRoot, maxCachedImages: 4)
+        let coldColors = try #require(await coldStore.cachedColors(for: appURL, iconURL: iconURL))
+        #expect(coldColors.secondary != nil)
+        #expect(coldColors.tertiary != nil)
+    }
+
+    @Test("Generates distinct harmonic secondary and tertiary fallbacks for a solid single-color icon")
+    func singleColorGeneratesHarmonicFallbacks() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nxlaunch-solid-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let iconURL = tempRoot.appendingPathComponent("solid.png")
+        let appURL = tempRoot.appendingPathComponent("SolidGame.app")
+        try Self.writeSolidPNG(to: iconURL, color: NSColor(srgbRed: 0.2, green: 0.6, blue: 0.9, alpha: 1.0))
+
+        let store = GameAssetStore(cacheRoot: tempRoot, maxCachedImages: 4)
+        let loaded = try #require(await store.assets(for: appURL, iconURL: iconURL))
+        #expect(loaded.primaryColor != nil)
+        #expect(loaded.secondaryColor != nil)
+        #expect(loaded.tertiaryColor != nil)
+        #expect(loaded.secondaryColor != loaded.primaryColor)
+        #expect(loaded.tertiaryColor != loaded.primaryColor)
+        #expect(loaded.tertiaryColor != loaded.secondaryColor)
+    }
+
+    @Test("Split red-and-blue icon picks distinct red and blue rather than blending to purple")
+    func splitColorDoesNotBlendToPurple() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nxlaunch-split-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let iconURL = tempRoot.appendingPathComponent("split.png")
+        let appURL = tempRoot.appendingPathComponent("SplitGame.app")
+        try Self.writeTriColorPNG(
+            to: iconURL,
+            colors: [
+                NSColor(srgbRed: 0.95, green: 0.10, blue: 0.10, alpha: 1.0),
+                NSColor(srgbRed: 0.95, green: 0.10, blue: 0.10, alpha: 1.0),
+                NSColor(srgbRed: 0.10, green: 0.30, blue: 0.95, alpha: 1.0),
+            ]
+        )
+
+        let store = GameAssetStore(cacheRoot: tempRoot, maxCachedImages: 4)
+        let loaded = try #require(await store.assets(for: appURL, iconURL: iconURL))
+        let primary = try #require(loaded.primaryColor?.usingColorSpace(.sRGB))
+        let secondary = try #require(loaded.secondaryColor?.usingColorSpace(.sRGB))
+
+        #expect(primary.redComponent > 0.7 && primary.blueComponent < 0.3)
+        #expect(secondary.blueComponent > 0.7 && secondary.redComponent < 0.3)
+    }
+
+    private static func writeTriColorPNG(to url: URL, colors: [NSColor]) throws {
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: 48,
+                pixelsHigh: 48,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        )
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        for (idx, color) in colors.enumerated() {
+            color.setFill()
+            NSRect(x: idx * 16, y: 0, width: 16, height: 48).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let data = try #require(rep.representation(using: .png, properties: [:]))
+        try data.write(to: url)
     }
 
     private static func writeSolidPNG(to url: URL, color: NSColor) throws {
