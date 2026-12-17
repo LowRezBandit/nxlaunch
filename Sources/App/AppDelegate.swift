@@ -23,11 +23,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private let overlayPresentation = OverlayPresentationCoordinator()
     private var inputRouter: InputRouter!
 
-    var isQuitPromptOpen: Bool { overlayPresentation.isQuitPromptOpen }
-    var isSettingsOpen: Bool { overlayPresentation.isSettingsOpen }
-    var isGameOptionsOpen: Bool { overlayPresentation.isGameOptionsOpen }
-    var isOnboardingOpen: Bool { overlayPresentation.isOnboardingOpen }
-    var isFolderPickerOpen: Bool { overlayPresentation.isFolderPickerOpen }
+    var isQuitPromptOpen: Bool {
+        overlayPresentation.isQuitPromptOpen
+    }
+
+    var isSettingsOpen: Bool {
+        overlayPresentation.isSettingsOpen
+    }
+
+    var isGameOptionsOpen: Bool {
+        overlayPresentation.isGameOptionsOpen
+    }
+
+    var isOnboardingOpen: Bool {
+        overlayPresentation.isOnboardingOpen
+    }
+
+    var isFolderPickerOpen: Bool {
+        overlayPresentation.isFolderPickerOpen
+    }
+
     private var returnToSettingsAfterScreensaver = false
     private var hasRevealedLauncherUI = false
     private var saveStateTask: Task<Void, Never>?

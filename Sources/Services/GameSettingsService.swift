@@ -13,8 +13,8 @@ extension EnvFileData {
                 .appendingPathComponent("nxnative", isDirectory: true)
                 .appendingPathComponent(titleID, isDirectory: true)
                 .appendingPathComponent("env.txt", isDirectory: false),
-                fm.fileExists(atPath: candidate.path),
-                let content = try? String(contentsOf: candidate, encoding: .utf8)
+               fm.fileExists(atPath: candidate.path),
+               let content = try? String(contentsOf: candidate, encoding: .utf8)
             {
                 playerURL = candidate
                 for pair in parse(content) where values[pair.key] == nil {

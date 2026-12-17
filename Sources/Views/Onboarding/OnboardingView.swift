@@ -318,7 +318,7 @@ final class OnboardingView: NSView {
     private func startFolderCountScan() {
         scanTask?.cancel()
         isScanningCounts = true
-        let presets = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first)
+        let presets = GameScanner.folderPresets(currentDir: config.gamesDir.first)
         let onlyNxnative = config.onlyNxnative
         scanTask = Task {
             let counts = await GameScanner.scanCounts(presets: presets, onlyNxnative: onlyNxnative)
@@ -383,7 +383,7 @@ final class OnboardingView: NSView {
     }
 
     private func buildFolderStep() {
-        let presets = OnboardingFolderScanner.folderPresets(currentDir: config.gamesDir.first)
+        let presets = GameScanner.folderPresets(currentDir: config.gamesDir.first)
         let allZero = !isScanningCounts && presets.allSatisfy { (folderCounts[$0] ?? 0) == 0 }
         let subtitleText = if allZero, config.onlyNxnative {
             "No nxnative games found — try another folder or turn off 'Scan only nxnative Games'."
