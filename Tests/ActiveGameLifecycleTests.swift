@@ -137,4 +137,54 @@ struct ActiveGameLifecycleTests {
         bar.setActiveGame(nil)
         #expect(bar.focusedTarget == .none)
     }
+
+    @MainActor
+    @Test("Mid-game return exits All Games and pins active game to Home shelf slot 0")
+    func midGameReturnExitsAllGamesAndPinsActiveGame() {
+        let games = (0 ..< 15).map { index in
+            GameEntry(
+                title: String(format: "Game %02d", index),
+                titleID: String(format: "010000000000%04d", index),
+                bundleID: "org.nxnative.test.\(index)",
+                appURL: URL(fileURLWithPath: "/Applications/Game\(index).app"),
+                iconURL: nil
+            )
+        }
+        var lastPlayed: [String: Double] = [:]
+        for (index, game) in games.enumerated() {
+            lastPlayed[LauncherState.key(for: game)] = Double(100 - index)
+        }
+
+        let launcherView = LauncherView(frame: NSRect(x: 0, y: 0, width: 1280, height: 720))
+        launcherView.updateLastPlayed(lastPlayed)
+        launcherView.setGames(
+            games,
+            config: .defaultConfig,
+            selectedKey: LauncherState.key(for: games[0]),
+            sortMode: .recent,
+            gridLayout: .cozy
+        )
+        launcherView.enterAllGames(animated: false)
+        #expect(launcherView.isAllGamesOpen)
+
+        let activeGame = games[14]
+        let activeKey = LauncherState.key(for: activeGame)
+        lastPlayed[activeKey] = 200
+
+        launcherView.exitAllGames(animated: false, restoreFocusToAllGames: false)
+        launcherView.setActiveGameBar(activeGame, isPaused: true)
+        launcherView.updateLastPlayed(lastPlayed, playTime: [:], reorderShelf: true)
+        launcherView.selectGame(activeGame)
+        launcherView.setActiveGameBar(activeGame, isPaused: true)
+
+        #expect(!launcherView.isAllGamesOpen)
+        #expect(launcherView.selectedGame.map { LauncherState.key(for: $0) } == activeKey)
+
+        let homeGames = LauncherState.recentHomeGames(
+            from: games,
+            lastPlayed: lastPlayed,
+            activeKey: activeKey
+        )
+        #expect(homeGames.first.map { LauncherState.key(for: $0) } == activeKey)
+    }
 }

@@ -11,6 +11,8 @@ final class MidGameSessionCoordinator {
         let launcherView: () -> LauncherView
         let window: () -> LauncherWindow?
         let isGamePaused: () -> Bool
+        let lastPlayed: () -> [String: Double]
+        let playTime: () -> [String: Double]
         let screensaverTimeoutSeconds: () -> TimeInterval?
         let isQuitPromptOpen: () -> Bool
         let setQuitPromptOpen: (Bool) -> Void
@@ -62,9 +64,22 @@ final class MidGameSessionCoordinator {
         context.controller.setBackgroundChordOnly(false)
         context.displayAndAudio.displayManager.startMonitoring()
         context.displayAndAudio.audioOutputManager.startMonitoring()
-        context.launcherView().setActiveGameBar(
-            context.launchCoordinator.activeGame, isPaused: context.isGamePaused()
-        )
+        let launcherView = context.launcherView()
+        if launcherView.isAllGamesOpen {
+            launcherView.exitAllGames(animated: false, restoreFocusToAllGames: false)
+        }
+        let activeGame = context.launchCoordinator.activeGame
+        let isPaused = context.isGamePaused()
+        launcherView.setActiveGameBar(activeGame, isPaused: isPaused)
+        if let activeGame {
+            launcherView.updateLastPlayed(
+                context.lastPlayed(),
+                playTime: context.playTime(),
+                reorderShelf: true
+            )
+            launcherView.selectGame(activeGame)
+            launcherView.setActiveGameBar(activeGame, isPaused: isPaused)
+        }
         context.activateLauncher()
         context.idleCoordinator.recordUserActivity()
         context.idleCoordinator.startIdleTimer(timeoutSeconds: context.screensaverTimeoutSeconds())

@@ -308,6 +308,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                     guard let self else { return false }
                     return launchCoordinator.isGamePaused || config.pauseGameInBackground
                 },
+                lastPlayed: { [weak self] in self?.libraryStore.state.lastPlayed ?? [:] },
+                playTime: { [weak self] in self?.libraryStore.state.playTimeSeconds ?? [:] },
                 screensaverTimeoutSeconds: { [weak self] in self?.config.screensaverTimeout.seconds },
                 isQuitPromptOpen: { [weak self] in self?.isQuitPromptOpen ?? false },
                 setQuitPromptOpen: { [weak self] open in self?.overlayPresentation.isQuitPromptOpen = open },
