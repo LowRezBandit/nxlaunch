@@ -4,7 +4,9 @@
 
 # nxLaunch
 
-A sleek, controller-first TV launcher for your **[nxnative](https://github.com/seedds/nxnative)** and **[nxCompile](https://github.com/LowRezBandit/nxcompile)** games.
+### Pick up. Press play.
+
+A pure native macOS TV launcher that turns your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** and **[nxnative](https://github.com/seedds/nxnative)** library into a living-room console.
 
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
@@ -13,133 +15,110 @@ A sleek, controller-first TV launcher for your **[nxnative](https://github.com/s
 
 <br />
 
-<img src="docs/screenshots/hero-2.jpg" alt="nxLaunch Hero Mode" width="100%" />
+<img src="docs/screenshots/showcase-hero.jpg" alt="nxLaunch Hero Dashboard" width="100%" />
 
 </div>
 
 ---
 
-## Pick Up and Press Play.
+## Your Mac, now a living-room console.
 
-Hooked up your Mac to the living room TV? Or just tired of hunting through Finder to launch your nxnative Switch games? **nxLaunch** turns your nxnative game folder into a slick console dashboard.
+Hook your Mac up to a TV—or sit down at your desk—and step straight into your games. **nxLaunch** replaces Finder folders with a fast, full-screen dashboard built around your controller, complete with artwork-reactive backdrops, rich game details, screenshot galleries, and instant fullscreen launch.
 
-**Built for the Counch (and the Desk)**
+### Browse effortlessly. Launch in an instant.
 
-Browse your library with a controller, it connects automatically with UI effects and haptic feedback. Playing at a desk? Full mouse, trackpad, and keyboard navigation work seamlessly alongside it.
+Your 12 most recently played titles sit front and center on the **Home** shelf. Need your entire collection? Press a single button to open **All Games** and switch between layouts on the fly.
+
+When you press **Play**, nxLaunch glides straight into fullscreen—with a 1.5-second window to press **Back** if you change your mind.
+
 <p align="center">
-  <img src="docs/screenshots/hero.jpg" alt="Game Selection" width="100%" />
+  <img src="docs/screenshots/showcase-launch.jpg" alt="Cancellable Fullscreen Game Launch" width="100%" />
 </p>
-
-**Instant Fullscreen Gameplay**
-
-Press Play to launch right into fullscreen! Picked the wrong game? Just press Back to cancel it and choose something else.
-<p align="center">
-  <img src="docs/screenshots/launch-spotlight.jpg" alt="Game Details and Launch Spotlight" width="100%" />
-</p>
-
-**Instant Quick-Return**
-
-Tap the Quick-Return button to jump right back to the dashboard! Your game will be paused for you.
-<p align="center">
-  <img src="docs/screenshots/suspended-game.jpg" alt="Suspended Game" width="100%" />
-</p>
-
-**Switch Games Fast**
-
-Want to play something else? Just pick another game, nxLaunch will instantly close your paused game and launch the next one!
-<p align="center">
-  <img src="docs/screenshots/switch-game.jpg" alt="Switch Games" width="100%" />
-</p
 
 ---
 
-### Switch Layouts on the Fly
+## Jump out. Jump right back in.
 
-Browse your 12 most recent games on the Home shelf, then jump into **All Games** and flip between **Grid M** and **Grid S** with a single button press.
+Need to check something or switch titles mid-session? Tap **`Start + Select`** or **`Home`** to return to nxLaunch without losing your place.
 
-<p align="center">
-  <img src="docs/screenshots/layout-modes.gif" alt="Switching Between Grid, Shelf, and Hero Layouts" width="100%" />
-</p>
-
-### Dynamic Backdrops & Custom Themes
-
-Let the interface check each game's artwork to shift the atmosphere as you browse—or lock in one of **9 built-in presets** to match your setup.
+Your active game pauses in the background. Resume right where you left off, or pick a different title and let nxLaunch close the paused game and launch the next one automatically.
 
 <p align="center">
-  <img src="docs/screenshots/static-themes.gif" alt="Custom Static Color Themes" width="100%" />
+  <img src="docs/screenshots/showcase-quick-return.jpg" alt="In-Game Quick-Return and Fast Switching" width="100%" />
 </p>
-
-### Game Launch Options & Controller-First Settings
-
-Manage your entire experience straight from your controller without ever reaching for a mouse.
-
-You can configure the launch options for any game before you start playing.
-
-<p align="center">
-  <img src="docs/screenshots/game-settings.jpg" alt="Per-Game Options" width="100%" />
-</p>
-
-From **Video & Sound**, you can also switch TV resolution, refresh rate, HDR, and audio output with automatic keep-or-revert safety and desktop restore on quit.
-
-<p align="center">
-  <img src="docs/screenshots/settings.jpg" alt="Controller-First Settings" width="100%" />
-</p>
-
-### Screensaver Ambience
-
-Take a break between games and relax with 9 specially crafted screensavers.
-
-<p align="center">
-  <img src="docs/screenshots/screensaver-1.jpg" alt="Controller-First Settings" width="100%" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/screensaver-2.jpg" alt="Controller-First Settings" width="100%" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/screensaver-3.jpg" alt="Controller-First Settings" width="100%" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/screensaver-4.jpg" alt="Controller-First Settings" width="100%" />
-</p>
-
-### Pure Speed, Zero Bloat
-
-Written for macOS with no background bloat. nxLaunch opens instantly and effectively uses **0% CPU** while you play so every ounce of Apple Silicon performance goes to you.
-
-### Plug-and-Play External Libraries
-
-Store your games on an external SSD? Point nxLaunch at any folder, let it auto-detect your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** directory out of the box.
 
 ---
 
-## Works Great with nxCompile
+## Atmosphere that adapts to every game.
 
-Need an easy way to turn your Switch dumps into native macOS games? **[nxCompile](https://github.com/LowRezBandit/nxcompile)** handles your library, updates, DLC, and custom build scripts in a native GUI.
+Let nxLaunch sample each game's artwork to shift the entire room's mood as you browse—or lock in one of **9 built-in color themes** to match your setup.
 
-<br />
+<p align="center">
+  <img src="docs/screenshots/showcase-themes.jpg" alt="Dynamic Backdrops and 9 Built-In Themes" width="100%" />
+</p>
+
+---
+
+## Tuned for your TV. Tailored to every game.
+
+Manage your entire living-room setup without ever reaching for a mouse.
+
+- **Video & Sound:** Switch TV resolution, refresh rate, HDR, and audio output right from your controller. Every display change includes a **15-second keep-or-revert** safety timer and automatically restores your desktop settings when you quit.
+- **Per-Game Options:** Fine-tune docked or handheld mode, language, rumble, LAN play, and advanced flags for each title before you launch.
+
+<p align="center">
+  <img src="docs/screenshots/showcase-tv-audio.jpg" alt="TV Video and Sound Settings and Per-Game Options" width="100%" />
+</p>
+
+---
+
+## Controllers that feel alive.
+
+Pick up an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or USB and start navigating immediately. Playing at a desk? Keyboard, mouse, and trackpad work seamlessly everywhere—from onboarding to settings.
+
+<p align="center">
+  <img src="docs/screenshots/showcase-controllers.jpg" alt="Multi-Controller Support, Player LEDs, CoreHaptics, and Input Parity" width="100%" />
+</p>
+
+---
+
+## Nine screensavers. Zero idle clutter.
+
+Step away for a moment and your TV transforms into a living gallery. Choose from **9 crafted screensavers**—including _Mosaic Wall_, _Kaleidoscope_, _Constellation_, _Waves_, _Attract Mode_, _Starfield_, _Pixel Dust_, _Color Aura_, and _Icon Bounce_—complete with a clock and one-press **Play** prompt.
+
+<p align="center">
+  <img src="docs/screenshots/showcase-screensavers.jpg" alt="Nine Idle Screensaver Styles" width="100%" />
+</p>
+
+---
+
+## Pure speed. Plug-and-play storage.
+
+Built natively in Swift and AppKit with zero background bloat. nxLaunch opens instantaneously, uses under **15 MB** of memory at idle, and drops to effectively **0% CPU** the moment your game starts—so every ounce of Apple Silicon performance goes to your frame rate.
+
+Store your games on an external SSD? Point nxLaunch at any folder—or plug in a removable drive—and your library appears automatically, with out-of-the-box detection for **[nxCompile](https://github.com/LowRezBandit/nxcompile)** directories.
+
+---
+
+## Better Together: nxLaunch + nxCompile
+
+Turning your Switch dumps into a polished living-room library takes just two apps. **[nxCompile](https://github.com/LowRezBandit/nxcompile)** packs your base games, updates, and DLC into native macOS apps—and **nxLaunch** detects them the moment they're built.
+
+<p align="center">
+  <img src="docs/screenshots/showcase-nxcompile.jpg" alt="Build with nxCompile and Play in nxLaunch" width="100%" />
+</p>
 
 <div align="center">
 
 <a href="https://github.com/LowRezBandit/nxcompile">
-  <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile Icon" width="96" height="96" />
+  <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/Resources/nxCompile.svg" alt="nxCompile Icon" width="72" height="72" />
 </a>
 
-#### Build Your Library with [nxCompile](https://github.com/LowRezBandit/nxcompile)
+**Ready to build your library?**
 
-<a href="https://github.com/LowRezBandit/nxcompile">
-  <img src="https://raw.githubusercontent.com/LowRezBandit/nxcompile/main/docs/screenshots/main-screen.png" alt="nxCompile Main Window" width="75%" />
-</a>
-
-<br />
-
-[![View nxCompile](https://img.shields.io/badge/View_nxCompile-1663B8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/LowRezBandit/nxcompile)
+[![View nxCompile](https://img.shields.io/badge/Get_nxCompile_on_GitHub-1663B8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/LowRezBandit/nxcompile)
 
 </div>
-
-<br />
 
 ---
 
@@ -218,7 +197,7 @@ Need an easy way to turn your Switch dumps into native macOS games? **[nxCompile
 
 ### Download Pre-built Binary (Recommended)
 
-No Xcode or external dependencies are required—just macOS 14.0+ on Apple Silicon:
+No Xcode or external dependencies are required—just **macOS 14.0+** on **Apple Silicon**:
 
 1. Download the latest `.zip` from the **[Releases](https://github.com/LowRezBandit/nxlaunch/releases)** page, unzip it, and move **nxLaunch.app** to `/Applications`.
 2. **Allow the unsigned app in macOS Gatekeeper:** Because the app is not notarized with an Apple Developer ID, clear the quarantine attribute before opening:
@@ -233,7 +212,7 @@ No Xcode or external dependencies are required—just macOS 14.0+ on Apple Silic
 Requires **macOS 14.0+** (Apple Silicon) and **Xcode**.
 
 ```bash
-git clone [https://github.com/LowRezBandit/nxlaunch.git](https://github.com/LowRezBandit/nxlaunch.git)
+git clone https://github.com/LowRezBandit/nxlaunch.git
 cd nxlaunch
 make
 make install
