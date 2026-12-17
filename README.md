@@ -29,6 +29,10 @@ Hook your Mac up to a TV—or sit down at your desk—and step straight into you
 
 Your 12 most recently played titles sit front and center on the **Home** shelf. Need your entire collection? Press a single button to open **All Games** and switch between layouts on the fly.
 
+<p align="center">
+  <img src="docs/screenshots/showcase-library.jpg" alt="Home Shelf and All Games Grid" width="100%" />
+</p>
+
 When you press **Play**, nxLaunch glides straight into fullscreen—with a 1.5-second window to press **Back** if you change your mind.
 
 <p align="center">
