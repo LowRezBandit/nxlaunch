@@ -41,7 +41,8 @@ When you press **Play**, nxLaunch glides straight into fullscreen—with a 1.5-s
 
 Need to check something or switch titles mid-session? Tap **`Start + Select`** or **`Home`** to return to nxLaunch without losing your place.
 
-Your active game pauses in the background. Resume right where you left off, or pick a different title and let nxLaunch close the paused game and launch the next one automatically.
+- **Auto-Paused in Background:** Your active game suspends cleanly so you can resume right where you left off.
+- **Switch Games in One Tap:** Pick another title and nxLaunch closes the paused game and launches the next one automatically.
 
 <p align="center">
   <img src="docs/screenshots/showcase-quick-return.jpg" alt="In-Game Quick-Return and Fast Switching" width="100%" />
@@ -74,11 +75,12 @@ Manage your entire living-room setup without ever reaching for a mouse.
 
 ## Controllers that feel alive.
 
-Pick up an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or USB and start navigating immediately. Playing at a desk? Keyboard, mouse, and trackpad work seamlessly everywhere—from onboarding to settings.
+Pick up an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or USB and start navigating immediately.
 
-<p align="center">
-  <img src="docs/screenshots/showcase-controllers.jpg" alt="Multi-Controller Support, Player LEDs, CoreHaptics, and Input Parity" width="100%" />
-</p>
+- **Adaptive Glyphs:** On-screen button prompts automatically match your connected Xbox, PlayStation, or Switch controller.
+- **Player LEDs & Lightbars:** Automatic player-index LEDs and lightbar colors for Switch Pro, Joy-Con pairs, DualSense, and DualShock 4—plus live battery status.
+- **CoreHaptics & Zen Audio:** Subtle controller haptics and low-latency sound effects give every scroll, toggle, and launch crisp tactile feedback.
+- **Three-Way Input Parity:** Every screen—from onboarding and folder picking to Video & Sound—works seamlessly with controller, keyboard, mouse, or trackpad.
 
 ---
 
