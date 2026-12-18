@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Simplified Home <> All Games Switching** Removed the 5x4 grid view in the **All Games** view to allow **Select** (`G`) to instantly return to the Home self.
+- **Streamlined Quitting an Active Game** When using Quick-Return to go back to the Home shelf, players can now quit the active game by pressing **X** (`O`) with a confirmation. Players are no longer blocked from other games Options Menu while a game is active, and can freely change game options, launch a game with a quit confirmation for the current active game.
+
+### Fixed
+
+- **Active Game Audio Buffer Burst on Quit** When quitting a game from the Home shelf, sometimes the audio buffer from the active game would cause a momentary burst of noise when (`SIGSTOP`) is sent. Created a temporary mute on the main audio output device during this process to prevent player discomfort.
+
 ## [1.7.0] - 2026-12-16
 
 ### Added
