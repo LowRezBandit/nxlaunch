@@ -47,6 +47,7 @@ final class GameLauncher {
     private var activeAppURL: URL?
     private(set) var activeGame: GameEntry?
     private(set) var isGamePaused = false
+    private var pendingMuteRestore: AudioOutputManager.TemporaryAudioMute?
     private let processMonitor = ProcessExitMonitor()
     private var isLaunching = false
     private var launchTask: Task<Void, Never>?
@@ -173,6 +174,10 @@ final class GameLauncher {
     /// Terminates the running game gracefully (`terminate()`), falling back to `forceTerminate()` after 2s.
     @discardableResult
     func terminateActiveGame() async -> Bool {
+        if isGamePaused, pendingMuteRestore == nil {
+            pendingMuteRestore = await AudioOutputManager.muteDefaultOutputTemporarily()
+        }
+        defer { restorePendingMuteIfNeeded() }
         unpauseActiveGame()
         if isLaunching {
             cancelLaunch()
@@ -375,7 +380,14 @@ final class GameLauncher {
         activeAppURL = nil
         activeGame = nil
         isGamePaused = false
+        restorePendingMuteIfNeeded()
         resumeExitWaiters()
         onGameExited?()
+    }
+
+    private func restorePendingMuteIfNeeded() {
+        guard let token = pendingMuteRestore else { return }
+        pendingMuteRestore = nil
+        AudioOutputManager.restoreTemporaryMute(token)
     }
 }

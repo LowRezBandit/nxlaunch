@@ -357,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
         launcherView.onToggleViewAction = { [weak self] in
             guard let self, !isQuitPromptOpen, !isSettingsOpen else { return }
-            toggleGridLayout()
+            toggleAllGames()
         }
         launcherView.onOpenSettingsAction = { [weak self] in
             guard let self, !isOnboardingOpen, !isQuitPromptOpen else { return }
@@ -380,7 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
         launcherView.onCancelLaunchAction = { [weak self] in self?.cancelActiveLaunch() }
         launcherView.onResumeActiveGameAction = { [weak self] in self?.midGameSession.resumeActiveGame() }
-        launcherView.onQuitActiveGameAction = { [weak self] in self?.midGameSession.quitActiveGame() }
+        launcherView.onQuitActiveGameAction = { [weak self] in self?.midGameSession.requestQuitActiveGame() }
 
         bindOverlayCallbacks()
         bindLaunchLifecycle()
@@ -561,6 +561,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         midGameSession.confirmQuitOrSwitch()
     }
 
+    var isGameRunning: Bool {
+        launchCoordinator.isGameRunning
+    }
+
+    func quitActiveGame() {
+        midGameSession.requestQuitActiveGame()
+    }
+
     @objc private func openSettingsMenuAction() {
         guard !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending, !isOnboardingOpen else { return }
         if isQuitPromptOpen {
@@ -709,16 +717,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.pulseStatusBadge()
     }
 
-    func toggleGridLayout() {
-        if !launcherView.isAllGamesOpen {
-            guard launcherView.canOpenAllGames else { return }
-            launcherView.enterAllGames(animated: true)
+    func toggleAllGames() {
+        if launcherView.isAllGamesOpen {
+            launcherView.exitAllGames(animated: true)
             return
         }
-        SoundFX.play(.expand)
-        Haptics.play(.tick)
-        let layout = libraryStore.toggleGridLayout()
-        launcherView.setGridLayout(layout)
+        guard launcherView.canOpenAllGames else { return }
+        launcherView.enterAllGames(animated: true)
     }
 
     private func launchSelected(fullscreenDirect: Bool) {

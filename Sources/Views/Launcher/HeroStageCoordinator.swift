@@ -84,7 +84,6 @@ final class HeroStageCoordinator {
     func bindCallbacks(
         onPlay: @escaping () -> Void,
         onOptions: @escaping () -> Void,
-        onQuit: @escaping () -> Void,
         onOpenDescription: @escaping () -> Void,
         onOpenScreenshot: @escaping (Int) -> Void,
         onNeedsAmbientFallback: @escaping (Bool) -> Void,
@@ -94,7 +93,6 @@ final class HeroStageCoordinator {
     ) {
         detailsView.onPlay = onPlay
         detailsView.onOptions = onOptions
-        detailsView.onQuit = onQuit
         detailsView.onOpenDescription = onOpenDescription
         detailsView.onOpenScreenshot = onOpenScreenshot
         self.onNeedsAmbientFallback = onNeedsAmbientFallback
@@ -453,7 +451,7 @@ final class HeroStageCoordinator {
                 Haptics.play(.bump)
             }
         case let (.actions(idx), .right):
-            let maxIdx = detailsView.isQuitButtonVisible ? 2 : 1
+            let maxIdx = detailsView.isOptionsButtonVisible ? 1 : 0
             if idx < maxIdx {
                 setFocusZone(.actions(idx + 1))
                 SoundFX.play(.hover)
@@ -573,14 +571,12 @@ final class HeroStageCoordinator {
         isHero: Bool,
         status: ControllerStatus?,
         onPlay: (() -> Void)?,
-        onOptions: (() -> Void)?,
-        onQuit: (() -> Void)? = nil
+        onOptions: (() -> Void)?
     ) -> Bool {
         guard isHero, isExpanded, let zone = focusZone else { return false }
         switch zone {
         case .actions(0): onPlay?()
         case .actions(1): onOptions?()
-        case .actions(2): onQuit?()
         case .actions: break
         case .readMore: openDescriptionModal(entry: entry, isHero: isHero, status: status)
         case let .screenshots(idx):

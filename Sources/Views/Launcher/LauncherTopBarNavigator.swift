@@ -26,7 +26,7 @@ final class LauncherTopBarNavigator {
 
     func focusFromGridUp() {
         if activeGameBar.isActiveVisible {
-            activeGameBar.setFocusedTarget(.resume)
+            activeGameBar.setFocusedTarget(.quit)
         } else {
             setSettingsFocused(true)
         }

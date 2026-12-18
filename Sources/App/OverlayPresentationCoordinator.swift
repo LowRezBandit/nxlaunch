@@ -68,7 +68,8 @@ final class OverlayPresentationCoordinator {
     ) {
         guard open != isGameOptionsOpen else { return }
         if open {
-            guard !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending,
+            guard !launchCoordinator.isLaunchPending,
+                  !launcherView.isActiveGameSelected,
                   let game = launcherView.selectedGame
             else {
                 SoundFX.play(.blocked)

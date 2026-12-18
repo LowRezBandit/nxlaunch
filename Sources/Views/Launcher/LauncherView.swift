@@ -85,7 +85,7 @@ final class LauncherView: NSView {
         homeShelf.itemCount(allGamesTile: allGamesTile)
     }
 
-    private var isAllGamesTileSelected: Bool {
+    var isAllGamesTileSelected: Bool {
         homeShelf.isAllGamesTileSelected(allGamesTile: allGamesTile)
     }
 
@@ -206,7 +206,6 @@ final class LauncherView: NSView {
         heroStage.bindCallbacks(
             onPlay: { [weak self] in self?.handlePrimaryConfirm() },
             onOptions: { [weak self] in self?.onGameOptionsAction?() },
-            onQuit: { [weak self] in self?.onQuitActiveGameAction?() },
             onOpenDescription: { [weak self] in
                 guard let self else { return }
                 heroStage.openDescriptionModal(
@@ -235,6 +234,7 @@ final class LauncherView: NSView {
         footerView.onSecondaryBack = { [weak self] in _ = self?.handleSecondaryBack() }
         footerView.onCardActivated = { [weak self] in self?.onCardActivated?() }
         footerView.onGameOptions = { [weak self] in self?.onGameOptionsAction?() }
+        footerView.onQuitActiveGame = { [weak self] in self?.onQuitActiveGameAction?() }
         footerView.onPageForward = { [weak self] in self?.pageSelection(1) }
         footerView.onSelectPage = { [weak self] page in self?.jumpToPage(page) }
         footerView.onQuit = { [weak self] in self?.onQuitAction?() }
@@ -398,16 +398,6 @@ final class LauncherView: NSView {
         }
     }
 
-    func setGridLayout(_ layout: GridLayout) {
-        let normalized = layout.normalized()
-        guard normalized != gridLayout else { return }
-        gridLayout = normalized
-        allGamesStage.setGridLayout(normalized)
-        rebuildFooter()
-        refreshStatusLabel()
-        pulseStatusBadge()
-    }
-
     func enterAllGames(animated: Bool) {
         guard !isAllGamesOpen, !isAllGamesTransitioning,
               allGamesTransition.allGames.count > LauncherState.homeShelfLimit
@@ -548,7 +538,7 @@ final class LauncherView: NSView {
         }
         if heroStage.handleExpandedConfirm(
             entry: selectedGame, isHero: !isAllGamesTileSelected, status: lastControllerStatus,
-            onPlay: onCardActivated, onOptions: onGameOptionsAction, onQuit: onQuitActiveGameAction
+            onPlay: onCardActivated, onOptions: onGameOptionsAction
         ) {
             return
         }
@@ -771,9 +761,6 @@ final class LauncherView: NSView {
         activeGameBar.setActiveGame(game, icon: game.flatMap { homeShelf.icon(for: $0) }, isPaused: isPaused)
         updateCardActiveBadges()
         heroStage.detailsView.setIsActiveGame(isActiveGameSelected)
-        if !isActiveGameSelected, case .actions(2) = heroStage.focusZone {
-            heroStage.collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: true)
-        }
         rebuildFooter()
     }
 
@@ -783,7 +770,7 @@ final class LauncherView: NSView {
         allGamesStage.updateActiveBadge(activeKey: activeKey, isPaused: isActiveGamePaused)
     }
 
-    private var isActiveGameSelected: Bool {
+    var isActiveGameSelected: Bool {
         guard let activeRunningGame, let selectedGame else { return false }
         return LauncherState.key(for: activeRunningGame) == LauncherState.key(for: selectedGame)
     }
@@ -801,6 +788,7 @@ final class LauncherView: NSView {
         if !emptyStateView.isHidden {
             emptyStateView.updateHints(glyphs: currentGlyphs, isControllerConnected: isControllerConnected)
         }
+        activeGameBar.updateHints(glyphs: currentGlyphs, isControllerConnected: isControllerConnected)
         overlays.updateHints(glyphs: currentGlyphs, isControllerConnected: isControllerConnected)
         refreshStatusLabel()
     }
@@ -930,23 +918,23 @@ final class LauncherView: NSView {
     }
 
     private func rebuildFooter() {
-        footerView.rebuildHints(
-            LauncherFooterView.HintContext(
-                sortMode: sortMode,
-                gridLayout: gridLayout,
-                isHeroExpanded: heroStage.isExpanded,
-                focusZone: heroStage.focusZone,
-                isPaginated: isPaginated,
-                hasGames: homeItemCount > 0,
-                isSettingsFocused: isSettingsFocused,
-                isActiveGameSelected: isActiveGameSelected,
-                isAllGamesOpen: isAllGamesOpen,
-                canOpenAllGames: canOpenAllGames,
-                isAllGamesTileSelected: isAllGamesTileSelected,
-                glyphs: currentGlyphs,
-                isControllerConnected: isControllerConnected
-            )
-        )
+        footerView.rebuildHints(.init(
+            sortMode: sortMode,
+            gridLayout: gridLayout,
+            isHeroExpanded: heroStage.isExpanded,
+            focusZone: heroStage.focusZone,
+            isPaginated: isPaginated,
+            hasGames: homeItemCount > 0,
+            isSettingsFocused: isSettingsFocused,
+            isActiveGameSelected: isActiveGameSelected,
+            hasActiveGame: activeRunningGame != nil,
+            isAllGamesOpen: isAllGamesOpen,
+            canOpenAllGames: canOpenAllGames,
+            isAllGamesTileSelected: isAllGamesTileSelected,
+            glyphs: currentGlyphs,
+            isControllerConnected: isControllerConnected
+        ))
+        activeGameBar.updateHints(glyphs: currentGlyphs, isControllerConnected: isControllerConnected)
         overlays.updateHints(glyphs: currentGlyphs, isControllerConnected: isControllerConnected)
     }
 }

@@ -46,9 +46,6 @@ struct LibraryStoreTests {
         store.recordPlayTime(key: "0100A", elapsed: 15)
         #expect(store.state.playTimeSeconds["0100A"] == 60)
 
-        #expect(store.toggleGridLayout() == .compact)
-        #expect(store.toggleGridLayout() == .cozy)
-
         store.completeOnboarding()
         #expect(store.state.hasCompletedOnboarding)
     }

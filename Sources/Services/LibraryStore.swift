@@ -50,13 +50,6 @@ final class LibraryStore {
         return state.sortMode
     }
 
-    @discardableResult
-    func toggleGridLayout() -> GridLayout {
-        state.gridLayout = state.gridLayout.toggled()
-        saveIfEnabled()
-        return state.gridLayout
-    }
-
     static func sorted(_ games: [GameEntry], state: LauncherState) -> [GameEntry] {
         switch state.sortMode {
         case .recent:

@@ -8,7 +8,6 @@ final class HeroDetailsView: NSView {
     private let actionsStack = NSStackView()
     private let playButton = HeroActionButton(title: "Play", symbol: "play.fill")
     private let optionsButton = HeroActionButton(title: nil, symbol: "slider.horizontal.3")
-    private let quitButton = HeroActionButton(title: nil, symbol: "stop.fill")
     private let statsStack = NSStackView()
     private let descriptionContainer = NSView()
     private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
@@ -25,19 +24,17 @@ final class HeroDetailsView: NSView {
 
     var onPlay: (() -> Void)?
     var onOptions: (() -> Void)?
-    var onQuit: (() -> Void)?
     var onOpenDescription: (() -> Void)?
     var onOpenScreenshot: ((Int) -> Void)?
 
-    var isQuitButtonVisible: Bool {
-        !quitButton.isHidden
+    var isOptionsButtonVisible: Bool {
+        !optionsButton.isHidden
     }
 
     func setIsActiveGame(_ active: Bool) {
         playButton.setTitle(active ? "Resume" : "Play")
         let hidden = actionsStack.isHidden
-        optionsButton.isHidden = hidden
-        quitButton.isHidden = hidden || !active
+        optionsButton.isHidden = hidden || active
     }
 
     override init(frame frameRect: NSRect) {
@@ -79,9 +76,6 @@ final class HeroDetailsView: NSView {
 
         playButton.onActivate = { [weak self] in self?.onPlay?() }
         optionsButton.onActivate = { [weak self] in self?.onOptions?() }
-        quitButton.onActivate = { [weak self] in self?.onQuit?() }
-        quitButton.toolTip = "Quit Game"
-        quitButton.isHidden = true
         moreButton.onActivate = { [weak self] in self?.onOpenDescription?() }
         moreButton.isHidden = true
 
@@ -107,9 +101,8 @@ final class HeroDetailsView: NSView {
         actionsStack.translatesAutoresizingMaskIntoConstraints = false
         actionsStack.addArrangedSubview(playButton)
         actionsStack.addArrangedSubview(optionsButton)
-        actionsStack.addArrangedSubview(quitButton)
         actionsStack.addArrangedSubview(statsStack)
-        actionsStack.setCustomSpacing(22, after: quitButton)
+        actionsStack.setCustomSpacing(22, after: optionsButton)
 
         descriptionContainer.translatesAutoresizingMaskIntoConstraints = false
 
@@ -207,9 +200,6 @@ final class HeroDetailsView: NSView {
         titleLabel.isHidden = false
         actionsStack.isHidden = !showActions
         optionsButton.isHidden = !showActions
-        if !showActions {
-            quitButton.isHidden = true
-        }
 
         let chips = metadata?.metadataChips ?? (fallbackSubtitle.map { [$0] } ?? [])
         let filteredChips = chips.filter { !$0.isEmpty }
@@ -378,8 +368,7 @@ final class HeroDetailsView: NSView {
 
     func setFocusedAction(_ index: Int?) {
         playButton.setFocused(index == 0)
-        optionsButton.setFocused(index == 1)
-        quitButton.setFocused(index == 2 && !quitButton.isHidden)
+        optionsButton.setFocused(index == 1 && !optionsButton.isHidden)
     }
 
     func setFocusedReadMore(_ focused: Bool) {

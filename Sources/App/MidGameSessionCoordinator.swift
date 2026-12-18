@@ -25,6 +25,7 @@ final class MidGameSessionCoordinator {
     private(set) var pendingSwitchGame: GameEntry?
     private(set) var isSwitchingGame = false
     private(set) var isQuittingActiveGame = false
+    private(set) var isConfirmingQuitActiveGame = false
     private var context: Context?
 
     func configure(_ context: Context) {
@@ -35,10 +36,12 @@ final class MidGameSessionCoordinator {
         isReturnedMidGame = false
         pendingSwitchGame = nil
         isQuittingActiveGame = false
+        isConfirmingQuitActiveGame = false
     }
 
     func clearPendingSwitch() {
         pendingSwitchGame = nil
+        isConfirmingQuitActiveGame = false
     }
 
     func quitPromptTitle(open: Bool) -> String {
@@ -48,6 +51,9 @@ final class MidGameSessionCoordinator {
               let running = context.launchCoordinator.activeGame
         else {
             return "Quit nxLaunch?"
+        }
+        if isConfirmingQuitActiveGame {
+            return "Quit \(running.title)?"
         }
         return "Quit \(running.title) and nxLaunch?"
     }
@@ -89,6 +95,7 @@ final class MidGameSessionCoordinator {
         guard let context, context.launchCoordinator.isGameRunning else { return }
         if context.isQuitPromptOpen() {
             pendingSwitchGame = nil
+            isConfirmingQuitActiveGame = false
             context.setQuitPromptOpen(false)
             context.launcherView().setQuitPromptVisible(false)
         }
@@ -104,6 +111,19 @@ final class MidGameSessionCoordinator {
         context.window()?.level = .normal
         NSApp.presentationOptions = []
         context.launchCoordinator.resumeActiveGame()
+    }
+
+    func requestQuitActiveGame() {
+        guard let context,
+              context.launchCoordinator.isGameRunning,
+              context.launchCoordinator.activeGame != nil
+        else { return }
+        SoundFX.play(.checkpoint)
+        Haptics.play(.tick)
+        pendingSwitchGame = nil
+        isConfirmingQuitActiveGame = true
+        context.setQuitPromptOpen(true)
+        context.launcherView().setQuitPromptVisible(true, title: quitPromptTitle(open: true))
     }
 
     func quitActiveGame() {
@@ -140,12 +160,20 @@ final class MidGameSessionCoordinator {
         SoundFX.play(.info)
         Haptics.play(.tick)
         pendingSwitchGame = nextGame
+        isConfirmingQuitActiveGame = false
         context.setQuitPromptOpen(true)
         context.launcherView().setSwitchPromptVisible(runningGame: runningGame, nextGame: nextGame)
     }
 
     func confirmQuitOrSwitch() {
         guard let context else { return }
+        if isConfirmingQuitActiveGame {
+            isConfirmingQuitActiveGame = false
+            context.setQuitPromptOpen(false)
+            context.launcherView().setQuitPromptVisible(false)
+            quitActiveGame()
+            return
+        }
         guard let nextGame = pendingSwitchGame else {
             SoundFX.play(.stop)
             if context.launchCoordinator.isGameRunning {

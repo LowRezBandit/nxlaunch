@@ -397,4 +397,81 @@ final class AudioOutputManager {
             throw AudioOutputError.operationFailed(status)
         }
     }
+
+    struct TemporaryAudioMute: Sendable {
+        let deviceID: AudioDeviceID
+        let previousVolume: Float32?
+    }
+
+    static func muteDefaultOutputTemporarily() async -> TemporaryAudioMute? {
+        await Task.detached(priority: .userInitiated) {
+            guard let deviceID = readDefaultOutputDeviceID() else { return nil }
+            var muteAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyMute,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            if isPropertySettable(deviceID, address: &muteAddr) {
+                var wasMuted: UInt32 = 0
+                var size = UInt32(MemoryLayout<UInt32>.size)
+                if AudioObjectGetPropertyData(deviceID, &muteAddr, 0, nil, &size, &wasMuted) == noErr {
+                    guard wasMuted == 0 else { return nil }
+                    var muted: UInt32 = 1
+                    if AudioObjectSetPropertyData(deviceID, &muteAddr, 0, nil, size, &muted) == noErr {
+                        return TemporaryAudioMute(deviceID: deviceID, previousVolume: nil)
+                    }
+                }
+            }
+            var volAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyVolumeScalar,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            if isPropertySettable(deviceID, address: &volAddr) {
+                var prevVol: Float32 = 0
+                var size = UInt32(MemoryLayout<Float32>.size)
+                if AudioObjectGetPropertyData(deviceID, &volAddr, 0, nil, &size, &prevVol) == noErr, prevVol > 0 {
+                    var zero: Float32 = 0
+                    if AudioObjectSetPropertyData(deviceID, &volAddr, 0, nil, size, &zero) == noErr {
+                        return TemporaryAudioMute(deviceID: deviceID, previousVolume: prevVol)
+                    }
+                }
+            }
+            return nil
+        }.value
+    }
+
+    nonisolated static func restoreTemporaryMute(_ token: TemporaryAudioMute) {
+        if let previous = token.previousVolume {
+            var addr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyVolumeScalar,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var value = previous
+            _ = AudioObjectSetPropertyData(
+                token.deviceID, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &value
+            )
+        } else {
+            var addr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyMute,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var unmuted: UInt32 = 0
+            _ = AudioObjectSetPropertyData(
+                token.deviceID, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &unmuted
+            )
+        }
+    }
+
+    private nonisolated static func isPropertySettable(
+        _ deviceID: AudioDeviceID,
+        address: inout AudioObjectPropertyAddress
+    ) -> Bool {
+        guard AudioObjectHasProperty(deviceID, &address) else { return false }
+        var settable: DarwinBoolean = false
+        let status = AudioObjectIsPropertySettable(deviceID, &address, &settable)
+        return status == noErr && settable.boolValue
+    }
 }

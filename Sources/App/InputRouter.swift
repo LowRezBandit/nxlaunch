@@ -15,18 +15,20 @@ protocol InputRouterDelegate: AnyObject {
     var isOnboardingOpen: Bool { get }
     var isFolderPickerOpen: Bool { get }
     var isLaunchActive: Bool { get }
+    var isGameRunning: Bool { get }
 
     func recordUserActivity()
     func dismissScreensaver()
     func presentScreensaver()
     func cancelActiveLaunch()
+    func quitActiveGame()
     func setQuitPrompt(_ open: Bool)
     func confirmQuitPrompt()
     func setSettingsOpen(_ open: Bool)
     func setGameOptionsOpen(_ open: Bool)
     func rescanGames(playFeedback: Bool)
     func toggleSortMode()
-    func toggleGridLayout()
+    func toggleAllGames()
     func handleControllerStatusChanged(_ status: ControllerStatus)
 }
 
@@ -82,7 +84,11 @@ final class InputRouter {
             guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
                   !d.isSettingsOpen, !d.launcherView.isModalOpen
             else { return }
-            d.setGameOptionsOpen(true)
+            if d.isGameRunning, d.launcherView.isActiveGameSelected || d.launcherView.isAllGamesTileSelected {
+                d.quitActiveGame()
+            } else {
+                d.setGameOptionsOpen(true)
+            }
         }
         controller.onRescan = { [weak self] in
             guard let d = self?.delegate else { return }
@@ -117,7 +123,7 @@ final class InputRouter {
                   !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
                   !d.isSettingsOpen, !d.isGameOptionsOpen, !d.launcherView.isModalOpen
             else { return }
-            d.toggleGridLayout()
+            d.toggleAllGames()
         }
         controller.onPageUp = { [weak self] in
             self?.handleControllerPage(-1)
@@ -393,7 +399,11 @@ final class InputRouter {
                 switch chars {
                 case "r": d.rescanGames(playFeedback: true)
                 case "o": d.setGameOptionsOpen(true)
-                case "g": d.toggleGridLayout()
+                case "q":
+                    if d.isGameRunning {
+                        d.quitActiveGame()
+                    }
+                case "g": d.toggleAllGames()
                 case "[": d.launcherView.pageSelection(-1)
                 case "]": d.launcherView.pageSelection(1)
                 case ",": d.setSettingsOpen(true)

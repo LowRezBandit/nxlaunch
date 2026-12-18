@@ -195,6 +195,14 @@ final class ActiveGameBarView: NSView {
         quitButton.updateScale(scale)
     }
 
+    func updateHints(glyphs: ControllerGlyphs, isControllerConnected: Bool) {
+        if isControllerConnected {
+            quitButton.configure(title: "Quit", symbol: glyphs.x)
+        } else {
+            quitButton.configure(title: "Quit (Q)", symbol: "xmark")
+        }
+    }
+
     func setFocusedTarget(_ target: FocusTarget) {
         focusedTarget = target
         resumeButton.setHighlighted(target == .resume)
@@ -371,6 +379,11 @@ private final class ActiveBarPillButton: NSView, HoverResettable {
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         applyStyle()
+    }
+
+    func configure(title: String, symbol: String) {
+        iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        label.stringValue = title
     }
 
     func updateScale(_ scale: CGFloat) {

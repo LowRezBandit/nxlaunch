@@ -97,7 +97,7 @@ final class AllGamesStageView: NSView {
         isActivePaused: Bool
     ) {
         self.sortMode = sortMode
-        self.gridLayout = gridLayout.normalized()
+        self.gridLayout = .cozy
 
         let layoutChanged = lastGridLayout != self.gridLayout
         let outcome = LauncherCardSync.sync(
@@ -148,18 +148,6 @@ final class AllGamesStageView: NSView {
 
         updateActiveBadge(activeKey: activeKey, isPaused: isActivePaused)
         updatePageIndicator()
-    }
-
-    func setGridLayout(_ layout: GridLayout) {
-        let normalized = layout.normalized()
-        guard normalized != gridLayout else { return }
-        gridLayout = normalized
-        lastGridSize = .zero
-        needsLayout = true
-        layoutSubtreeIfNeeded()
-        scrollToSelected(animated: false)
-        updatePageIndicator()
-        LauncherGridLayout.animateSortTransition(container: scrollController.gridContainer)
     }
 
     func setUseNeutralBorder(_ neutral: Bool, animated: Bool) {

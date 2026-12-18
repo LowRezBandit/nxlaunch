@@ -57,11 +57,11 @@ struct ActiveGameLifecycleTests {
         #expect(!card.isActiveBadgeVisible)
 
         let details = HeroDetailsView(frame: NSRect(x: 0, y: 0, width: 800, height: 400))
-        #expect(!details.isQuitButtonVisible)
+        #expect(details.isOptionsButtonVisible)
         details.setIsActiveGame(true)
-        #expect(details.isQuitButtonVisible)
+        #expect(!details.isOptionsButtonVisible)
         details.setIsActiveGame(false)
-        #expect(!details.isQuitButtonVisible)
+        #expect(details.isOptionsButtonVisible)
     }
 
     @MainActor
@@ -87,8 +87,11 @@ struct ActiveGameLifecycleTests {
         bar.setActiveGame(game)
 
         navigator.focusFromGridUp()
-        #expect(bar.focusedTarget == .resume)
+        #expect(bar.focusedTarget == .quit)
         #expect(!settingsFocused)
+
+        #expect(navigator.handleNavigation(.left, isRepeat: false))
+        #expect(bar.focusedTarget == .resume)
 
         #expect(navigator.handleNavigation(.right, isRepeat: false))
         #expect(bar.focusedTarget == .quit)

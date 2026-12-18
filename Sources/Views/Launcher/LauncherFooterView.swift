@@ -12,6 +12,7 @@ final class LauncherFooterView: NSView {
         let hasGames: Bool
         let isSettingsFocused: Bool
         var isActiveGameSelected: Bool = false
+        var hasActiveGame: Bool = false
         var isAllGamesOpen: Bool = false
         var canOpenAllGames: Bool = false
         var isAllGamesTileSelected: Bool = false
@@ -25,6 +26,7 @@ final class LauncherFooterView: NSView {
     var onSecondaryBack: (() -> Void)?
     var onCardActivated: (() -> Void)?
     var onGameOptions: (() -> Void)?
+    var onQuitActiveGame: (() -> Void)?
     var onPageForward: (() -> Void)?
     var onSelectPage: ((Int) -> Void)?
     var onQuit: (() -> Void)?
@@ -34,7 +36,6 @@ final class LauncherFooterView: NSView {
     private let bottomLeftStack = NSStackView()
     private let modeIconsStack = NSStackView()
     private let sortButton = FooterIconButton()
-    private let viewButton = FooterIconButton()
     private let footerStack = NSStackView()
     private let centerSlot = NSStackView()
     private let pageDotsView = PageIndicatorView()
@@ -95,7 +96,6 @@ final class LauncherFooterView: NSView {
         ])
 
         sortButton.onActivate = { [weak self] in self?.onToggleSort?() }
-        viewButton.onActivate = { [weak self] in self?.onToggleView?() }
 
         modeIconsStack.orientation = .horizontal
         modeIconsStack.spacing = 6
@@ -104,7 +104,6 @@ final class LauncherFooterView: NSView {
         modeIconsStack.setContentHuggingPriority(.required, for: .horizontal)
         modeIconsStack.setContentCompressionResistancePriority(.required, for: .horizontal)
         modeIconsStack.addArrangedSubview(sortButton)
-        modeIconsStack.addArrangedSubview(viewButton)
 
         bottomLeftStack.orientation = .horizontal
         bottomLeftStack.spacing = 14
@@ -248,9 +247,6 @@ final class LauncherFooterView: NSView {
         hasGames = context.hasGames
         let sortImage = HintStackBuilder.sortModeIcon(for: context.sortMode)
         sortButton.setImage(sortImage, tooltip: "Sort: \(context.sortMode.label) (Tab)")
-        viewButton.setImage(
-            HintStackBuilder.viewModeIcon(for: context.gridLayout), tooltip: "Switch View (G)"
-        )
 
         let shouldShowModeIcons = context.hasGames && context.isAllGamesOpen
         showModeIcons = shouldShowModeIcons
@@ -282,7 +278,6 @@ final class LauncherFooterView: NSView {
             let primaryLabel =
                 switch context.focusZone {
                 case .actions(1): "Game Options"
-                case .actions(2): "Quit Game"
                 case .readMore: "Read"
                 case .screenshots: "View"
                 default: playTitle
@@ -293,12 +288,16 @@ final class LauncherFooterView: NSView {
                     { [weak self] in self?.onPrimaryConfirm?() }
                 ),
             ]
+            let secondaryHint: (symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?) =
+                if context.isActiveGameSelected {
+                    (glyphs.x, "Quit Game", "Quit Game (Q)", { [weak self] in self?.onQuitActiveGame?() })
+                } else {
+                    (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                }
             if case .actions(1) = context.focusZone {
                 // Primary action already opens Game Options; avoid repeating it on X/O.
             } else {
-                footerHints.append(
-                    (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
-                )
+                footerHints.append(secondaryHint)
             }
             footerHints.append(
                 (glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() })
@@ -310,10 +309,17 @@ final class LauncherFooterView: NSView {
                 footerHints.append(
                     (glyphs.a, playTitle, "\(playTitle) (Return)", { [weak self] in self?.onCardActivated?() })
                 )
-                footerHints.append(
-                    (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
-                )
+                if context.isActiveGameSelected {
+                    footerHints.append(
+                        (glyphs.x, "Quit Game", "Quit Game (Q)", { [weak self] in self?.onQuitActiveGame?() })
+                    )
+                } else {
+                    footerHints.append(
+                        (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                    )
+                }
             }
+            footerHints.append((glyphs.grid, "Home", "Home (G)", { [weak self] in self?.onToggleView?() }))
             footerHints.append((glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() }))
         } else {
             footerHints = []
@@ -322,14 +328,25 @@ final class LauncherFooterView: NSView {
                     footerHints.append(
                         (glyphs.a, "All Games", "All Games (Return)", { [weak self] in self?.onPrimaryConfirm?() })
                     )
+                    if context.hasActiveGame {
+                        footerHints.append(
+                            (glyphs.x, "Quit Game", "Quit Game (Q)", { [weak self] in self?.onQuitActiveGame?() })
+                        )
+                    }
                 } else {
                     let playTitle = context.isActiveGameSelected ? "Resume" : "Play"
                     footerHints.append(
                         (glyphs.a, playTitle, "\(playTitle) (Return)", { [weak self] in self?.onCardActivated?() })
                     )
-                    footerHints.append(
-                        (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
-                    )
+                    if context.isActiveGameSelected {
+                        footerHints.append(
+                            (glyphs.x, "Quit Game", "Quit Game (Q)", { [weak self] in self?.onQuitActiveGame?() })
+                        )
+                    } else {
+                        footerHints.append(
+                            (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                        )
+                    }
                     if context.canOpenAllGames {
                         footerHints.append(
                             (glyphs.grid, "All Games", "All Games (G)", { [weak self] in self?.onToggleView?() })
