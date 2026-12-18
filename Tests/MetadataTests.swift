@@ -15,6 +15,8 @@ struct MetadataTests {
                 "releaseDate": 20170303,
                 "category": ["Action", "Adventure"],
                 "numberOfPlayers": 1,
+                "rating": 10,
+                "ratingContent": ["Fantasy Violence", "Mild Suggestive Themes"],
                 "description": "Step into a world of discovery.",
                 "bannerUrl": "https://img.example.com/botw_banner.jpg",
                 "screenshots": [
@@ -40,9 +42,12 @@ struct MetadataTests {
         #expect(botw.releaseYear == "2017")
         #expect(botw.categories == ["Action", "Adventure"])
         #expect(botw.numberOfPlayers == 1)
+        #expect(botw.minimumAge == 10)
+        #expect(botw.ageRatingCode == "E10+")
+        #expect(botw.ageRatingDescriptors == ["Fantasy Violence", "Mild Suggestive Themes"])
         #expect(botw.bannerURL?.absoluteString == "https://img.example.com/botw_banner.jpg")
         #expect(botw.screenshotURLs.count == 2)
-        #expect(botw.summaryLine == "Nintendo  ·  2017  ·  Action · Adventure  ·  1 Player")
+        #expect(botw.summaryLine == "Nintendo  ·  2017  ·  Action · Adventure  ·  1 Player  ·  ESRB E10+")
     }
 
     @Test("Parses Switch 2 Nintendo eShop HTML metadata, banner, and screenshots")
@@ -79,6 +84,9 @@ struct MetadataTests {
                   "releaseDateDisplay": "06/05/2025",
                   "tags": {"genres": [{"label": "Racing"}, {"label": "Multiplayer"}]},
                   "playerCount": "1 - 4",
+                  "esrbRating": {"code": "E", "label": "Everyone"},
+                  "esrbDescriptors": [{"label": "Mild Cartoon Violence"}, {"label": "mild cartoon violence"}],
+                  "interactiveElements": ["In-Game Purchases"],
                   "productGallery": [
                     {"resourceType": "video", "publicId": "store/software/switch2/70010000095431/Video/clip1"},
                     {"resourceType": "image", "publicId": "store/software/switch2/70010000095431/screenA"},
@@ -102,8 +110,86 @@ struct MetadataTests {
         #expect(meta.screenshotURLs.count == 2)
         #expect(meta.screenshotURLs[0].absoluteString == "https://assets.nintendo.com/image/upload/c_fill,w_1920/q_auto/f_jpg/store/software/switch2/70010000095431/screenA")
         #expect(meta.screenshotURLs[1].absoluteString == "https://assets.nintendo.com/image/upload/c_fill,w_1920/q_auto/f_jpg/store/software/switch2/70010000095431/screenB")
-        #expect(meta.summaryLine == "Nintendo  ·  2025  ·  Racing · Multiplayer  ·  1–4 Players")
-        #expect(meta.metadataChips == ["Nintendo", "2025", "Racing · Multiplayer", "1–4 Players"])
+        #expect(meta.summaryLine == "Nintendo  ·  2025  ·  Racing · Multiplayer  ·  1–4 Players  ·  ESRB E")
+        #expect(meta.metadataChips == ["Nintendo", "2025", "Racing · Multiplayer", "1–4 Players", "ESRB E"])
+        #expect(meta.minimumAge == 0)
+        #expect(meta.ageRatingCode == "E")
+        #expect(meta.ageRatingDescriptors == ["Mild Cartoon Violence", "In-Game Purchases"])
+    }
+
+    @Test("Falls back to linkedData contentRating when Apollo product omits esrbRating")
+    func parseLinkedDataContentRating() throws {
+        let html = """
+        <!DOCTYPE html><html><head>
+        <meta property="og:title" content="Metroid Prime 4"/>
+        <script id="__NEXT_DATA__" type="application/json">
+        {
+          "props": {
+            "pageProps": {
+              "linkedData": [
+                {
+                  "publisher": {"name": "Nintendo"},
+                  "contentRating": "ESRB T"
+                }
+              ],
+              "initialApolloState": {
+                "Product:1": {
+                  "applicationId": "0100000000001234"
+                }
+              }
+            }
+          }
+        }
+        </script>
+        </head><body></body></html>
+        """
+
+        let meta = try #require(GameMetadata.fromNintendoStoreHTML(html, titleID: "0100000000001234"))
+        #expect(meta.ageRatingCode == "T")
+        #expect(meta.minimumAge == 13)
+        #expect(meta.ageRatingDescriptors.isEmpty)
+    }
+
+    @Test("Normalizes ESRB codes, aliases, and TitleDB integer ratings")
+    func normalizeAgeRatings() {
+        #expect(AgeRatingNormalizer.normalize(code: "E") == NormalizedAgeRating(code: "E", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalize(code: "Everyone") == NormalizedAgeRating(code: "E", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalize(code: "ESRB E10+") == NormalizedAgeRating(code: "E10+", minimumAge: 10))
+        #expect(AgeRatingNormalizer.normalize(code: "Teen") == NormalizedAgeRating(code: "T", minimumAge: 13))
+        #expect(AgeRatingNormalizer.normalize(code: "Mature 17+") == NormalizedAgeRating(code: "M", minimumAge: 17))
+        #expect(AgeRatingNormalizer.normalize(code: "Adults Only 18+") == NormalizedAgeRating(code: "AO", minimumAge: 18))
+        #expect(AgeRatingNormalizer.normalize(code: "RP") == NormalizedAgeRating(code: "RP", minimumAge: nil))
+        #expect(AgeRatingNormalizer.normalize(code: "Rating Pending") == NormalizedAgeRating(code: "RP", minimumAge: nil))
+        #expect(AgeRatingNormalizer.normalize(code: "PEGI 12") == NormalizedAgeRating(code: "PEGI 12", minimumAge: 12))
+        #expect(AgeRatingNormalizer.normalize(code: "  ") == NormalizedAgeRating(code: nil, minimumAge: nil))
+
+        #expect(AgeRatingNormalizer.normalizeTitleDBRating(0) == NormalizedAgeRating(code: "E", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalizeTitleDBRating(6) == NormalizedAgeRating(code: "E", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalizeTitleDBRating(10) == NormalizedAgeRating(code: "E10+", minimumAge: 10))
+        #expect(AgeRatingNormalizer.normalizeTitleDBRating(13) == NormalizedAgeRating(code: "T", minimumAge: 13))
+        #expect(AgeRatingNormalizer.normalizeTitleDBRating(17) == NormalizedAgeRating(code: "M", minimumAge: 17))
+        #expect(AgeRatingNormalizer.normalizeTitleDBRating(18) == NormalizedAgeRating(code: "AO", minimumAge: 18))
+        #expect(AgeRatingNormalizer.normalizeTitleDBRating(nil) == NormalizedAgeRating(code: nil, minimumAge: nil))
+    }
+
+    @Test("Decodes legacy schema v6 GameMetadata JSON without rating fields")
+    func decodesLegacyMetadataWithoutRatingFields() throws {
+        let json = """
+        {
+            "schemaVersion": 6,
+            "titleID": "0100000000000001",
+            "name": "Legacy Game",
+            "categories": ["Action"],
+            "screenshotURLs": [],
+            "fetchedAt": 0
+        }
+        """
+        let data = try #require(json.data(using: .utf8))
+        let decoded = try JSONDecoder().decode(GameMetadata.self, from: data)
+        #expect(decoded.schemaVersion == 6)
+        #expect(decoded.minimumAge == nil)
+        #expect(decoded.ageRatingCode == nil)
+        #expect(decoded.ageRatingDescriptors.isEmpty)
     }
 
     @Test("Normalizes multiline descriptions into clean paragraphs")

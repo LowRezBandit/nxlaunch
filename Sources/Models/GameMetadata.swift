@@ -2,7 +2,7 @@ import Foundation
 
 /// Lightweight per-game metadata fetched directly from Nintendo eShop and cached locally by Title ID.
 struct GameMetadata: Codable, Equatable, Sendable {
-    static let currentSchemaVersion = 6
+    static let currentSchemaVersion = 7
 
     let schemaVersion: Int
     let titleID: String
@@ -12,6 +12,9 @@ struct GameMetadata: Codable, Equatable, Sendable {
     let releaseYearText: String?
     let categories: [String]
     let numberOfPlayers: Int?
+    let minimumAge: Int?
+    let ageRatingCode: String?
+    let ageRatingDescriptors: [String]
     let description: String?
     let bannerURL: URL?
     let screenshotURLs: [URL]
@@ -26,6 +29,9 @@ struct GameMetadata: Codable, Equatable, Sendable {
         releaseYearText: String? = nil,
         categories: [String] = [],
         numberOfPlayers: Int? = nil,
+        minimumAge: Int? = nil,
+        ageRatingCode: String? = nil,
+        ageRatingDescriptors: [String] = [],
         description: String?,
         bannerURL: URL?,
         screenshotURLs: [URL],
@@ -39,6 +45,9 @@ struct GameMetadata: Codable, Equatable, Sendable {
         self.releaseYearText = releaseYearText
         self.categories = categories
         self.numberOfPlayers = numberOfPlayers
+        self.minimumAge = minimumAge
+        self.ageRatingCode = ageRatingCode
+        self.ageRatingDescriptors = ageRatingDescriptors
         self.description = description
         self.bannerURL = bannerURL
         self.screenshotURLs = screenshotURLs
@@ -55,6 +64,9 @@ struct GameMetadata: Codable, Equatable, Sendable {
         releaseYearText = try container.decodeIfPresent(String.self, forKey: .releaseYearText)
         categories = try container.decodeIfPresent([String].self, forKey: .categories) ?? []
         numberOfPlayers = try container.decodeIfPresent(Int.self, forKey: .numberOfPlayers)
+        minimumAge = try container.decodeIfPresent(Int.self, forKey: .minimumAge)
+        ageRatingCode = try container.decodeIfPresent(String.self, forKey: .ageRatingCode)
+        ageRatingDescriptors = try container.decodeIfPresent([String].self, forKey: .ageRatingDescriptors) ?? []
         description = try container.decodeIfPresent(String.self, forKey: .description)
         bannerURL = try container.decodeIfPresent(URL.self, forKey: .bannerURL)
         screenshotURLs = try container.decodeIfPresent([URL].self, forKey: .screenshotURLs) ?? []
@@ -70,7 +82,9 @@ struct GameMetadata: Codable, Equatable, Sendable {
         return String(releaseDate / 10000)
     }
 
-    /// Individual metadata pill labels (publisher, year, genres, player count).
+    private static let esrbChipCodes: Set<String> = ["EC", "E", "E10+", "T", "M", "AO", "RP"]
+
+    /// Individual metadata pill labels (publisher, year, genres, player count, age rating).
     var metadataChips: [String] {
         var parts: [String] = []
         if let publisher, !publisher.isEmpty {
@@ -84,6 +98,12 @@ struct GameMetadata: Codable, Equatable, Sendable {
         }
         if let numberOfPlayers, numberOfPlayers > 0 {
             parts.append(numberOfPlayers == 1 ? "1 Player" : "1–\(numberOfPlayers) Players")
+        }
+        if let ageRatingCode, !ageRatingCode.isEmpty {
+            let chip = Self.esrbChipCodes.contains(ageRatingCode.uppercased())
+                ? "ESRB \(ageRatingCode)"
+                : ageRatingCode
+            parts.append(chip)
         }
         return parts
     }
@@ -147,6 +167,9 @@ struct GameMetadata: Codable, Equatable, Sendable {
             releaseYearText: nextDetails.releaseYear,
             categories: nextDetails.genres,
             numberOfPlayers: nextDetails.playerCount,
+            minimumAge: nextDetails.ageRating.minimumAge,
+            ageRatingCode: nextDetails.ageRating.code,
+            ageRatingDescriptors: nextDetails.ageRatingDescriptors,
             description: (description?.isEmpty == false) ? description : nil,
             bannerURL: bannerURL,
             screenshotURLs: screenshotURLs,
@@ -161,6 +184,12 @@ struct GameMetadata: Codable, Equatable, Sendable {
         let releaseDate = dict["releaseDate"] as? Int
         let categories = (dict["category"] as? [String]) ?? []
         let numberOfPlayers = dict["numberOfPlayers"] as? Int
+        let normalizedRating: NormalizedAgeRating = if let rawRating = dict["rating"] as? Int {
+            AgeRatingNormalizer.normalizeTitleDBRating(rawRating)
+        } else {
+            AgeRatingNormalizer.normalize(code: (dict["esrbRating"] as? String) ?? (dict["ratingCode"] as? String))
+        }
+        let descriptors = AgeRatingNormalizer.normalizeDescriptors((dict["ratingContent"] as? [String]) ?? [])
         let rawDescription = (dict["description"] as? String)?
             .replacingOccurrences(of: "\r\n", with: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -178,6 +207,9 @@ struct GameMetadata: Codable, Equatable, Sendable {
             releaseDate: releaseDate,
             categories: categories,
             numberOfPlayers: numberOfPlayers,
+            minimumAge: normalizedRating.minimumAge,
+            ageRatingCode: normalizedRating.code,
+            ageRatingDescriptors: descriptors,
             description: description,
             bannerURL: bannerURL,
             screenshotURLs: screenshotURLs,
@@ -360,6 +392,8 @@ struct GameMetadata: Codable, Equatable, Sendable {
         var releaseYear: String?
         var genres: [String] = []
         var playerCount: Int?
+        var ageRating = NormalizedAgeRating(code: nil, minimumAge: nil)
+        var ageRatingDescriptors: [String] = []
         var screenshotURLs: [URL] = []
     }
 
@@ -422,6 +456,8 @@ struct GameMetadata: Codable, Equatable, Sendable {
                     let digits = players.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
                     details.playerCount = digits.max()
                 }
+                details.ageRating = extractESRBFromApolloProduct(product)
+                details.ageRatingDescriptors = extractDescriptorsFromApolloProduct(product)
                 if let gallery = product["productGallery"] as? [[String: Any]] {
                     for item in gallery {
                         guard (item["resourceType"] as? String) == "image",
@@ -459,6 +495,11 @@ struct GameMetadata: Codable, Equatable, Sendable {
                 {
                     details.playerCount = (numPlayers["maxValue"] as? Int) ?? (numPlayers["minValue"] as? Int)
                 }
+                if details.ageRating.code == nil,
+                   let contentRating = gameLD["contentRating"] as? String
+                {
+                    details.ageRating = AgeRatingNormalizer.normalize(code: contentRating)
+                }
             }
             if details.screenshotURLs.count < screenshotLimit, linkedData.count > 1,
                let galleryLD = linkedData[1] as? [[String: Any]]
@@ -484,6 +525,48 @@ struct GameMetadata: Codable, Equatable, Sendable {
         }
 
         return details
+    }
+
+    private static func extractESRBFromApolloProduct(_ product: [String: Any]) -> NormalizedAgeRating {
+        if let esrbDict = product["esrbRating"] as? [String: Any] {
+            let rawCode = (esrbDict["code"] as? String)
+                ?? (esrbDict["label"] as? String)
+                ?? (esrbDict["name"] as? String)
+                ?? (esrbDict["shortDescription"] as? String)
+                ?? (esrbDict["rating"] as? String)
+            return AgeRatingNormalizer.normalize(code: rawCode)
+        }
+        if let esrbString = (product["esrbRating"] as? String) ?? (product["contentRating"] as? String) {
+            return AgeRatingNormalizer.normalize(code: esrbString)
+        }
+        if let ageInt = product["rating"] as? Int {
+            return AgeRatingNormalizer.normalizeTitleDBRating(ageInt)
+        }
+        return NormalizedAgeRating(code: nil, minimumAge: nil)
+    }
+
+    private static func extractDescriptorsFromApolloProduct(_ product: [String: Any]) -> [String] {
+        var rawDescriptors: [String] = []
+        let candidateKeys = ["esrbDescriptors", "interactiveElements", "ratingDescriptors"]
+        for key in candidateKeys {
+            rawDescriptors.append(contentsOf: extractStringLabels(from: product[key]))
+        }
+        if let esrbDict = product["esrbRating"] as? [String: Any] {
+            rawDescriptors.append(contentsOf: extractStringLabels(from: esrbDict["descriptors"]))
+        }
+        return AgeRatingNormalizer.normalizeDescriptors(rawDescriptors)
+    }
+
+    private static func extractStringLabels(from value: Any?) -> [String] {
+        if let strings = value as? [String] {
+            return strings
+        }
+        if let objects = value as? [[String: Any]] {
+            return objects.compactMap { obj in
+                (obj["label"] as? String) ?? (obj["name"] as? String) ?? (obj["description"] as? String)
+            }
+        }
+        return []
     }
 
     private static func decodeHTMLEntities(_ text: String) -> String {
