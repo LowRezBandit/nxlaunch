@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Simplified Home <> All Games Switching** Removed the 5x4 grid view in the **All Games** view to allow **Select** (`G`) to instantly return to the Home self.
 - **Streamlined Quitting an Active Game** When using Quick-Return to go back to the Home shelf, players can now quit the active game by pressing **X** (`O`) with a confirmation. Players are no longer blocked from other games Options Menu while a game is active, and can freely change game options, launch a game with a quit confirmation for the current active game.
+- **Return Player to Slot 0 on Home Shelf After Quitting a New Games** If a player quits or uses Quick-Return from an previously unplayed game, they are returned to slot 0 of the Home shelf, and the Home self is refreshed with the new game placed into slot 0.
+- **More Accurate Color Extraction from Game Icons** Accent plus primary, secondary, and tertiary colors are now extracted from game icons for use across the nxLaunch UI and screensavers. Previous method only extracted an average color and accent. Applied to `Kaleidoscope` screensaver for enhanced player comfort.
 
 ### Fixed
 
