@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-19
+
 ### Changed
 
 - **Simplified Home <> All Games Switching** Removed the 5x4 grid view in the **All Games** view to allow **Select** (`G`) to instantly return to the Home self.
@@ -16,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Active Game Audio Buffer Burst on Quit** When quitting a game from the Home shelf, sometimes the audio buffer from the active game would cause a momentary burst of noise when (`SIGSTOP`) is sent. Created a temporary mute on the main audio output device during this process to prevent player discomfort.
+- **Duplicate Key Bug Dropping Game from sorted All Games View** When sorting games in All Games view, some slop code in `LauncherCardSync` would duplicate game key ID on occasion, booting a game from the grid, leaving an empty slot. Deslopped the code, now working.
 
 ## [1.7.0] - 2026-12-16
 
