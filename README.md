@@ -170,9 +170,9 @@ Turning your Switch dumps into a polished living-room library takes just two app
       <td>Click Sort / <kbd>⇥ Tab</kbd></td>
     </tr>
     <tr>
-      <td><strong>All Games / Grid</strong> (<code>Grid M/S</code>)</td>
+      <td><strong>Jump to All Games / Home</strong></td>
       <td><kbd>⧉ Options</kbd> / <kbd>Ⓡ3</kbd></td>
-      <td>Click View / <kbd>G</kbd></td>
+      <td>Click Home / All Games / <kbd>G</kbd></td>
     </tr>
     <tr>
       <td><strong>Rescan Library</strong></td>
