@@ -23,6 +23,7 @@ Resources/AppIcon.icns
 Resources/Assets.xcassets/AppIcon.appiconset/*.png
 
 # Internal dev reports, plans & AI tooling
+.zed/
 dev-docs/
 GEMINI.md
 .impeccable/
