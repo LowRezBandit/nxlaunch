@@ -46,7 +46,12 @@ struct ScreensaverPalette {
         return (normalizedPrimary, resolvedSecondary, resolvedTertiary)
     }
 
-    private static func warmGuardedHue(base: CGFloat, offset: CGFloat) -> CGFloat {
+    /// Picks one of the available icon colors (`primary`, `secondary`, `tertiary`) at random.
+    func randomColor() -> NSColor {
+        [primary, secondary, tertiary].compactMap { $0 }.randomElement() ?? primary
+    }
+
+    static func warmGuardedHue(base: CGFloat, offset: CGFloat) -> CGFloat {
         var shifted = ((base + offset).truncatingRemainder(dividingBy: 1.0) + 1.0)
             .truncatingRemainder(dividingBy: 1.0)
         if base <= 0.12 || base >= 0.90 {

@@ -17,7 +17,7 @@ final class WavesRenderer: ScreensaverRenderer {
     private var waveNodes: [WaveNode] = []
 
     func build(in context: ScreensaverRenderContext) {
-        build(bounds: context.bounds, accent: context.palette.primary)
+        build(bounds: context.bounds, accent: context.palette.randomColor())
     }
 
     func build(bounds: CGRect, accent: NSColor) {
@@ -120,7 +120,7 @@ final class WavesRenderer: ScreensaverRenderer {
     }
 
     func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
-        updatePalette(accent: palette.primary, animated: animated)
+        updatePalette(accent: palette.randomColor(), animated: animated)
     }
 
     func updatePalette(accent: NSColor, animated: Bool) {
@@ -128,26 +128,26 @@ final class WavesRenderer: ScreensaverRenderer {
 
         let palette: [NSColor] = [
             NSColor(
-                hue: (h + 0.92).truncatingRemainder(dividingBy: 1.0),
+                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: -0.08),
                 saturation: min(s * 1.05, 1),
                 brightness: b * 0.72,
                 alpha: 1
             ),
             NSColor(
-                hue: (h + 0.96).truncatingRemainder(dividingBy: 1.0),
+                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: -0.04),
                 saturation: s,
                 brightness: b * 0.88,
                 alpha: 1
             ),
             NSColor(hue: h, saturation: s, brightness: b, alpha: 1),
             NSColor(
-                hue: (h + 0.05).truncatingRemainder(dividingBy: 1.0),
+                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: 0.05),
                 saturation: s * 0.92,
                 brightness: min(b * 1.08, 1),
                 alpha: 1
             ),
             NSColor(
-                hue: (h + 0.09).truncatingRemainder(dividingBy: 1.0),
+                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: 0.09),
                 saturation: s * 0.68,
                 brightness: min(b * 1.18, 1),
                 alpha: 1

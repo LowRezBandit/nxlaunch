@@ -197,4 +197,46 @@ struct ScreensaverRendererTests {
         #expect(updatedCGColors.contains { $0 == resolvedNext.secondary.cgColor })
         #expect(updatedCGColors.contains { $0 == resolvedNext.tertiary.cgColor })
     }
+
+    @MainActor
+    @Test("ScreensaverPalette.randomColor selects from available colors and WavesRenderer avoids red-to-purple wrap")
+    func wavesRandomColorAndWarmGuard() {
+        let primary = NSColor(calibratedRed: 0.92, green: 0.08, blue: 0.08, alpha: 1)
+        let secondary = NSColor(calibratedRed: 0.95, green: 0.55, blue: 0.08, alpha: 1)
+        let tertiary = NSColor(calibratedRed: 0.95, green: 0.80, blue: 0.10, alpha: 1)
+        let palette = ScreensaverPalette(primary: primary, secondary: secondary, tertiary: tertiary)
+
+        for _ in 0 ..< 20 {
+            let picked = palette.randomColor()
+            #expect(picked == primary || picked == secondary || picked == tertiary)
+        }
+
+        let waves = WavesRenderer()
+        waves.build(
+            in: ScreensaverRenderContext(
+                bounds: CGRect(x: 0, y: 0, width: 1280, height: 800),
+                items: [],
+                resolvedIcons: [:],
+                spotlightItem: nil,
+                palette: palette,
+                allowNetwork: false,
+                spotlightStage: SpotlightStageLayer()
+            )
+        )
+        let layers = waves.rootLayer.sublayers ?? []
+        #expect(layers.count == 10)
+        for case let shape as CAShapeLayer in layers {
+            if let stroke = shape.strokeColor, let nsStroke = NSColor(cgColor: stroke)?.usingColorSpace(.sRGB) {
+                #expect(!(0.80 ..< 0.96).contains(nsStroke.hueComponent))
+            }
+        }
+
+        // Also verify pure-red base never wraps into purple or yellow-green.
+        waves.updatePalette(accent: primary, animated: false)
+        for case let shape as CAShapeLayer in waves.rootLayer.sublayers ?? [] {
+            if let stroke = shape.strokeColor, let nsStroke = NSColor(cgColor: stroke)?.usingColorSpace(.sRGB) {
+                #expect(nsStroke.hueComponent <= 0.14 || nsStroke.hueComponent >= 0.96)
+            }
+        }
+    }
 }
