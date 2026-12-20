@@ -11,8 +11,16 @@ enum HeroFocusZone {
 final class HeroStageCoordinator {
     let backdropView = HeroBackdropView()
     let detailsView = HeroDetailsView()
-    let screenshotLightbox = ScreenshotLightboxView()
-    let descriptionModal = DescriptionModalView()
+    private let mediaLoader = HeroMediaLoader()
+    private let modalPresenter = HeroModalPresenter()
+
+    var screenshotLightbox: ScreenshotLightboxView {
+        modalPresenter.screenshotLightbox
+    }
+
+    var descriptionModal: DescriptionModalView {
+        modalPresenter.descriptionModal
+    }
 
     var detailsLeadingConstraint: NSLayoutConstraint?
     var detailsTopConstraint: NSLayoutConstraint?
@@ -24,13 +32,6 @@ final class HeroStageCoordinator {
     private(set) var activeScreenshots: [NSImage] = []
     private var activeTotalScreenshotCount = 0
     private var activeTitleID: String?
-    private var artworkTask: Task<Void, Never>?
-    private var allGamesPool: [GameEntry] = []
-    private var allGamesKeysSignature: [String] = []
-    private var cachedAllGamesMosaic: NSImage?
-    private var mosaicTask: Task<Void, Never>?
-    private var cachedSquircleMosaic: NSImage?
-    private var squircleTask: Task<Void, Never>?
 
     var metadataByTitleID: [String: GameMetadata] = [:]
     var lastPlayedByKey: [String: Double] = [:]
@@ -41,11 +42,11 @@ final class HeroStageCoordinator {
     var lastNavDirection: CGFloat = 0
 
     var isModalOpen: Bool {
-        !screenshotLightbox.isHidden || !descriptionModal.isHidden
+        modalPresenter.isModalOpen
     }
 
     var hasActiveArtworkTask: Bool {
-        artworkTask != nil
+        mediaLoader.hasActiveArtworkTask
     }
 
     var onNeedsAmbientFallback: ((_ animated: Bool) -> Void)?
@@ -70,15 +71,7 @@ final class HeroStageCoordinator {
     }
 
     func installModals(in host: NSView) {
-        for overlay in [descriptionModal, screenshotLightbox] {
-            host.addSubview(overlay)
-            NSLayoutConstraint.activate([
-                overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-                overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-                overlay.topAnchor.constraint(equalTo: host.topAnchor),
-                overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor),
-            ])
-        }
+        modalPresenter.install(in: host)
     }
 
     func bindCallbacks(
@@ -103,66 +96,22 @@ final class HeroStageCoordinator {
         descriptionModal.onClose = { [weak self] in self?.closeDescriptionModal() }
     }
 
-    deinit {
-        artworkTask?.cancel()
-        mosaicTask?.cancel()
-        squircleTask?.cancel()
-    }
-
     func cancelTasks() {
-        artworkTask?.cancel()
-        artworkTask = nil
-        mosaicTask?.cancel()
-        mosaicTask = nil
-        squircleTask?.cancel()
-        squircleTask = nil
+        mediaLoader.cancelAllTasks()
     }
 
     func setAllGamesPool(_ games: [GameEntry]) {
-        let nextSignature = games.map { LauncherState.key(for: $0) }
-        allGamesPool = games
-        if nextSignature != allGamesKeysSignature {
-            allGamesKeysSignature = nextSignature
-            cachedAllGamesMosaic = nil
-            mosaicTask?.cancel()
-            mosaicTask = nil
-        }
-        if games.count > LauncherState.homeShelfLimit {
-            prewarmAllGamesMosaicIfNeeded()
-        }
-    }
-
-    private func prewarmAllGamesMosaicIfNeeded(direction: CGFloat = 0) {
-        if backdropEnabled {
-            guard cachedAllGamesMosaic == nil, mosaicTask == nil, !allGamesPool.isEmpty else { return }
-            let pool = allGamesPool
-            mosaicTask = Task { @MainActor [weak self] in
-                let mosaic = await AllGamesMosaicBuilder.build(from: pool)
-                guard let self, !Task.isCancelled else { return }
-                mosaicTask = nil
-                cachedAllGamesMosaic = mosaic
-                if let mosaic, backdropEnabled, isHeroLayoutProvider?() == true,
-                   currentSelectedTitleIDProvider?() == nil
-                {
-                    backdropView.setVisible(true, image: mosaic, animated: true, direction: direction, useScrim: true)
-                }
+        mediaLoader.setAllGamesPool(
+            games,
+            backdropEnabled: backdropEnabled,
+            isHeroLayout: { [weak self] in self?.isHeroLayoutProvider?() == true },
+            currentSelectedTitleID: { [weak self] in self?.currentSelectedTitleIDProvider?() },
+            onMosaicReady: { [weak self] image, useScrim, direction in
+                self?.backdropView.setVisible(
+                    true, image: image, animated: true, direction: direction, useScrim: useScrim
+                )
             }
-        } else {
-            guard cachedSquircleMosaic == nil, squircleTask == nil else { return }
-            squircleTask = Task { @MainActor [weak self] in
-                let pattern = await AllGamesMosaicBuilder.buildSquirclePattern()
-                guard let self, !Task.isCancelled else { return }
-                squircleTask = nil
-                cachedSquircleMosaic = pattern
-                if let pattern, !backdropEnabled, isHeroLayoutProvider?() == true,
-                   currentSelectedTitleIDProvider?() == nil
-                {
-                    backdropView.setVisible(
-                        true, image: pattern, animated: true, direction: direction, useScrim: false
-                    )
-                }
-            }
-        }
+        )
     }
 
     func resetActiveTitle() {
@@ -192,12 +141,7 @@ final class HeroStageCoordinator {
         activeScreenshots = []
         activeTotalScreenshotCount = 0
         collapseDeepDive(cards: cards, selectedIndex: 0, animated: false)
-        if !screenshotLightbox.isHidden {
-            screenshotLightbox.dismiss()
-        }
-        if !descriptionModal.isHidden {
-            descriptionModal.dismiss()
-        }
+        modalPresenter.dismissAll()
         detailsView.clearImages()
         backdropView.setVisible(false, image: nil, animated: false)
     }
@@ -215,8 +159,7 @@ final class HeroStageCoordinator {
                 awaitingInitialBackdrop = false
                 onNeedsAmbientFallback?(animated)
             }
-            artworkTask?.cancel()
-            artworkTask = nil
+            mediaLoader.cancelArtworkTask()
             activeTitleID = nil
             activeScreenshots = []
             activeTotalScreenshotCount = 0
@@ -226,14 +169,23 @@ final class HeroStageCoordinator {
             detailsView.clearImages()
             let navDir = lastNavDirection
             lastNavDirection = 0
-            let targetImage = backdropEnabled ? cachedAllGamesMosaic : cachedSquircleMosaic
-            if let image = targetImage {
+            if let image = mediaLoader.cachedMosaic(backdropEnabled: backdropEnabled) {
                 backdropView.setVisible(
                     true, image: image, animated: animated, direction: navDir, useScrim: backdropEnabled
                 )
             } else {
                 backdropView.setVisible(false, image: nil, animated: animated)
-                prewarmAllGamesMosaicIfNeeded(direction: navDir)
+                mediaLoader.prewarmMosaicIfNeeded(
+                    backdropEnabled: backdropEnabled,
+                    direction: navDir,
+                    isHeroLayout: { [weak self] in self?.isHeroLayoutProvider?() == true },
+                    currentSelectedTitleID: { [weak self] in self?.currentSelectedTitleIDProvider?() },
+                    onReady: { [weak self] image, useScrim, direction in
+                        self?.backdropView.setVisible(
+                            true, image: image, animated: true, direction: direction, useScrim: useScrim
+                        )
+                    }
+                )
             }
             return
         }
@@ -301,30 +253,19 @@ final class HeroStageCoordinator {
         collapseDeepDive(cards: cards, selectedIndex: selectedIndex, animated: false)
         activeScreenshots = []
         activeTotalScreenshotCount = 0
-        artworkTask?.cancel()
-        let allowNet = onlineMetadataEnabled
-        artworkTask = Task { [weak self] in
-            let artwork: (banner: NSImage?, screenshots: [NSImage])
-            if let cached = await MetadataService.shared.cachedArtwork(for: titleID) {
-                artwork = cached
-            } else {
-                if animated {
-                    try? await Task.sleep(nanoseconds: 35_000_000)
-                }
-                guard !Task.isCancelled else { return }
-                artwork = await MetadataService.shared.loadArtwork(for: titleID, allowNetwork: allowNet)
-            }
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self else { return }
-                self.finishArtworkLoad(
+        mediaLoader.loadArtwork(
+            for: titleID,
+            allowNetwork: onlineMetadataEnabled,
+            animated: animated,
+            onLoaded: { [weak self] artwork in
+                self?.finishArtworkLoad(
                     artwork: artwork,
                     titleID: titleID,
                     meta: meta,
                     navDir: navDir
                 )
             }
-        }
+        )
     }
 
     var currentSelectedTitleIDProvider: (() -> String?)?
@@ -530,15 +471,11 @@ final class HeroStageCoordinator {
         if isHero, isExpanded {
             setFocusZone(.readMore)
         }
-        SoundFX.play(.expand)
-        Haptics.play(.tick)
-        descriptionModal.present(title: entry.title, description: desc, status: status)
+        modalPresenter.openDescriptionModal(title: entry.title, description: desc, status: status)
     }
 
     func closeDescriptionModal() {
-        SoundFX.play(.collapse)
-        Haptics.play(.tick)
-        descriptionModal.dismiss()
+        modalPresenter.closeDescriptionModal()
     }
 
     func openScreenshotLightbox(at index: Int, isHero: Bool, status: ControllerStatus?) {
@@ -546,24 +483,18 @@ final class HeroStageCoordinator {
         if isHero, isExpanded {
             setFocusZone(.screenshots(index))
         }
-        SoundFX.play(.expand)
-        Haptics.play(.tick)
-        screenshotLightbox.present(
-            ScreenshotLightboxView.PresentationRequest(
-                images: activeScreenshots,
-                totalCount: activeTotalScreenshotCount,
-                index: index,
-                titleID: activeTitleID ?? "",
-                allowNetwork: onlineMetadataEnabled,
-                status: status
-            )
+        modalPresenter.openScreenshotLightbox(
+            at: index,
+            screenshots: activeScreenshots,
+            totalCount: activeTotalScreenshotCount,
+            titleID: activeTitleID ?? "",
+            allowNetwork: onlineMetadataEnabled,
+            status: status
         )
     }
 
     func closeScreenshotLightbox() {
-        SoundFX.play(.collapse)
-        Haptics.play(.tick)
-        screenshotLightbox.dismiss()
+        modalPresenter.closeScreenshotLightbox()
     }
 
     func handleExpandedConfirm(
@@ -606,22 +537,6 @@ final class HeroStageCoordinator {
     }
 
     func handleModalNavigation(_ dir: NavDirection) -> Bool {
-        if !screenshotLightbox.isHidden {
-            if dir == .left {
-                screenshotLightbox.step(-1)
-            } else if dir == .right {
-                screenshotLightbox.step(1)
-            }
-            return true
-        }
-        if !descriptionModal.isHidden {
-            if dir == .up {
-                descriptionModal.scrollBy(-64)
-            } else if dir == .down {
-                descriptionModal.scrollBy(64)
-            }
-            return true
-        }
-        return false
+        modalPresenter.handleModalNavigation(dir)
     }
 }

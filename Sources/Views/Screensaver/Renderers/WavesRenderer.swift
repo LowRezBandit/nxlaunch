@@ -1,7 +1,8 @@
 import AppKit
 import QuartzCore
 
-final class WavesRenderer {
+/// Layered sine-wave ribbons with glowing crests.
+final class WavesRenderer: ScreensaverRenderer {
     private struct WaveNode {
         let fillLayer: CAShapeLayer
         let crestLayer: CAShapeLayer
@@ -12,8 +13,12 @@ final class WavesRenderer {
         let phase: CGFloat
     }
 
-    let layer = CALayer()
+    let rootLayer = CALayer()
     private var waveNodes: [WaveNode] = []
+
+    func build(in context: ScreensaverRenderContext) {
+        build(bounds: context.bounds, accent: context.palette.primary)
+    }
 
     func build(bounds: CGRect, accent: NSColor) {
         CATransaction.begin()
@@ -31,7 +36,7 @@ final class WavesRenderer {
         for spec in specs {
             let fillLayer = CAShapeLayer()
             fillLayer.strokeColor = nil
-            layer.addSublayer(fillLayer)
+            rootLayer.addSublayer(fillLayer)
 
             let crestLayer = CAShapeLayer()
             crestLayer.fillColor = nil
@@ -39,7 +44,7 @@ final class WavesRenderer {
             crestLayer.shadowRadius = 10
             crestLayer.shadowOpacity = 0.65
             crestLayer.shadowOffset = .zero
-            layer.addSublayer(crestLayer)
+            rootLayer.addSublayer(crestLayer)
 
             waveNodes.append(
                 WaveNode(
@@ -60,6 +65,7 @@ final class WavesRenderer {
     }
 
     func layout(in bounds: CGRect) {
+        rootLayer.frame = bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for wave in waveNodes {
@@ -67,6 +73,10 @@ final class WavesRenderer {
             wave.crestLayer.frame = bounds
         }
         CATransaction.commit()
+    }
+
+    func step(frame: ScreensaverFrameContext) {
+        step(now: frame.now, width: frame.width, height: frame.height)
     }
 
     func step(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
@@ -107,6 +117,10 @@ final class WavesRenderer {
             wave.fillLayer.path = fillPath
         }
         CATransaction.commit()
+    }
+
+    func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
+        updatePalette(accent: palette.primary, animated: animated)
     }
 
     func updatePalette(accent: NSColor, animated: Bool) {

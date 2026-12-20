@@ -1,7 +1,8 @@
 import AppKit
 import QuartzCore
 
-final class MosaicWallRenderer {
+/// Perspective-tilted wall of pulsing game icon tiles.
+final class MosaicWallRenderer: ScreensaverRenderer {
     private struct TileNode {
         let container: CALayer
         let iconLayer: CALayer
@@ -10,9 +11,14 @@ final class MosaicWallRenderer {
         var pulseProgress: CGFloat
     }
 
-    let perspectiveLayer = CALayer()
+    let rootLayer = CALayer()
+    var showsSpotlightStage: Bool {
+        false
+    }
+
+    private let perspectiveLayer = CALayer()
     private let wallLayer = CALayer()
-    let scrimLayer = CAGradientLayer()
+    private let scrimLayer = CAGradientLayer()
     private var tiles: [TileNode] = []
     private var pulseElapsed: CFTimeInterval = 0
     private var panTime: CFTimeInterval = 0
@@ -31,10 +37,20 @@ final class MosaicWallRenderer {
         scrimLayer.locations = [0.0, 0.36, 1.0]
         scrimLayer.startPoint = CGPoint(x: 0.2, y: 0.0)
         scrimLayer.endPoint = CGPoint(x: 0.75, y: 0.85)
+
+        rootLayer.addSublayer(perspectiveLayer)
+        rootLayer.addSublayer(scrimLayer)
     }
 
     func layout(in bounds: CGRect) {
+        rootLayer.frame = bounds
+        perspectiveLayer.frame = bounds
         scrimLayer.frame = bounds
+    }
+
+    func build(in context: ScreensaverRenderContext) {
+        layout(in: context.bounds)
+        build(bounds: context.bounds, items: context.items, resolvedIcons: context.resolvedIcons)
     }
 
     func build(
@@ -107,7 +123,7 @@ final class MosaicWallRenderer {
                 if itemIndex >= 0, let icon = resolvedIcons[itemIndex] {
                     iconLayer.contents = icon
                 } else if items.isEmpty {
-                    iconLayer.contents = NSApp.applicationIconImage
+                    iconLayer.contents = NSApplication.shared.applicationIconImage
                 }
 
                 let tintLayer = CALayer()
@@ -149,8 +165,22 @@ final class MosaicWallRenderer {
         let height: CGFloat
         let items: [ScreensaverGameItem]
         let resolvedIcons: [Int: NSImage]
-        let resolvedAccents: [Int: NSColor]
-        let fallbackAccent: NSColor
+        let resolvedPrimaries: [Int: NSColor]
+        let fallbackPrimary: NSColor
+    }
+
+    func step(frame: ScreensaverFrameContext) {
+        step(
+            StepContext(
+                dt: frame.dt,
+                width: frame.width,
+                height: frame.height,
+                items: frame.items,
+                resolvedIcons: frame.resolvedIcons,
+                resolvedPrimaries: frame.resolvedPrimaries,
+                fallbackPrimary: frame.currentPalette.primary
+            )
+        )
     }
 
     func step(_ context: StepContext) {
@@ -159,8 +189,8 @@ final class MosaicWallRenderer {
         let height = context.height
         let items = context.items
         let resolvedIcons = context.resolvedIcons
-        let resolvedAccents = context.resolvedAccents
-        let fallbackAccent = context.fallbackAccent
+        let resolvedPrimaries = context.resolvedPrimaries
+        let fallbackPrimary = context.fallbackPrimary
         panTime += dt
         pulseElapsed += dt
 
@@ -190,14 +220,14 @@ final class MosaicWallRenderer {
             let progress = tiles[idx].pulseProgress
             let glow = sin(progress * .pi)
             let itemIdx = tiles[idx].itemIndex
-            let accent = (itemIdx >= 0 ? resolvedAccents[itemIdx] : nil) ?? fallbackAccent
+            let primary = (itemIdx >= 0 ? resolvedPrimaries[itemIdx] : nil) ?? fallbackPrimary
 
             let scale = 1.0 + 0.09 * glow
             tiles[idx].container.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
             tiles[idx].container.zPosition = glow * 20
-            tiles[idx].container.shadowColor = accent.cgColor
+            tiles[idx].container.shadowColor = primary.cgColor
             tiles[idx].container.shadowOpacity = Float(0.75 * glow)
-            tiles[idx].iconLayer.borderColor = accent.withAlphaComponent(0.95 * glow).cgColor
+            tiles[idx].iconLayer.borderColor = primary.withAlphaComponent(0.95 * glow).cgColor
             let tintAlpha = 0.38 * (1.0 - glow)
             tiles[idx].tintLayer.backgroundColor =
                 Theme.background.withAlphaComponent(tintAlpha).cgColor

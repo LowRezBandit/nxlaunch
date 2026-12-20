@@ -1,7 +1,8 @@
 import AppKit
 import QuartzCore
 
-final class ConstellationRenderer {
+/// Floating game icons drifting through ambient mist.
+final class ConstellationRenderer: ScreensaverRenderer {
     private struct FloatingNode {
         let layer: CALayer
         let fadeLayer: CALayer
@@ -17,9 +18,18 @@ final class ConstellationRenderer {
         let baseDepthFade: CGFloat
     }
 
-    let layer = CALayer()
+    let rootLayer = CALayer()
     private var nodes: [FloatingNode] = []
     private var mistBlobs: [CAGradientLayer] = []
+
+    func build(in context: ScreensaverRenderContext) {
+        build(
+            bounds: context.bounds,
+            items: context.items,
+            resolvedIcons: context.resolvedIcons,
+            accentColor: context.palette.primary
+        )
+    }
 
     func build(
         bounds: CGRect,
@@ -50,7 +60,7 @@ final class ConstellationRenderer {
                 mistColor.withAlphaComponent(peakAlpha * 0.42).cgColor,
                 Theme.background.withAlphaComponent(0.0).cgColor,
             ]
-            layer.addSublayer(mist)
+            rootLayer.addSublayer(mist)
             mistBlobs.append(mist)
         }
 
@@ -94,7 +104,7 @@ final class ConstellationRenderer {
             if itemIndex >= 0, let icon = resolvedIcons[itemIndex] {
                 nodeLayer.contents = icon
             } else if items.isEmpty {
-                nodeLayer.contents = NSApp.applicationIconImage
+                nodeLayer.contents = NSApplication.shared.applicationIconImage
             }
 
             let fadeLayer = CALayer()
@@ -105,7 +115,7 @@ final class ConstellationRenderer {
             let startX = CGFloat.random(in: -size ... (w + size))
             let baseY = CGFloat.random(in: (size * 0.7) ... (h - size * 0.7))
             nodeLayer.position = CGPoint(x: startX, y: baseY)
-            layer.addSublayer(nodeLayer)
+            rootLayer.addSublayer(nodeLayer)
 
             nodes.append(
                 FloatingNode(
@@ -136,6 +146,15 @@ final class ConstellationRenderer {
             node.layer.add(fade, forKey: "iconFade")
             node.layer.contents = image
         }
+    }
+
+    func step(frame: ScreensaverFrameContext) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        step(now: frame.now, dt: frame.dt, width: frame.width, height: frame.height)
+        let breathe = 1.0 + 0.018 * sin(CGFloat(frame.now) * 0.9)
+        frame.spotlightStage.container.setAffineTransform(CGAffineTransform(scaleX: breathe, y: breathe))
+        CATransaction.commit()
     }
 
     func step(now: CFTimeInterval, dt: CFTimeInterval, width: CGFloat, height: CGFloat) {

@@ -165,6 +165,26 @@ struct GameAssetStoreTests {
         #expect(loaded.tertiaryColor != loaded.secondaryColor)
     }
 
+    @Test("Pure-red icon fallbacks stay in warm red/amber range without wrapping into purple")
+    func pureRedIconDoesNotWrapIntoPurple() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nxlaunch-red-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let iconURL = tempRoot.appendingPathComponent("red.png")
+        let appURL = tempRoot.appendingPathComponent("RedGame.app")
+        try Self.writeSolidPNG(to: iconURL, color: NSColor(srgbRed: 0.92, green: 0.08, blue: 0.08, alpha: 1.0))
+
+        let store = GameAssetStore(cacheRoot: tempRoot, maxCachedImages: 4)
+        let loaded = try #require(await store.assets(for: appURL, iconURL: iconURL))
+        for color in [loaded.primaryColor, loaded.secondaryColor, loaded.tertiaryColor] {
+            let resolved = try #require(color?.usingColorSpace(.sRGB))
+            let hue = resolved.hueComponent
+            #expect(hue <= 0.14 || hue >= 0.96)
+        }
+    }
+
     @Test("Split red-and-blue icon picks distinct red and blue rather than blending to purple")
     func splitColorDoesNotBlendToPurple() async throws {
         let tempRoot = FileManager.default.temporaryDirectory

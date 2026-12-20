@@ -1,7 +1,8 @@
 import AppKit
 import QuartzCore
 
-final class ColorAuraRenderer {
+/// Multi-blob ambient radial color aura tinted by the spotlighted game.
+final class ColorAuraRenderer: ScreensaverRenderer {
     private struct BlobSpec {
         let sizeFactor: CGFloat
         let cx: CGFloat
@@ -17,9 +18,17 @@ final class ColorAuraRenderer {
         let hueJitter: CGFloat
     }
 
-    let layer = CALayer()
+    let rootLayer = CALayer()
     private var blobs: [CAGradientLayer] = []
     private var specs: [BlobSpec] = []
+
+    func build(in context: ScreensaverRenderContext) {
+        build(
+            bounds: context.bounds,
+            item: context.spotlightItem ?? context.items.first,
+            accent: context.palette.primary
+        )
+    }
 
     func build(bounds: CGRect, item: ScreensaverGameItem?, accent: NSColor) {
         seedSpecs(item: item)
@@ -35,7 +44,7 @@ final class ColorAuraRenderer {
             blob.endPoint = CGPoint(x: 1.0, y: 1.0)
             blob.locations = [0.0, 0.25, 0.62, 1.0]
             blob.compositingFilter = "screenBlendMode"
-            layer.addSublayer(blob)
+            rootLayer.addSublayer(blob)
             blobs.append(blob)
         }
         layout(in: bounds)
@@ -45,6 +54,7 @@ final class ColorAuraRenderer {
     }
 
     func layout(in bounds: CGRect) {
+        rootLayer.frame = bounds
         let baseSide = max(bounds.width, bounds.height, 1280)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -53,6 +63,10 @@ final class ColorAuraRenderer {
             blob.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         }
         CATransaction.commit()
+    }
+
+    func step(frame: ScreensaverFrameContext) {
+        step(now: frame.now, width: frame.width, height: frame.height)
     }
 
     func step(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
@@ -80,6 +94,10 @@ final class ColorAuraRenderer {
             blob.opacity = Float(0.84 + 0.16 * sin(t * (spec.scaleFreq * 0.85) + spec.phase * 0.7))
         }
         CATransaction.commit()
+    }
+
+    func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
+        updatePalette(accent: palette.primary, item: item, animated: animated)
     }
 
     func updatePalette(accent: NSColor, item: ScreensaverGameItem?, animated: Bool) {

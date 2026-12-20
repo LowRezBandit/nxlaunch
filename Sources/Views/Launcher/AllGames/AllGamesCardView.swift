@@ -11,12 +11,7 @@ final class AllGamesCardView: NSView, HoverResettable {
     private let borderMaskLayer = CALayer()
     private let borderGradientLayer = CAGradientLayer()
 
-    private var overflowPool: [GameEntry] = []
-    private var sampledKeys: [String] = []
-    private var iconLoadTask: Task<Void, Never>?
-    private var collageCycleTask: Task<Void, Never>?
-    private var lastSwappedSlot = -1
-    private var isCollageCyclingPaused = false
+    private let collageCycler = AllGamesCollageCycler()
     private var isSelected = false
     private var isHovered = false
     private var useNeutralBorder = false
@@ -24,11 +19,6 @@ final class AllGamesCardView: NSView, HoverResettable {
 
     var onSelect: (() -> Void)?
     var onActivate: (() -> Void)?
-
-    deinit {
-        iconLoadTask?.cancel()
-        collageCycleTask?.cancel()
-    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -150,110 +140,15 @@ final class AllGamesCardView: NSView, HoverResettable {
     }
 
     func configureIcons(overflowGames: [GameEntry]) {
-        overflowPool = overflowGames
-        guard !overflowGames.isEmpty else {
-            sampledKeys = []
-            iconLoadTask?.cancel()
-            iconLoadTask = nil
-            stopCollageCycle()
-            iconView.isHidden = false
-            for slot in collageSlots {
-                slot.image = nil
-                slot.isHidden = true
-            }
-            return
-        }
-
-        let byKey = Dictionary(overflowGames.map { (LauncherState.key(for: $0), $0) }, uniquingKeysWith: { first, _ in first })
-        let targetCount = min(4, overflowGames.count)
-        let existingMatches = sampledKeys.compactMap { byKey[$0] }
-        let selectedGames: [GameEntry]
-        if existingMatches.count == targetCount {
-            selectedGames = existingMatches
-        } else {
-            selectedGames = Array(overflowGames.shuffled().prefix(targetCount))
-            sampledKeys = selectedGames.map { LauncherState.key(for: $0) }
-        }
-
-        iconView.isHidden = true
-        for (index, slot) in collageSlots.enumerated() {
-            slot.isHidden = index >= selectedGames.count
-            if index >= selectedGames.count {
-                slot.image = nil
-            }
-        }
-
-        iconLoadTask?.cancel()
-        iconLoadTask = Task { @MainActor [weak self] in
-            await withTaskGroup(of: (Int, NSImage?).self) { group in
-                for (index, entry) in selectedGames.enumerated() {
-                    group.addTask {
-                        let loaded = await GameAssetStore.shared.assets(for: entry.appURL, iconURL: entry.iconURL)
-                        return (index, loaded?.image)
-                    }
-                }
-                for await (index, image) in group {
-                    guard !Task.isCancelled, let self, self.collageSlots.indices.contains(index) else { return }
-                    self.collageSlots[index].image = image
-                }
-            }
-        }
-        updateCollageCycleState()
+        collageCycler.configure(
+            overflowGames: overflowGames,
+            fallbackIconView: iconView,
+            collageSlots: collageSlots
+        )
     }
 
     func setCollageCyclingPaused(_ paused: Bool) {
-        guard paused != isCollageCyclingPaused else { return }
-        isCollageCyclingPaused = paused
-        updateCollageCycleState()
-    }
-
-    private func updateCollageCycleState() {
-        let shouldRun = isSelected && !isCollageCyclingPaused && overflowPool.count > 4
-        if shouldRun {
-            guard collageCycleTask == nil else { return }
-            collageCycleTask = Task { @MainActor [weak self] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 6_500_000_000)
-                    guard let self, !Task.isCancelled, isSelected, !isCollageCyclingPaused else { break }
-                    await swapRandomCollageSlot()
-                }
-            }
-        } else {
-            stopCollageCycle()
-        }
-    }
-
-    private func stopCollageCycle() {
-        collageCycleTask?.cancel()
-        collageCycleTask = nil
-    }
-
-    private func swapRandomCollageSlot() async {
-        let activeSet = Set(sampledKeys)
-        let candidates = overflowPool.filter { !activeSet.contains(LauncherState.key(for: $0)) }
-        guard !candidates.isEmpty, sampledKeys.count == 4 else { return }
-
-        let slotOptions = (0 ..< 4).filter { $0 != lastSwappedSlot }
-        guard let slotIndex = slotOptions.randomElement(),
-              let nextGame = candidates.randomElement()
-        else { return }
-
-        let loaded = await GameAssetStore.shared.assets(for: nextGame.appURL, iconURL: nextGame.iconURL)
-        guard !Task.isCancelled, isSelected, !isCollageCyclingPaused,
-              let image = loaded?.image,
-              collageSlots.indices.contains(slotIndex),
-              sampledKeys.indices.contains(slotIndex)
-        else { return }
-
-        lastSwappedSlot = slotIndex
-        sampledKeys[slotIndex] = LauncherState.key(for: nextGame)
-        let slot = collageSlots[slotIndex]
-        let fade = CATransition()
-        fade.type = .fade
-        fade.duration = 0.45
-        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        slot.layer?.add(fade, forKey: "collageSwap")
-        slot.image = image
+        collageCycler.setPaused(paused, collageSlots: collageSlots)
     }
 
     func setSelected(_ selected: Bool, animated: Bool) {
@@ -264,7 +159,7 @@ final class AllGamesCardView: NSView, HoverResettable {
             parent.addSubview(self, positioned: .above, relativeTo: nil)
         }
         applySelectionTransform(animated: animated)
-        updateCollageCycleState()
+        collageCycler.setSelected(selected, collageSlots: collageSlots)
     }
 
     func setUseNeutralBorder(_ neutral: Bool, animated: Bool) {

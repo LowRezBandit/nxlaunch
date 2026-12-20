@@ -29,7 +29,7 @@ struct RGBAColor: Codable, Sendable, Equatable {
 }
 
 struct CachedIconColors: Codable, Sendable, Equatable {
-    static let currentPaletteVersion = 5
+    static let currentPaletteVersion = 6
 
     let average: RGBAColor?
     let primary: RGBAColor?

@@ -161,92 +161,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     private func setupMenu() {
-        let mainMenu = NSMenu()
-        let appItem = NSMenuItem()
-        mainMenu.addItem(appItem)
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettingsMenuAction), keyEquivalent: ",")
-        appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit nxLaunch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appItem.submenu = appMenu
-        NSApp.mainMenu = mainMenu
+        AppWindowBuilder.setupMenu(target: self, settingsAction: #selector(openSettingsMenuAction))
     }
 
     private func setupWindow() {
-        let initialFrame = config.fullscreen
-            ? (NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 720))
-            : windowPresentation.defaultWindowedFrame(on: NSScreen.main)
-        let styleMask: NSWindow.StyleMask = config.fullscreen
-            ? [.borderless]
-            : [.titled, .closable, .miniaturizable, .resizable]
-        window = LauncherWindow(
-            contentRect: initialFrame, styleMask: styleMask, backing: .buffered, defer: false
+        let views = AppWindowBuilder.buildWindowAndViews(
+            config: config,
+            windowPresentation: windowPresentation,
+            idleCoordinator: idleCoordinator,
+            hooks: AppWindowBuilder.Hooks(
+                canStartIdleScreensaver: { [weak self] in
+                    guard let self else { return false }
+                    return !screensaverView.isActive && !launchCoordinator.isGameRunning &&
+                        !isLaunchActive && !isSettingsOpen && !isGameOptionsOpen &&
+                        !isOnboardingOpen && !isFolderPickerOpen && !isQuitPromptOpen &&
+                        !launcherView.isModalOpen
+                },
+                onIdleTimeout: { [weak self] in self?.presentScreensaver() },
+                onDismissScreensaver: { [weak self] in self?.dismissScreensaver() },
+                onLaunchFromScreensaver: { [weak self] game in
+                    guard let self else { return }
+                    returnToSettingsAfterScreensaver = false
+                    idleCoordinator.recordUserActivity()
+                    launcherView.selectGame(game)
+                    launch(game, fullscreenDirect: true, fromScreensaver: true)
+                },
+                onRevealLauncherUI: { [weak self] in self?.revealLauncherUI() }
+            )
         )
-        window.title = "nxLaunch"
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.titlebarAppearsTransparent = true
-        window.minSize = NSSize(width: 800, height: 540)
-        window.level = .normal
-        window.backgroundColor = NSColor(srgbRed: 0.055, green: 0.055, blue: 0.063, alpha: 1.0)
-
-        launcherView = LauncherView(frame: NSRect(origin: .zero, size: initialFrame.size))
-        launcherView.autoresizingMask = [.width, .height]
-        launcherView.alphaValue = 0
-        launcherView.setBackgroundStyle(config.backgroundStyle, animated: false)
-        launcherView.setBatteryDisplayMode(config.batteryDisplayMode)
-
-        settingsView = SettingsView(frame: launcherView.bounds)
-        settingsView.autoresizingMask = [.width, .height]
-        launcherView.addSubview(settingsView)
-
-        gameOptionsView = GameOptionsView(frame: launcherView.bounds)
-        gameOptionsView.autoresizingMask = [.width, .height]
-        launcherView.addSubview(gameOptionsView)
-
-        onboardingView = OnboardingView(frame: launcherView.bounds)
-        onboardingView.autoresizingMask = [.width, .height]
-        launcherView.addSubview(onboardingView)
-
-        folderPickerView = FolderPickerView(frame: launcherView.bounds)
-        folderPickerView.autoresizingMask = [.width, .height]
-        launcherView.addSubview(folderPickerView)
-
-        screensaverView = ScreensaverView(frame: launcherView.bounds)
-        screensaverView.autoresizingMask = [.width, .height]
-        screensaverView.onDismiss = { [weak self] in self?.dismissScreensaver() }
-        screensaverView.onLaunchGame = { [weak self] game in
-            guard let self else { return }
-            returnToSettingsAfterScreensaver = false
-            idleCoordinator.recordUserActivity()
-            launcherView.selectGame(game)
-            launch(game, fullscreenDirect: true, fromScreensaver: true)
-        }
-        launcherView.addSubview(screensaverView)
-
-        idleCoordinator.canStartIdleScreensaver = { [weak self] in
-            guard let self else { return false }
-            return !screensaverView.isActive && !launchCoordinator.isGameRunning &&
-                !isLaunchActive && !isSettingsOpen && !isGameOptionsOpen &&
-                !isOnboardingOpen && !isFolderPickerOpen && !isQuitPromptOpen &&
-                !launcherView.isModalOpen
-        }
-        idleCoordinator.onIdleTimeout = { [weak self] in self?.presentScreensaver() }
-        idleCoordinator.installActivityMonitor()
-        idleCoordinator.startIdleTimer(timeoutSeconds: config.screensaverTimeout.seconds)
-
-        window.contentView = launcherView
-        window.setFrame(initialFrame, display: true)
-        window.makeKeyAndOrderFront(nil)
-        if config.fullscreen {
-            NSApp.presentationOptions = [.hideDock, .hideMenuBar]
-            CursorActivity.hideUntilMouseMoves()
-        } else {
-            NSApp.presentationOptions = []
-        }
-        NSApp.activate()
-        if config.savedDisplayPreferences.isEmpty {
-            revealLauncherUI()
-        }
+        window = views.window
+        launcherView = views.launcherView
+        settingsView = views.settingsView
+        gameOptionsView = views.gameOptionsView
+        onboardingView = views.onboardingView
+        folderPickerView = views.folderPickerView
+        screensaverView = views.screensaverView
     }
 
     private func revealLauncherUI() {
@@ -296,245 +245,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     private func bindCoordinators() {
-        midGameSession.configure(
-            MidGameSessionCoordinator.Context(
-                launchCoordinator: launchCoordinator,
+        inputRouter = AppCallbackBinder.bindAll(
+            hooks: AppCallbackBinder.Hooks(
+                appDelegate: self,
+                window: { [weak self] in self?.window },
+                launcherView: { [unowned self] in launcherView },
+                settingsView: { [unowned self] in settingsView },
+                gameOptionsView: { [unowned self] in gameOptionsView },
+                onboardingView: { [unowned self] in onboardingView },
+                folderPickerView: { [unowned self] in folderPickerView },
+                config: { [unowned self] in config },
+                setConfig: { [weak self] updated in self?.config = updated },
+                libraryStore: libraryStore,
                 controller: controller,
+                returnHotKey: returnHotKey,
+                launchCoordinator: launchCoordinator,
                 displayAndAudio: displayAndAudio,
                 idleCoordinator: idleCoordinator,
-                launcherView: { [unowned self] in launcherView },
-                window: { [weak self] in self?.window },
-                isGamePaused: { [weak self] in
-                    guard let self else { return false }
-                    return launchCoordinator.isGamePaused || config.pauseGameInBackground
+                midGameSession: midGameSession,
+                overlayPresentation: overlayPresentation,
+                onApplyConfigSideEffects: { [weak self] in self?.applyConfigSideEffects() },
+                onRescanGames: { [weak self] playFeedback, forceRefresh in
+                    self?.rescanGames(playFeedback: playFeedback, forceMetadataRefresh: forceRefresh)
                 },
-                lastPlayed: { [weak self] in self?.libraryStore.state.lastPlayed ?? [:] },
-                playTime: { [weak self] in self?.libraryStore.state.playTimeSeconds ?? [:] },
-                screensaverTimeoutSeconds: { [weak self] in self?.config.screensaverTimeout.seconds },
-                isQuitPromptOpen: { [weak self] in self?.isQuitPromptOpen ?? false },
-                setQuitPromptOpen: { [weak self] open in self?.overlayPresentation.isQuitPromptOpen = open },
-                dismissModals: { [weak self] in
+                onToggleSortMode: { [weak self] in self?.toggleSortMode() },
+                onToggleAllGames: { [weak self] in self?.toggleAllGames() },
+                onLaunchSelected: { [weak self] fullscreenDirect in
+                    self?.launchSelected(fullscreenDirect: fullscreenDirect)
+                },
+                onLaunchGame: { [weak self] game, fullscreenDirect in
+                    self?.launch(game, fullscreenDirect: fullscreenDirect)
+                },
+                onCancelActiveLaunch: { [weak self] in self?.cancelActiveLaunch() },
+                onSetSettingsOpen: { [weak self] open in self?.setSettingsOpen(open) },
+                onSetGameOptionsOpen: { [weak self] open in self?.setGameOptionsOpen(open) },
+                onSetOnboardingOpen: { [weak self] open in self?.setOnboardingOpen(open) },
+                onSetFolderPickerOpen: { [weak self] open in self?.setFolderPickerOpen(open) },
+                onSetQuitPrompt: { [weak self] open in self?.setQuitPrompt(open) },
+                onPresentScreensaver: { [weak self] in self?.presentScreensaver() },
+                onDismissScreensaver: { [weak self] in self?.dismissScreensaver() },
+                onSetReturnToSettingsAfterScreensaver: { [weak self] value in
+                    self?.returnToSettingsAfterScreensaver = value
+                },
+                onApplyLauncherPresentation: { [weak self] in self?.applyLauncherPresentation() },
+                onActivateLauncher: { [weak self] in self?.activateLauncher() },
+                onScheduleSaveLastSelected: { [weak self] key in
                     guard let self else { return }
-                    if isSettingsOpen {
-                        setSettingsOpen(false)
+                    saveStateTask?.cancel()
+                    saveStateTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        guard let self, !Task.isCancelled else { return }
+                        libraryStore.updateLastSelected(key: key)
                     }
-                },
-                activateLauncher: { [weak self] in self?.activateLauncher() },
-                launchGame: { [weak self] game in self?.launch(game, fullscreenDirect: true) }
+                }
             )
-        )
-        inputRouter = InputRouter(delegate: self)
-        inputRouter.bind(controller: controller, window: window)
-        controller.onReturnChord = { [weak self] in
-            self?.midGameSession.handleReturnChord()
-        }
-        returnHotKey.onTriggered = { [weak self] in
-            self?.midGameSession.handleReturnChord()
-        }
-
-        launcherView.onSelectionChanged = { [weak self] game in
-            guard let self else { return }
-            let key = LauncherState.key(for: game)
-            saveStateTask?.cancel()
-            saveStateTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 350_000_000)
-                guard let self, !Task.isCancelled else { return }
-                libraryStore.updateLastSelected(key: key)
-            }
-        }
-        launcherView.onCardActivated = { [weak self] in self?.launchSelected(fullscreenDirect: true) }
-        launcherView.onGameOptionsAction = { [weak self] in
-            guard let self, !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen, !isGameOptionsOpen else { return }
-            setGameOptionsOpen(true)
-        }
-        launcherView.onRescanAction = { [weak self] in
-            guard let self, !isQuitPromptOpen, !isSettingsOpen else { return }
-            rescanGames(playFeedback: true)
-        }
-        launcherView.onToggleSortAction = { [weak self] in
-            guard let self, !isQuitPromptOpen, !isSettingsOpen else { return }
-            toggleSortMode()
-        }
-        launcherView.onToggleViewAction = { [weak self] in
-            guard let self, !isQuitPromptOpen, !isSettingsOpen else { return }
-            toggleAllGames()
-        }
-        launcherView.onOpenSettingsAction = { [weak self] in
-            guard let self, !isOnboardingOpen, !isQuitPromptOpen else { return }
-            setSettingsOpen(true)
-        }
-        launcherView.onChooseFolderAction = { [weak self] in
-            guard let self, !isOnboardingOpen, !isQuitPromptOpen, !isSettingsOpen else { return }
-            setFolderPickerOpen(true)
-        }
-        launcherView.onQuitAction = { [weak self] in
-            guard let self, !isOnboardingOpen, !isSettingsOpen else { return }
-            setQuitPrompt(true)
-        }
-        launcherView.onConfirmQuitAction = { [weak self] in
-            self?.midGameSession.confirmQuitOrSwitch()
-        }
-        launcherView.onCancelQuitAction = { [weak self] in
-            self?.midGameSession.clearPendingSwitch()
-            self?.setQuitPrompt(false)
-        }
-        launcherView.onCancelLaunchAction = { [weak self] in self?.cancelActiveLaunch() }
-        launcherView.onResumeActiveGameAction = { [weak self] in self?.midGameSession.resumeActiveGame() }
-        launcherView.onQuitActiveGameAction = { [weak self] in self?.midGameSession.requestQuitActiveGame() }
-
-        bindOverlayCallbacks()
-        bindLaunchLifecycle()
-    }
-
-    private func bindOverlayCallbacks() {
-        settingsView.onConfigChanged = { [weak self] updated, needsRescan in
-            guard let self else { return }
-            config = updated
-            config.save()
-            applyConfigSideEffects()
-            if needsRescan {
-                rescanGames(playFeedback: false)
-            }
-        }
-        settingsView.onChooseCustomFolder = { [weak self] in self?.setFolderPickerOpen(true) }
-        settingsView.onPreviewScreensaver = { [weak self] in
-            guard let self else { return }
-            returnToSettingsAfterScreensaver = true
-            setSettingsOpen(false)
-            presentScreensaver()
-        }
-        settingsView.onRescanLibrary = { [weak self] in
-            guard let self else { return }
-            setSettingsOpen(false)
-            if config.onlineMetadataEnabled {
-                rescanGames(playFeedback: true, forceMetadataRefresh: true)
-            } else {
-                Task {
-                    await MetadataService.shared.clearCache()
-                    await MainActor.run {
-                        self.launcherView.clearMetadata()
-                        self.rescanGames(playFeedback: true)
-                    }
-                }
-            }
-        }
-        settingsView.onClose = { [weak self] in self?.setSettingsOpen(false) }
-
-        gameOptionsView.onPlay = { [weak self] _ in
-            self?.setGameOptionsOpen(false)
-            self?.launchSelected(fullscreenDirect: true)
-        }
-        gameOptionsView.onClose = { [weak self] in self?.setGameOptionsOpen(false) }
-        gameOptionsView.onRevealInFinder = { url in
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        }
-
-        onboardingView.onConfigChanged = { [weak self] updated, needsRescan in
-            guard let self else { return }
-            config = updated
-            config.save()
-            applyConfigSideEffects()
-            if needsRescan {
-                rescanGames(playFeedback: false)
-            }
-        }
-        onboardingView.onChooseCustomFolder = { [weak self] in self?.setFolderPickerOpen(true) }
-        onboardingView.onComplete = { [weak self] updated in
-            guard let self else { return }
-            config = updated
-            config.save()
-            libraryStore.completeOnboarding()
-            applyConfigSideEffects()
-            setOnboardingOpen(false)
-            rescanGames(playFeedback: true)
-        }
-
-        folderPickerView.onSelectFolder = { [weak self] url in
-            guard let self else { return }
-            setFolderPickerOpen(false)
-            let home = FileManager.default.homeDirectoryForCurrentUser.path
-            let path = url.path.hasPrefix(home) ? "~" + String(url.path.dropFirst(home.count)) : url.path
-            if isOnboardingOpen {
-                onboardingView.updateCustomFolder(path)
-            } else if isSettingsOpen {
-                settingsView.updateGamesDir(path)
-            } else {
-                config.gamesDir = [path]
-                config.save()
-                rescanGames(playFeedback: true)
-            }
-        }
-        folderPickerView.onCancel = { [weak self] in self?.setFolderPickerOpen(false) }
-    }
-
-    private func bindLaunchLifecycle() {
-        launchCoordinator.bindLifecycle(
-            onStarted: { [weak self] in
-                guard let self else { return }
-                idleCoordinator.pauseIdleTimer()
-                dismissScreensaver()
-                displayAndAudio.displayManager.stopMonitoring()
-                displayAndAudio.audioOutputManager.stopMonitoring()
-                midGameSession.reset()
-                controller.setBackgroundChordOnly(true)
-                returnHotKey.register()
-                launcherView.setActiveGameBar(nil)
-                launcherView.fadeLaunchContentToBlack()
-                launcherView.setStatusMessage(nil)
-            },
-            onExited: { [weak self] key, elapsed in
-                guard let self else { return }
-                if let key, elapsed > 0 {
-                    libraryStore.recordPlayTime(key: key, elapsed: elapsed)
-                }
-                let wasQuittingFromLauncher = midGameSession.isQuittingActiveGame
-                midGameSession.reset()
-                launcherView.setActiveGameBar(nil)
-                launcherView.updateLastPlayed(
-                    libraryStore.state.lastPlayed,
-                    playTime: libraryStore.state.playTimeSeconds,
-                    reorderShelf: true
-                )
-                returnHotKey.unregister()
-                controller.setBackgroundChordOnly(false)
-                if midGameSession.isSwitchingGame {
-                    return
-                }
-                displayAndAudio.displayManager.startMonitoring()
-                displayAndAudio.audioOutputManager.startMonitoring()
-                SoundFX.play(wasQuittingFromLauncher ? .sleep : .stop)
-                launcherView.resumeClock()
-                applyLauncherPresentation()
-                activateLauncher()
-                idleCoordinator.recordUserActivity()
-                idleCoordinator.startIdleTimer(timeoutSeconds: config.screensaverTimeout.seconds)
-                Task { @MainActor [weak self] in
-                    for delayNs in [250_000_000 as UInt64, 350_000_000 as UInt64, 600_000_000 as UInt64] {
-                        try? await Task.sleep(nanoseconds: delayNs)
-                        guard let self, !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending else { return }
-                        if NSApp.isActive {
-                            applyLauncherPresentation()
-                        } else {
-                            activateLauncher()
-                        }
-                    }
-                }
-            },
-            onFailed: { [weak self] msg in
-                guard let self else { return }
-                SoundFX.play(.error)
-                displayAndAudio.displayManager.startMonitoring()
-                displayAndAudio.audioOutputManager.startMonitoring()
-                launcherView.setLaunchingGame(nil)
-                launcherView.showToast(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)
-                idleCoordinator.recordUserActivity()
-                idleCoordinator.startIdleTimer(timeoutSeconds: config.screensaverTimeout.seconds)
-            },
-            onCancelledLaunchAborted: { [weak self] in
-                guard let self, !launchCoordinator.isGameRunning, !launchCoordinator.isLaunchPending else { return }
-                applyLauncherPresentation()
-                activateLauncher()
-            }
         )
     }
 

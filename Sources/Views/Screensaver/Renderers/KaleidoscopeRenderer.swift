@@ -1,7 +1,8 @@
 import AppKit
 import QuartzCore
 
-final class KaleidoscopeRenderer {
+/// Symmetric geometric mandala renderer seeded by the spotlighted game.
+final class KaleidoscopeRenderer: ScreensaverRenderer {
     private struct Ring {
         let replicator: CAReplicatorLayer
         let shardLayer: CAShapeLayer
@@ -16,7 +17,7 @@ final class KaleidoscopeRenderer {
         let phase: CGFloat
     }
 
-    let layer = CALayer()
+    let rootLayer = CALayer()
     private let mandalaContainer = CALayer()
     private var rings: [Ring] = []
     private var coreLayer: CAShapeLayer?
@@ -25,7 +26,17 @@ final class KaleidoscopeRenderer {
     private var transitionToken = UUID()
 
     init() {
-        layer.addSublayer(mandalaContainer)
+        rootLayer.addSublayer(mandalaContainer)
+    }
+
+    func build(in context: ScreensaverRenderContext) {
+        build(
+            bounds: context.bounds,
+            seedTitle: context.spotlightItem?.entry.title ?? "nxLaunch",
+            primary: context.palette.primary,
+            secondary: context.palette.secondary,
+            tertiary: context.palette.tertiary
+        )
     }
 
     func build(
@@ -109,6 +120,34 @@ final class KaleidoscopeRenderer {
         CATransaction.commit()
     }
 
+    func transitionSpotlight(
+        to item: ScreensaverGameItem,
+        palette: ScreensaverPalette,
+        bounds: CGRect,
+        animated: Bool,
+        isCurrentGame: @escaping (_ titleID: String) -> Bool
+    ) {
+        let titleID = item.entry.titleID
+        if animated {
+            transition(
+                bounds: bounds,
+                seedTitle: item.entry.title,
+                primary: palette.primary,
+                secondary: palette.secondary,
+                tertiary: palette.tertiary,
+                shouldContinue: { isCurrentGame(titleID) }
+            )
+        } else {
+            build(
+                bounds: bounds,
+                seedTitle: item.entry.title,
+                primary: palette.primary,
+                secondary: palette.secondary,
+                tertiary: palette.tertiary
+            )
+        }
+    }
+
     func transition(
         bounds: CGRect,
         seedTitle: String,
@@ -151,6 +190,7 @@ final class KaleidoscopeRenderer {
     }
 
     func layout(in bounds: CGRect) {
+        rootLayer.frame = bounds
         let w = max(bounds.width, 1280)
         let h = max(bounds.height, 800)
         let minDim = min(w, h)
@@ -178,6 +218,15 @@ final class KaleidoscopeRenderer {
             ring.arcLayer.frame = mandalaContainer.bounds
         }
         CATransaction.commit()
+    }
+
+    func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
+        updatePalette(
+            primary: palette.primary,
+            secondary: palette.secondary,
+            tertiary: palette.tertiary,
+            animated: animated
+        )
     }
 
     func updatePalette(
@@ -254,6 +303,10 @@ final class KaleidoscopeRenderer {
             ring.arcLayer.strokeColor = arcStroke
             CATransaction.commit()
         }
+    }
+
+    func step(frame: ScreensaverFrameContext) {
+        step(now: frame.now, width: frame.width, height: frame.height)
     }
 
     func step(now: CFTimeInterval, width: CGFloat, height: CGFloat) {

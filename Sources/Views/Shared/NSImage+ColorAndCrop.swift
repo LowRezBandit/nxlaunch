@@ -145,9 +145,13 @@ extension NSImage {
         let hueOffset: CGFloat = slot == 1 ? 0.07 : -0.09
         var shiftedHue = ((rawHue + hueOffset).truncatingRemainder(dividingBy: 1.0) + 1.0)
             .truncatingRemainder(dividingBy: 1.0)
-        // Keep warm red/orange fallbacks from drifting into yellow-green/lime.
-        if rawHue <= 0.12 || rawHue >= 0.90, slot == 1, shiftedHue > 0.14, shiftedHue < 0.45 {
-            shiftedHue = 0.13
+        // Keep warm red/orange fallbacks from drifting into yellow-green/lime or wrapping into purple/magenta.
+        if rawHue <= 0.12 || rawHue >= 0.90 {
+            if slot == 1, shiftedHue > 0.14, shiftedHue < 0.45 {
+                shiftedHue = 0.13
+            } else if slot == 2, shiftedHue > 0.80, shiftedHue < 0.96 {
+                shiftedHue = rawHue >= 0.90 ? 0.02 : min(rawHue + 0.035, 0.11)
+            }
         }
         let sat = min(1.0, max(0.50, rawSat * (slot == 1 ? 0.94 : 0.90)))
         let bri = min(0.95, max(0.50, rawBri * (slot == 1 ? 1.08 : 0.78)))

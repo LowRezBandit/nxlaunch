@@ -1,31 +1,5 @@
 import AppKit
 
-/// Lightweight snapshot of a game entry and its cached icon/accent for the screensaver.
-struct ScreensaverGameItem: Sendable {
-    let entry: GameEntry
-    let icon: NSImage?
-    let primaryColor: NSColor?
-    let secondaryColor: NSColor?
-    let tertiaryColor: NSColor?
-    let playTimeSeconds: Double?
-
-    init(
-        entry: GameEntry,
-        icon: NSImage?,
-        primaryColor: NSColor?,
-        secondaryColor: NSColor? = nil,
-        tertiaryColor: NSColor? = nil,
-        playTimeSeconds: Double?
-    ) {
-        self.entry = entry
-        self.icon = icon
-        self.primaryColor = primaryColor
-        self.secondaryColor = secondaryColor
-        self.tertiaryColor = tertiaryColor
-        self.playTimeSeconds = playTimeSeconds
-    }
-}
-
 enum ScreensaverIconLoader {
     static func loadMissingIcons(
         items: [ScreensaverGameItem],
@@ -86,20 +60,5 @@ enum ScreensaverIconLoader {
                 }
             }
         }
-    }
-}
-
-extension NSColor {
-    /// Extracts HSB components for screensaver palettes, substituting a cool slate hue when monochrome.
-    func screensaverHSB(
-        minSaturation: CGFloat,
-        minBrightness: CGFloat
-    ) -> (hue: CGFloat, saturation: CGFloat, brightness: CGFloat) {
-        let srgb = usingColorSpace(.sRGB) ?? self
-        let rawSat = srgb.saturationComponent
-        let hue = rawSat < 0.08 ? 0.60 : srgb.hueComponent
-        let sat = rawSat < 0.08 ? 0.45 : max(rawSat, minSaturation)
-        let bri = max(srgb.brightnessComponent, minBrightness)
-        return (hue, sat, bri)
     }
 }

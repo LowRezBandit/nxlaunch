@@ -1,34 +1,26 @@
 import AppKit
 import QuartzCore
 
-/// Pure CoreAnimation screensaver coordinator with multiple visual styles,
+/// Pure CoreAnimation screensaver coordinator with pluggable visual renderers,
 /// a spotlighted game aura, OLED-safe clock HUD, and direct-launch support.
 final class ScreensaverView: NSView {
     var onDismiss: (() -> Void)?
     var onLaunchGame: ((GameEntry) -> Void)?
 
     private let auraLayer = CAGradientLayer()
-    private let constellation = ConstellationRenderer()
-    private let starfield = StarfieldRenderer()
-    private let pixelDust = PixelDustRenderer()
-    private let mosaicWall = MosaicWallRenderer()
-    private let colorAura = ColorAuraRenderer()
-    private let waves = WavesRenderer()
-    private let kaleidoscope = KaleidoscopeRenderer()
-    private let spotlightStage = SpotlightStageView()
-    private let attractShowcase = AttractShowcaseController()
+    private let spotlightStage = SpotlightStageLayer()
+    private let metadataLoader = SpotlightMetadataLoader()
     private let hudView = ScreensaverHUDView()
+    private var activeRenderer: (any ScreensaverRenderer)?
 
     private var currentStyle: ScreensaverStyle = .constellation
     private var allowNetwork = true
-    private var bounceVelocity = CGPoint(x: 210, y: 155)
-    private var bounceCount = 0
-    private var currentAccentColor: NSColor = Theme.nxWhite
+    private var currentPaletteState = ScreensaverPalette(primary: Theme.nxWhite, secondary: nil, tertiary: nil)
     private var isFadingOut = false
 
     private var items: [ScreensaverGameItem] = []
     private var resolvedIcons: [Int: NSImage] = [:]
-    private var resolvedAccents: [Int: NSColor] = [:]
+    private var resolvedPrimaries: [Int: NSColor] = [:]
     private var resolvedSecondary: [Int: NSColor] = [:]
     private var resolvedTertiary: [Int: NSColor] = [:]
     private var spotlightOrder: [Int] = []
@@ -44,7 +36,6 @@ final class ScreensaverView: NSView {
     private var trackingArea: NSTrackingArea?
 
     private let spotlightDuration: CFTimeInterval = 20.0
-    private let attractSlideDuration: CFTimeInterval = 5.0
     private let activationGracePeriod: TimeInterval = 0.45
 
     var isActive: Bool {
@@ -82,9 +73,6 @@ final class ScreensaverView: NSView {
         isHidden = true
         alphaValue = 0
 
-        attractShowcase.backdropContainer.isHidden = true
-        layer?.addSublayer(attractShowcase.backdropContainer)
-
         auraLayer.type = .radial
         auraLayer.startPoint = CGPoint(x: 0.62, y: 0.48)
         auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
@@ -93,28 +81,13 @@ final class ScreensaverView: NSView {
             Theme.background.withAlphaComponent(0.0).cgColor,
         ]
 
-        pixelDust.layer.isHidden = true
-        mosaicWall.perspectiveLayer.isHidden = true
-        mosaicWall.scrimLayer.isHidden = true
-        colorAura.layer.isHidden = true
-        waves.layer.isHidden = true
-        kaleidoscope.layer.isHidden = true
-
         layer?.addSublayer(auraLayer)
-        layer?.addSublayer(constellation.layer)
-        layer?.addSublayer(starfield.layer)
-        layer?.addSublayer(pixelDust.layer)
-        layer?.addSublayer(mosaicWall.perspectiveLayer)
-        layer?.addSublayer(mosaicWall.scrimLayer)
-        layer?.addSublayer(colorAura.layer)
-        layer?.addSublayer(waves.layer)
-        layer?.addSublayer(kaleidoscope.layer)
         layer?.addSublayer(spotlightStage.container)
 
-        attractShowcase.onSubtitleChanged = { [weak self] subtitle, animated in
+        metadataLoader.onSubtitleChanged = { [weak self] subtitle, animated in
             self?.hudView.setSubtitle(subtitle, animated: animated)
         }
-        attractShowcase.onClearSubtitle = { [weak self] in
+        metadataLoader.onClearSubtitle = { [weak self] in
             self?.hudView.clearSubtitle()
         }
 
@@ -146,25 +119,8 @@ final class ScreensaverView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        attractShowcase.layout(in: bounds)
         auraLayer.frame = bounds
-        constellation.layer.frame = bounds
-        starfield.layer.frame = bounds
-        pixelDust.layer.frame = bounds
-        mosaicWall.perspectiveLayer.frame = bounds
-        mosaicWall.layout(in: bounds)
-        colorAura.layer.frame = bounds
-        waves.layer.frame = bounds
-        kaleidoscope.layer.frame = bounds
-        if currentStyle == .colorAura {
-            colorAura.layout(in: bounds)
-        }
-        if currentStyle == .waves {
-            waves.layout(in: bounds)
-        }
-        if currentStyle == .kaleidoscope {
-            kaleidoscope.layout(in: bounds)
-        }
+        activeRenderer?.layout(in: bounds)
         spotlightStage.layout(in: bounds, style: currentStyle, auraLayer: auraLayer)
         CATransaction.commit()
     }
@@ -181,10 +137,9 @@ final class ScreensaverView: NSView {
         let activeStyle = style.resolved()
         currentStyle = activeStyle
         self.allowNetwork = allowNetwork
-        bounceCount = 0
         items = games
         resolvedIcons.removeAll()
-        resolvedAccents.removeAll()
+        resolvedPrimaries.removeAll()
         resolvedSecondary.removeAll()
         resolvedTertiary.removeAll()
         for (idx, item) in items.enumerated() {
@@ -192,7 +147,7 @@ final class ScreensaverView: NSView {
                 resolvedIcons[idx] = icon
             }
             if let primary = item.primaryColor {
-                resolvedAccents[idx] = primary
+                resolvedPrimaries[idx] = primary
             }
             if let secondary = item.secondaryColor {
                 resolvedSecondary[idx] = secondary
@@ -205,25 +160,33 @@ final class ScreensaverView: NSView {
         activatedAt = Date()
         initialMouseLocation = NSEvent.mouseLocation
         spotlightElapsed = 0
-        attractShowcase.resetSlideTimer()
         lastFrameTimestamp = 0
 
         updateControllerHint(status: controllerStatus)
-        attractShowcase.backdropContainer.isHidden = activeStyle != .attractMode
-        pixelDust.layer.isHidden = activeStyle != .pixelDust
-        mosaicWall.perspectiveLayer.isHidden = activeStyle != .mosaicWall
-        mosaicWall.scrimLayer.isHidden = activeStyle != .mosaicWall
-        colorAura.layer.isHidden = activeStyle != .colorAura
-        waves.layer.isHidden = activeStyle != .waves
-        kaleidoscope.layer.isHidden = activeStyle != .kaleidoscope
         hudView.resetForStart()
+
+        let renderer = activeStyle.makeRenderer { [weak self] in
+            self?.advanceSpotlight(animated: false)
+        }
+        activeRenderer = renderer
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        attractShowcase.layout(in: bounds)
-        buildActiveRenderer(for: activeStyle)
+        layer?.insertSublayer(renderer.rootLayer, below: spotlightStage.container)
+        renderer.layout(in: bounds)
         spotlightStage.layout(in: bounds, style: activeStyle, auraLayer: auraLayer)
         spotlightStage.container.setAffineTransform(.identity)
+        renderer.build(
+            in: ScreensaverRenderContext(
+                bounds: bounds,
+                items: items,
+                resolvedIcons: resolvedIcons,
+                spotlightItem: currentSpotlightItem ?? items.first,
+                palette: currentPalette(for: currentSpotlightIndex),
+                allowNetwork: allowNetwork,
+                spotlightStage: spotlightStage
+            )
+        )
         CATransaction.commit()
 
         spotlightOrder = Array(items.indices).shuffled()
@@ -272,71 +235,22 @@ final class ScreensaverView: NSView {
         cleanupAfterStop()
     }
 
-    private func buildActiveRenderer(for style: ScreensaverStyle) {
-        switch style {
-        case .constellation, .random:
-            constellation.build(
-                bounds: bounds, items: items, resolvedIcons: resolvedIcons, accentColor: currentAccentColor
-            )
-        case .iconBounce:
-            let speedX: CGFloat = Bool.random() ? 210 : -210
-            let speedY: CGFloat = Bool.random() ? 155 : -155
-            bounceVelocity = CGPoint(x: speedX, y: speedY)
-            let w = max(bounds.width, 640)
-            let h = max(bounds.height, 480)
-            spotlightStage.container.position = CGPoint(x: w * 0.5, y: h * 0.5)
-        case .attractMode:
-            break
-        case .pixelDust:
-            pixelDust.build(bounds: bounds, accentColor: currentAccentColor)
-        case .starfield:
-            starfield.build(bounds: bounds, items: items, resolvedIcons: resolvedIcons)
-        case .mosaicWall:
-            mosaicWall.build(bounds: bounds, items: items, resolvedIcons: resolvedIcons)
-        case .colorAura:
-            colorAura.build(bounds: bounds, item: currentSpotlightItem ?? items.first, accent: currentAccentColor)
-        case .waves:
-            waves.build(bounds: bounds, accent: currentAccentColor)
-        case .kaleidoscope:
-            let secondary = currentSpotlightIndex.flatMap { resolvedSecondary[$0] }
-            let tertiary = currentSpotlightIndex.flatMap { resolvedTertiary[$0] }
-            kaleidoscope.build(
-                bounds: bounds,
-                seedTitle: currentSpotlightItem?.entry.title ?? "nxLaunch",
-                primary: currentAccentColor,
-                secondary: secondary,
-                tertiary: tertiary
-            )
-        }
-    }
-
     private func cleanupAfterStop() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        constellation.clear()
-        starfield.clear()
-        pixelDust.clear()
-        mosaicWall.clear()
-        colorAura.clear()
-        waves.clear()
-        kaleidoscope.clear()
-        pixelDust.layer.isHidden = true
-        mosaicWall.perspectiveLayer.isHidden = true
-        mosaicWall.scrimLayer.isHidden = true
-        colorAura.layer.isHidden = true
-        waves.layer.isHidden = true
-        kaleidoscope.layer.isHidden = true
+        activeRenderer?.clear()
+        activeRenderer?.rootLayer.removeFromSuperlayer()
+        activeRenderer = nil
         spotlightStage.cleanupTransition()
         spotlightStage.container.opacity = 0
-        attractShowcase.backdropContainer.isHidden = true
-        attractShowcase.reset()
+        metadataLoader.reset()
         CATransaction.commit()
 
         isHidden = true
         alphaValue = 0
         items.removeAll()
         resolvedIcons.removeAll()
-        resolvedAccents.removeAll()
+        resolvedPrimaries.removeAll()
         resolvedSecondary.removeAll()
         resolvedTertiary.removeAll()
     }
@@ -378,6 +292,17 @@ final class ScreensaverView: NSView {
 
     // MARK: - Spotlight & Frame Loop
 
+    private func currentPalette(for index: Int?) -> ScreensaverPalette {
+        guard let index else {
+            return currentPaletteState
+        }
+        return ScreensaverPalette(
+            primary: resolvedPrimaries[index] ?? Theme.nxWhite,
+            secondary: resolvedSecondary[index],
+            tertiary: resolvedTertiary[index]
+        )
+    }
+
     private func advanceSpotlight(animated: Bool) {
         guard !spotlightOrder.isEmpty else {
             currentSpotlightIndex = nil
@@ -385,7 +310,7 @@ final class ScreensaverView: NSView {
             if currentStyle == .iconBounce {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                spotlightStage.setContents(icon: NSApp.applicationIconImage, accent: Theme.nxWhite)
+                spotlightStage.setContents(icon: NSApplication.shared.applicationIconImage, accent: Theme.nxWhite)
                 spotlightStage.container.opacity = 1.0
                 CATransaction.commit()
             } else {
@@ -405,49 +330,24 @@ final class ScreensaverView: NSView {
         currentSpotlightIndex = nextIndex
 
         let item = items[nextIndex]
-        let primary = resolvedAccents[nextIndex] ?? Theme.nxWhite
-        let secondary = resolvedSecondary[nextIndex]
-        let tertiary = resolvedTertiary[nextIndex]
+        let palette = currentPalette(for: nextIndex)
         let icon = resolvedIcons[nextIndex]
 
-        applySpotlightVisuals(
-            icon: icon,
-            accent: primary,
-            secondary: secondary,
-            tertiary: tertiary,
-            item: item,
-            animated: animated
-        )
-        if currentStyle == .kaleidoscope {
-            if animated {
-                kaleidoscope.transition(
-                    bounds: bounds,
-                    seedTitle: item.entry.title,
-                    primary: primary,
-                    secondary: secondary,
-                    tertiary: tertiary,
-                    shouldContinue: { [weak self] in
-                        guard let self else { return false }
-                        return isActive && currentStyle == .kaleidoscope
-                    }
-                )
-            } else {
-                kaleidoscope.build(
-                    bounds: bounds,
-                    seedTitle: item.entry.title,
-                    primary: primary,
-                    secondary: secondary,
-                    tertiary: tertiary
-                )
+        applySpotlightVisuals(icon: icon, palette: palette, item: item, animated: animated)
+        activeRenderer?.transitionSpotlight(
+            to: item,
+            palette: palette,
+            bounds: bounds,
+            animated: animated,
+            isCurrentGame: { [weak self] titleID in
+                guard let self else { return false }
+                return isActive && currentSpotlightGame?.titleID == titleID
             }
-        }
+        )
 
         hudView.setGameTitle(item.entry.title, animated: animated)
-        attractShowcase.loadShowcase(
+        metadataLoader.load(
             for: item,
-            needsScreenshots: currentStyle == .attractMode,
-            allowNetwork: allowNetwork,
-            slideDuration: attractSlideDuration,
             isCurrentGame: { [weak self] titleID in
                 guard let self else { return false }
                 return isActive && currentSpotlightGame?.titleID == titleID
@@ -457,30 +357,21 @@ final class ScreensaverView: NSView {
 
     private func applySpotlightVisuals(
         icon: NSImage?,
-        accent: NSColor,
-        secondary: NSColor? = nil,
-        tertiary: NSColor? = nil,
+        palette: ScreensaverPalette,
         item: ScreensaverGameItem,
         animated: Bool
     ) {
-        currentAccentColor = accent
-        updateAura(color: accent, animated: animated)
+        currentPaletteState = palette
+        updateAura(color: palette.primary, animated: animated)
+        activeRenderer?.updatePalette(palette, item: item, animated: animated)
 
-        if currentStyle == .colorAura {
-            colorAura.updatePalette(accent: accent, item: item, animated: animated)
-        } else if currentStyle == .waves {
-            waves.updatePalette(accent: accent, animated: animated)
-        } else if currentStyle == .kaleidoscope {
-            kaleidoscope.updatePalette(primary: accent, secondary: secondary, tertiary: tertiary, animated: animated)
-        }
-
-        guard currentStyle != .starfield, currentStyle != .mosaicWall else {
+        guard activeRenderer?.showsSpotlightStage ?? true else {
             spotlightStage.container.opacity = 0
             return
         }
         spotlightStage.present(
             icon: icon,
-            accent: accent,
+            accent: palette.primary,
             style: currentStyle,
             animated: animated,
             isActive: { [weak self] in self?.isActive ?? false }
@@ -516,56 +407,21 @@ final class ScreensaverView: NSView {
         let dt = min(max(now - lastFrameTimestamp, 0), 0.1)
         lastFrameTimestamp = now
 
-        let w = max(bounds.width, 1)
-        let h = max(bounds.height, 1)
+        let frame = ScreensaverFrameContext(
+            now: now,
+            dt: dt,
+            width: max(bounds.width, 1),
+            height: max(bounds.height, 1),
+            items: items,
+            resolvedIcons: resolvedIcons,
+            resolvedPrimaries: resolvedPrimaries,
+            currentPalette: currentPaletteState,
+            spotlightStage: spotlightStage,
+            auraLayer: auraLayer
+        )
+        activeRenderer?.step(frame: frame)
 
-        switch currentStyle {
-        case .constellation, .random:
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            constellation.step(now: now, dt: dt, width: w, height: h)
-            let breathe = 1.0 + 0.018 * sin(CGFloat(now) * 0.9)
-            spotlightStage.container.setAffineTransform(CGAffineTransform(scaleX: breathe, y: breathe))
-            CATransaction.commit()
-            advanceSpotlightIfElapsed(dt: dt)
-        case .iconBounce:
-            stepIconBounce(dt: dt, width: w, height: h)
-        case .attractMode:
-            spotlightElapsed += dt
-            if spotlightElapsed >= spotlightDuration {
-                spotlightElapsed = 0
-                attractShowcase.resetSlideTimer()
-                advanceSpotlight(animated: true)
-            } else {
-                attractShowcase.stepSlide(dt: dt, slideDuration: attractSlideDuration)
-            }
-        case .pixelDust:
-            pixelDust.step(dt: dt, width: w, height: h, accentColor: currentAccentColor)
-            advanceSpotlightIfElapsed(dt: dt)
-        case .starfield:
-            starfield.step(dt: dt, width: w, height: h, items: items, resolvedIcons: resolvedIcons)
-            advanceSpotlightIfElapsed(dt: dt)
-        case .mosaicWall:
-            mosaicWall.step(
-                MosaicWallRenderer.StepContext(
-                    dt: dt,
-                    width: w,
-                    height: h,
-                    items: items,
-                    resolvedIcons: resolvedIcons,
-                    resolvedAccents: resolvedAccents,
-                    fallbackAccent: currentAccentColor
-                )
-            )
-            advanceSpotlightIfElapsed(dt: dt)
-        case .colorAura:
-            colorAura.step(now: now, width: w, height: h)
-            advanceSpotlightIfElapsed(dt: dt)
-        case .waves:
-            waves.step(now: now, width: w, height: h)
-            advanceSpotlightIfElapsed(dt: dt)
-        case .kaleidoscope:
-            kaleidoscope.step(now: now, width: w, height: h)
+        if activeRenderer?.usesElapsedSpotlightTimer ?? true {
             advanceSpotlightIfElapsed(dt: dt)
         }
     }
@@ -578,38 +434,6 @@ final class ScreensaverView: NSView {
         }
     }
 
-    private func stepIconBounce(dt: CFTimeInterval, width: CGFloat, height: CGFloat) {
-        let half = spotlightStage.container.bounds.width * 0.5
-        var pos = spotlightStage.container.position
-        pos.x += bounceVelocity.x * dt
-        pos.y += bounceVelocity.y * dt
-
-        var bounced = false
-        if pos.x <= half {
-            pos.x = half; bounceVelocity.x = abs(bounceVelocity.x); bounced = true
-        } else if pos.x >= width - half {
-            pos.x = width - half; bounceVelocity.x = -abs(bounceVelocity.x); bounced = true
-        }
-        if pos.y <= half {
-            pos.y = half; bounceVelocity.y = abs(bounceVelocity.y); bounced = true
-        } else if pos.y >= height - half {
-            pos.y = height - half; bounceVelocity.y = -abs(bounceVelocity.y); bounced = true
-        }
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        spotlightStage.container.position = pos
-        auraLayer.startPoint = CGPoint(x: pos.x / width, y: 1.0 - (pos.y / height))
-        CATransaction.commit()
-
-        if bounced, !items.isEmpty {
-            bounceCount += 1
-            if bounceCount.isMultiple(of: 3) {
-                advanceSpotlight(animated: false)
-            }
-        }
-    }
-
     private func loadMissingIconsAsync() {
         iconLoadTask = ScreensaverIconLoader.loadMissingIcons(
             items: items,
@@ -618,7 +442,7 @@ final class ScreensaverView: NSView {
                 guard let self, isActive else { return }
                 resolvedIcons[idx] = image
                 if let primary {
-                    resolvedAccents[idx] = primary
+                    resolvedPrimaries[idx] = primary
                 }
                 if let secondary {
                     resolvedSecondary[idx] = secondary
@@ -628,26 +452,17 @@ final class ScreensaverView: NSView {
                 }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                constellation.updateIcon(index: idx, image: image)
-                starfield.updateIcon(index: idx, image: image)
-                mosaicWall.updateIcon(index: idx, image: image)
+                activeRenderer?.updateIcon(index: idx, image: image)
                 if currentSpotlightIndex == idx {
-                    let resolvedAccent = primary ?? Theme.nxWhite
-                    spotlightStage.setContents(icon: image, accent: resolvedAccent)
-                    currentAccentColor = resolvedAccent
-                    updateAura(color: resolvedAccent, animated: true)
-                    if currentStyle == .colorAura {
-                        colorAura.updatePalette(accent: resolvedAccent, item: items[idx], animated: true)
-                    } else if currentStyle == .waves {
-                        waves.updatePalette(accent: resolvedAccent, animated: true)
-                    } else if currentStyle == .kaleidoscope {
-                        kaleidoscope.updatePalette(
-                            primary: resolvedAccent,
-                            secondary: secondary,
-                            tertiary: tertiary,
-                            animated: true
-                        )
-                    }
+                    let palette = ScreensaverPalette(
+                        primary: primary ?? Theme.nxWhite,
+                        secondary: secondary,
+                        tertiary: tertiary
+                    )
+                    spotlightStage.setContents(icon: image, accent: palette.primary)
+                    currentPaletteState = palette
+                    updateAura(color: palette.primary, animated: true)
+                    activeRenderer?.updatePalette(palette, item: items[idx], animated: true)
                 }
                 CATransaction.commit()
             }

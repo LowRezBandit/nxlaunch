@@ -339,127 +339,35 @@ final class GameCardView: NSView, HoverResettable {
     }
 
     func pressIn() {
-        let size = cardBox.bounds.size
-        let scale: CGFloat = 0.97
-        let liftY: CGFloat = (isSelected && shelfLift) ? 4 : 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.06
-            ctx.allowsImplicitAnimation = true
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            cardBox.layer?.setAffineTransform(
-                CGAffineTransform(
-                    translationX: size.width * (1 - scale) / 2,
-                    y: size.height * (1 - scale) / 2 + liftY
-                )
-                .scaledBy(x: scale, y: scale)
-            )
-        }
+        GameCardAnimator.pressIn(cardBox: cardBox, isSelected: isSelected, shelfLift: shelfLift)
     }
 
     private func applySelectionTransform(animated: Bool) {
-        let scale: CGFloat = isSelected ? selectedScale : (isHovered ? 1.02 : 1.0)
-        let liftY: CGFloat = (isSelected && shelfLift) ? 4 : 0
-        let highlight = useNeutralBorder ? Theme.nxWhite : (cachedBorderColor ?? Theme.cream)
-        let midStep = highlight.withBrightnessFactor(0.74)
-        let deepStep = highlight.withBrightnessFactor(0.48)
-        let selectedBorder = highlight.cgColor
-        titleLabel.textColor = Theme.nxWhite
-        let size = cardBox.bounds.size
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        borderGradientLayer.colors = [
-            highlight.cgColor,
-            midStep.cgColor,
-            deepStep.cgColor,
-            midStep.cgColor,
-            highlight.cgColor,
-            midStep.cgColor,
-            deepStep.cgColor,
-            midStep.cgColor,
-            highlight.cgColor,
-        ]
-        CATransaction.commit()
-
-        let apply = {
-            self.borderContainerLayer.opacity = self.isSelected ? 1.0 : 0.0
-            self.titleClipView.layer?.opacity = self.isSelected ? 1.0 : 0.0
-            self.cardBox.layer?.setAffineTransform(
-                CGAffineTransform(
-                    translationX: size.width * (1 - scale) / 2,
-                    y: size.height * (1 - scale) / 2 + liftY
-                )
-                .scaledBy(x: scale, y: scale)
+        GameCardAnimator.applySelectionTransform(
+            targets: GameCardAnimator.SelectionTargets(
+                cardLayer: layer,
+                cardBoxLayer: cardBox.layer,
+                cardBoxSize: cardBox.bounds.size,
+                borderContainerLayer: borderContainerLayer,
+                borderGradientLayer: borderGradientLayer,
+                titleLayer: titleClipView.layer,
+                titleLabel: titleLabel
+            ),
+            state: GameCardAnimator.SelectionState(
+                isSelected: isSelected,
+                isHovered: isHovered,
+                selectedScale: selectedScale,
+                shelfLift: shelfLift,
+                useNeutralBorder: useNeutralBorder,
+                cachedBorderColor: cachedBorderColor,
+                animated: animated
             )
-            self.layer?.shadowColor = self.isSelected ? selectedBorder : NSColor.black.cgColor
-            self.layer?.shadowRadius = self.isSelected ? 22 : (self.isHovered ? 13 : 10)
-            self.layer?.shadowOffset = CGSize(width: 0, height: -4)
-            self.layer?.shadowOpacity = self.isSelected ? 0.55 : (self.isHovered ? 0.55 : 0.45)
-        }
-
-        if animated {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.14
-                ctx.allowsImplicitAnimation = true
-                apply()
-            }
-        } else {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            apply()
-            CATransaction.commit()
-        }
-
-        layer?.removeAnimation(forKey: "glowPulse")
-        borderGradientLayer.removeAnimation(forKey: "borderSpin")
-        if isSelected {
-            let pulse = CABasicAnimation(keyPath: "shadowOpacity")
-            pulse.fromValue = Float(0.38)
-            pulse.toValue = Float(0.70)
-            pulse.duration = 1.6
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            layer?.add(pulse, forKey: "glowPulse")
-
-            // Negative Z rotation flows clockwise in AppKit's non-flipped coordinate system
-            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.fromValue = 0.0
-            spin.toValue = -Double.pi * 2.0
-            spin.duration = 3.5
-            spin.repeatCount = .infinity
-            spin.timingFunction = CAMediaTimingFunction(name: .linear)
-            borderGradientLayer.add(spin, forKey: "borderSpin")
-        }
+        )
     }
 
     /// Nudges the card briefly in the attempted direction when hitting a grid boundary.
     func bump(_ direction: NavDirection) {
-        guard let layer else { return }
-        let offset: CGFloat = 10
-        let dx: CGFloat
-        let dy: CGFloat
-        switch direction {
-        case .left: dx = -offset; dy = 0
-        case .right: dx = offset; dy = 0
-        case .up: dx = 0; dy = offset
-        case .down: dx = 0; dy = -offset
-        }
-        let anim = CAKeyframeAnimation(keyPath: "transform")
-        let rest = CATransform3DIdentity
-        let nudged = CATransform3DMakeTranslation(dx, dy, 0)
-        anim.values = [
-            NSValue(caTransform3D: rest),
-            NSValue(caTransform3D: nudged),
-            NSValue(caTransform3D: rest),
-        ]
-        anim.keyTimes = [0, 0.35, 1]
-        anim.duration = 0.20
-        anim.timingFunctions = [
-            CAMediaTimingFunction(name: .easeOut),
-            CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0),
-        ]
-        layer.add(anim, forKey: "boundaryBump")
+        GameCardAnimator.bump(layer: layer, direction: direction)
     }
 
     func releaseIcon() {

@@ -1,9 +1,9 @@
 import AppKit
 import QuartzCore
 
-@MainActor
-final class AttractShowcaseController {
-    let backdropContainer = CALayer()
+/// Full-bleed Ken Burns screenshot slideshow renderer for Attract Mode.
+final class AttractModeRenderer: ScreensaverRenderer {
+    let rootLayer = CALayer()
     private let layerA = CALayer()
     private let layerB = CALayer()
     private let scrimLayer = CAGradientLayer()
@@ -12,18 +12,17 @@ final class AttractShowcaseController {
     private var slideIndex = 0
     private var slideElapsed: CFTimeInterval = 0
     private var usingLayerA = true
+    private var allowNetwork = true
     private var loadTask: Task<Void, Never>?
-
-    var onSubtitleChanged: ((_ subtitle: String, _ animated: Bool) -> Void)?
-    var onClearSubtitle: (() -> Void)?
+    private let slideDuration: CFTimeInterval = 5.0
 
     init() {
-        backdropContainer.masksToBounds = true
+        rootLayer.masksToBounds = true
 
         for imgLayer in [layerA, layerB] {
             imgLayer.contentsGravity = .resizeAspectFill
             imgLayer.opacity = 0
-            backdropContainer.addSublayer(imgLayer)
+            rootLayer.addSublayer(imgLayer)
         }
 
         scrimLayer.colors = [
@@ -34,87 +33,88 @@ final class AttractShowcaseController {
         scrimLayer.locations = [0.0, 0.45, 1.0]
         scrimLayer.startPoint = CGPoint(x: 0.0, y: 0.0)
         scrimLayer.endPoint = CGPoint(x: 0.9, y: 0.85)
-        backdropContainer.addSublayer(scrimLayer)
+        rootLayer.addSublayer(scrimLayer)
     }
 
     deinit {
         loadTask?.cancel()
     }
 
+    func build(in context: ScreensaverRenderContext) {
+        allowNetwork = context.allowNetwork
+        layout(in: context.bounds)
+    }
+
     func layout(in bounds: CGRect) {
-        backdropContainer.frame = bounds
+        rootLayer.frame = bounds
         layerA.frame = bounds
         layerB.frame = bounds
         scrimLayer.frame = bounds
     }
 
-    func reset() {
+    func step(frame: ScreensaverFrameContext) {
+        guard screenshots.count > 1 else { return }
+        slideElapsed += frame.dt
+        if slideElapsed >= slideDuration {
+            slideElapsed = 0
+            slideIndex = (slideIndex + 1) % screenshots.count
+            showSlide(screenshots[slideIndex], animated: true)
+        }
+    }
+
+    func transitionSpotlight(
+        to item: ScreensaverGameItem,
+        palette: ScreensaverPalette,
+        bounds: CGRect,
+        animated: Bool,
+        isCurrentGame: @escaping (_ titleID: String) -> Bool
+    ) {
+        loadScreenshots(for: item, isCurrentGame: isCurrentGame)
+    }
+
+    func clear() {
         loadTask?.cancel()
         loadTask = nil
         screenshots.removeAll()
         slideIndex = 0
         slideElapsed = 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         for imgLayer in [layerA, layerB] {
             imgLayer.removeAllAnimations()
             imgLayer.contents = nil
             imgLayer.opacity = 0
         }
-        onClearSubtitle?()
+        CATransaction.commit()
     }
 
-    func resetSlideTimer() {
-        slideElapsed = 0
-    }
-
-    func stepSlide(dt: CFTimeInterval, slideDuration: CFTimeInterval) {
-        guard screenshots.count > 1 else { return }
-        slideElapsed += dt
-        if slideElapsed >= slideDuration {
-            slideElapsed = 0
-            slideIndex = (slideIndex + 1) % screenshots.count
-            showSlide(screenshots[slideIndex], animated: true, slideDuration: slideDuration)
-        }
-    }
-
-    func loadShowcase(
+    private func loadScreenshots(
         for item: ScreensaverGameItem,
-        needsScreenshots: Bool,
-        allowNetwork: Bool,
-        slideDuration: CFTimeInterval,
         isCurrentGame: @escaping (_ titleID: String) -> Bool
     ) {
         loadTask?.cancel()
         screenshots.removeAll()
         slideIndex = 0
         slideElapsed = 0
-        onClearSubtitle?()
 
-        if needsScreenshots {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for imgLayer in [layerA, layerB] {
-                imgLayer.removeAllAnimations()
-                imgLayer.contents = nil
-                imgLayer.opacity = 0
-            }
-            CATransaction.commit()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for imgLayer in [layerA, layerB] {
+            imgLayer.removeAllAnimations()
+            imgLayer.contents = nil
+            imgLayer.opacity = 0
         }
+        CATransaction.commit()
 
         let titleID = item.entry.titleID
         guard !titleID.isEmpty else { return }
 
+        let networkAllowed = allowNetwork
         loadTask = Task { [weak self] in
             let meta = await MetadataService.shared.cachedMetadata(for: titleID)
             if Task.isCancelled {
                 return
             }
-
-            await MainActor.run { [weak self] in
-                guard let self, isCurrentGame(titleID) else { return }
-                applyMetadata(meta)
-            }
-
-            guard needsScreenshots else { return }
 
             var slides: [NSImage] = []
             if let meta, !meta.screenshotURLs.isEmpty {
@@ -124,14 +124,14 @@ final class AttractShowcaseController {
                         return
                     }
                     if let img = await MetadataService.shared.loadFullResolutionScreenshot(
-                        for: titleID, index: idx, allowNetwork: allowNetwork
+                        for: titleID, index: idx, allowNetwork: networkAllowed
                     ) {
                         slides.append(img)
                         if idx == 0 {
                             await MainActor.run { [weak self] in
                                 guard let self, isCurrentGame(titleID) else { return }
                                 screenshots = slides
-                                showSlide(img, animated: true, slideDuration: slideDuration)
+                                showSlide(img, animated: true)
                             }
                         }
                     }
@@ -140,7 +140,7 @@ final class AttractShowcaseController {
 
             if slides.isEmpty,
                let artwork = await MetadataService.shared.loadArtwork(
-                   for: titleID, allowNetwork: allowNetwork
+                   for: titleID, allowNetwork: networkAllowed
                ).banner
             {
                 slides.append(artwork)
@@ -153,7 +153,7 @@ final class AttractShowcaseController {
                 guard let self, isCurrentGame(titleID) else { return }
                 if screenshots.isEmpty, let first = slides.first {
                     screenshots = slides
-                    showSlide(first, animated: true, slideDuration: slideDuration)
+                    showSlide(first, animated: true)
                 } else if !slides.isEmpty {
                     screenshots = slides
                 }
@@ -161,22 +161,7 @@ final class AttractShowcaseController {
         }
     }
 
-    private func applyMetadata(_ metadata: GameMetadata?) {
-        guard let metadata else {
-            onClearSubtitle?()
-            return
-        }
-        var subParts: [String] = []
-        if let publisher = metadata.publisher, !publisher.isEmpty {
-            subParts.append(publisher)
-        }
-        if let year = metadata.releaseYear {
-            subParts.append(year)
-        }
-        onSubtitleChanged?(subParts.joined(separator: " · "), true)
-    }
-
-    private func showSlide(_ image: NSImage, animated: Bool, slideDuration: CFTimeInterval) {
+    private func showSlide(_ image: NSImage, animated: Bool) {
         let incoming = usingLayerA ? layerA : layerB
         let outgoing = usingLayerA ? layerB : layerA
         usingLayerA.toggle()
@@ -185,7 +170,7 @@ final class AttractShowcaseController {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         incoming.contents = image
-        incoming.frame = backdropContainer.bounds
+        incoming.frame = rootLayer.bounds
         incoming.opacity = animated ? 0 : 1
         CATransaction.commit()
 
