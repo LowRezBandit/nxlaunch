@@ -95,6 +95,8 @@ struct LauncherState: Codable {
     var lastSelectedKey: String?
     var lastPlayed: [String: Double]
     var playTimeSeconds: [String: Double]
+    var lastPlayedByProfile: [String: [String: Double]]
+    var playTimeSecondsByProfile: [String: [String: Double]]
     var sortMode: SortMode
     var gridLayout: GridLayout
     var hasCompletedOnboarding: Bool
@@ -103,6 +105,8 @@ struct LauncherState: Codable {
         case lastSelectedKey = "last_selected"
         case lastPlayed = "last_played"
         case playTimeSeconds = "play_time_seconds"
+        case lastPlayedByProfile = "last_played_by_profile"
+        case playTimeSecondsByProfile = "play_time_seconds_by_profile"
         case sortMode = "sort_mode"
         case gridLayout = "grid_layout"
         case hasCompletedOnboarding = "has_completed_onboarding"
@@ -123,6 +127,8 @@ struct LauncherState: Codable {
         lastSelectedKey: String?,
         lastPlayed: [String: Double],
         playTimeSeconds: [String: Double] = [:],
+        lastPlayedByProfile: [String: [String: Double]] = [:],
+        playTimeSecondsByProfile: [String: [String: Double]] = [:],
         sortMode: SortMode,
         gridLayout: GridLayout = .cozy,
         hasCompletedOnboarding: Bool = false
@@ -130,6 +136,8 @@ struct LauncherState: Codable {
         self.lastSelectedKey = lastSelectedKey
         self.lastPlayed = lastPlayed
         self.playTimeSeconds = playTimeSeconds
+        self.lastPlayedByProfile = lastPlayedByProfile
+        self.playTimeSecondsByProfile = playTimeSecondsByProfile
         self.sortMode = sortMode
         self.gridLayout = gridLayout
         self.hasCompletedOnboarding = hasCompletedOnboarding
@@ -140,10 +148,34 @@ struct LauncherState: Codable {
         lastSelectedKey = try container.decodeIfPresent(String.self, forKey: .lastSelectedKey)
         lastPlayed = try container.decodeIfPresent([String: Double].self, forKey: .lastPlayed) ?? [:]
         playTimeSeconds = try container.decodeIfPresent([String: Double].self, forKey: .playTimeSeconds) ?? [:]
+        lastPlayedByProfile = try container.decodeIfPresent(
+            [String: [String: Double]].self,
+            forKey: .lastPlayedByProfile
+        ) ?? [:]
+        playTimeSecondsByProfile = try container.decodeIfPresent(
+            [String: [String: Double]].self,
+            forKey: .playTimeSecondsByProfile
+        ) ?? [:]
         sortMode = try container.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .recent
         gridLayout = try container.decodeIfPresent(GridLayout.self, forKey: .gridLayout) ?? .cozy
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)
             ?? !(lastPlayed.isEmpty && lastSelectedKey == nil)
+    }
+
+    func lastPlayed(for profileSlot: Int) -> [String: Double] {
+        let key = String(max(1, profileSlot))
+        if let scoped = lastPlayedByProfile[key] {
+            return scoped
+        }
+        return profileSlot <= 1 ? lastPlayed : [:]
+    }
+
+    func playTimeSeconds(for profileSlot: Int) -> [String: Double] {
+        let key = String(max(1, profileSlot))
+        if let scoped = playTimeSecondsByProfile[key] {
+            return scoped
+        }
+        return profileSlot <= 1 ? playTimeSeconds : [:]
     }
 
     static var stateURL: URL {

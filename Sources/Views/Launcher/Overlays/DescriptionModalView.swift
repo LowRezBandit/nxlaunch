@@ -167,9 +167,11 @@ final class DescriptionModalView: NSView {
     func updateHints(status: ControllerStatus?) {
         let glyphs = status?.glyphs ?? ControllerGlyphs()
         let isController = status?.connected ?? false
-        let hints: [(symbol: String, controllerText: String, keyboardText: String)] = [
-            ("dpad", "Scroll", "Up / Down: Scroll"),
-            (glyphs.b, "Close", "Esc: Close"),
+        let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+            HintStackBuilder.item(symbol: "dpad", label: "Scroll", key: "Up / Down"),
+            HintStackBuilder.item(symbol: glyphs.b, label: "Close", key: "Esc") { [weak self] in
+                self?.onClose?()
+            },
         ]
         HintStackBuilder.populateHintStack(hintsStack, hints: hints, isControllerConnected: isController)
     }

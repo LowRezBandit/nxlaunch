@@ -102,7 +102,7 @@ final class LauncherChromeCoordinator {
         )
     }
 
-    func setLaunchingGame(_ game: GameEntry?) {
+    func setLaunchingGame(_ game: GameEntry?, profile: PlayerProfile? = nil) {
         let allGamesTransition = hooks.allGamesTransition()
         let homeShelf = hooks.homeShelf()
         let heroStage = hooks.heroStage()
@@ -126,6 +126,7 @@ final class LauncherChromeCoordinator {
                 backgroundStyle: backgroundStyle,
                 glyphs: currentGlyphs,
                 isControllerConnected: isControllerConnected,
+                profile: profile,
                 chromeViews: chromeViews
             ) { [weak self] in
                 self?.hooks.currentSelectedCard()?.restoreSelectionTransform(animated: true)

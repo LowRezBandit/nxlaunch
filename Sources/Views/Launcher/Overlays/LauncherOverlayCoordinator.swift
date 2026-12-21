@@ -47,6 +47,7 @@ final class LauncherOverlayCoordinator {
     func setQuitPromptVisible(
         _ visible: Bool,
         title: String = "Quit nxLaunch?",
+        subtitle: String? = nil,
         confirmTitle: String = "Quit",
         cancelTitle: String = "Cancel",
         glyphs: ControllerGlyphs? = nil,
@@ -54,7 +55,12 @@ final class LauncherOverlayCoordinator {
     ) {
         if visible {
             CursorActivity.clearAllHoverStates()
-            quitPrompt.configure(title: title, confirmTitle: confirmTitle, cancelTitle: cancelTitle)
+            quitPrompt.configure(
+                title: title,
+                subtitle: subtitle,
+                confirmTitle: confirmTitle,
+                cancelTitle: cancelTitle
+            )
             if let glyphs {
                 quitPrompt.updateHints(glyphs: glyphs, isControllerConnected: isControllerConnected)
             }
@@ -74,6 +80,7 @@ final class LauncherOverlayCoordinator {
         let backgroundStyle: LauncherBackgroundStyle
         let glyphs: ControllerGlyphs
         let isControllerConnected: Bool
+        var profile: PlayerProfile?
         let chromeViews: [NSView]
         let onDismissed: () -> Void
     }
@@ -89,7 +96,8 @@ final class LauncherOverlayCoordinator {
                     averageColor: context.selectedCard?.currentAverageColor,
                     accentColor: context.selectedCard?.currentAccentColor ?? Theme.nxWhite,
                     glyphs: context.glyphs,
-                    isControllerConnected: context.isControllerConnected
+                    isControllerConnected: context.isControllerConnected,
+                    profile: context.profile
                 )
             )
             LauncherAmbientBackground.setChromeReceded(context.chromeViews, receded: true, duration: 0.28, timing: timing)

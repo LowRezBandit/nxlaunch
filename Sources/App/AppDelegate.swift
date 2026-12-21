@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     var onboardingView: OnboardingView!
     var folderPickerView: FolderPickerView!
     var profileModalView: ProfileModalView!
+    var profileStartupView: ProfileStartupView!
     var screensaverView: ScreensaverView!
 
     private var config = LauncherConfig.loadOrCreate()
@@ -48,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     var isProfileOpen: Bool {
         overlayPresentation.isProfileOpen
     }
+
+    private(set) var isStartupProfileOpen = false
+    private var hasShownStartupProfilePicker = false
 
     private var returnToSettingsAfterScreensaver = false
     private var hasRevealedLauncherUI = false
@@ -180,8 +184,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                     guard let self else { return false }
                     return !screensaverView.isActive && !launchCoordinator.isGameRunning &&
                         !isLaunchActive && !isSettingsOpen && !isGameOptionsOpen &&
-                        !isOnboardingOpen && !isFolderPickerOpen && !isProfileOpen && !isQuitPromptOpen &&
-                        !launcherView.isModalOpen
+                        !isOnboardingOpen && !isFolderPickerOpen && !isProfileOpen && !isStartupProfileOpen &&
+                        !isQuitPromptOpen && !launcherView.isModalOpen
                 },
                 onIdleTimeout: { [weak self] in self?.presentScreensaver() },
                 onDismissScreensaver: { [weak self] in self?.dismissScreensaver() },
@@ -201,7 +205,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         onboardingView = views.onboardingView
         folderPickerView = views.folderPickerView
         profileModalView = views.profileModalView
+        profileStartupView = views.profileStartupView
         screensaverView = views.screensaverView
+        profileStartupView.onSelectProfile = { [weak self] profile in
+            self?.finishStartupProfileSelection(profile)
+        }
+        profileStartupView.onAddProfile = { [weak self] in
+            self?.setProfileOpen(true, createNew: true)
+        }
+        profileStartupView.onQuit = {
+            NSApp.terminate(nil)
+        }
+        profileModalView.onCreatedFromStartup = { [weak self] profile in
+            self?.finishStartupProfileSelection(profile)
+        }
+        profileModalView.onDeletedActiveProfile = { [weak self] _ in
+            guard let self else { return }
+            isStartupProfileOpen = true
+            profileStartupView.present(
+                store: profileStore,
+                controllerStatus: controller.currentStatus(),
+                games: libraryStore.allGames
+            )
+            SoundFX.play(.open)
+        }
         launcherView.setActiveProfile(profileStore.activeProfile)
         if config.savedDisplayPreferences.isEmpty {
             revealLauncherUI()
@@ -212,11 +239,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         guard !hasRevealedLauncherUI else { return }
         hasRevealedLauncherUI = true
         launcherView.layoutSubtreeIfNeeded()
+        if !hasShownStartupProfilePicker, !isOnboardingOpen, profileStore.profiles.count > 1 {
+            hasShownStartupProfilePicker = true
+            isStartupProfileOpen = true
+            profileStartupView.present(
+                store: profileStore,
+                controllerStatus: controller.currentStatus(),
+                games: libraryStore.allGames
+            )
+            launcherView.alphaValue = 1
+            SoundFX.play(.open)
+            return
+        }
         SoundFX.play(.reward)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.25
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             launcherView.animator().alphaValue = 1
+        }
+    }
+
+    private func finishStartupProfileSelection(_ profile: PlayerProfile) {
+        profileStore.setActiveSlot(profile.slot)
+        let activeProfile = profileStore.activeProfile
+        let state = libraryStore.state
+        launcherView.setActiveProfile(activeProfile)
+        launcherView.updateLastPlayed(
+            state.lastPlayed(for: activeProfile.slot),
+            playTime: state.playTimeSeconds(for: activeProfile.slot),
+            reorderShelf: true
+        )
+        launcherView.setGames(
+            libraryStore.visibleGames(for: activeProfile),
+            config: config,
+            selectedKey: nil,
+            sortMode: state.sortMode,
+            gridLayout: state.gridLayout
+        )
+        profileStartupView.dismiss { [weak self] in
+            self?.isStartupProfileOpen = false
         }
     }
 
@@ -268,6 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 config: { [unowned self] in config },
                 setConfig: { [weak self] updated in self?.config = updated },
                 libraryStore: libraryStore,
+                activeProfileSlot: { [weak self] in self?.profileStore.activeSlot ?? 1 },
                 controller: controller,
                 returnHotKey: returnHotKey,
                 launchCoordinator: launchCoordinator,
@@ -327,6 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         onboardingView.updateControllerStatus(status)
         folderPickerView.updateControllerStatus(status)
         profileModalView.updateControllerStatus(status)
+        profileStartupView.updateControllerStatus(status)
         screensaverView.updateControllerHint(status: status)
     }
 
@@ -381,6 +444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             launchCoordinator: launchCoordinator,
             launcherView: launcherView,
             controllerStatus: controller.currentStatus(),
+            activeProfileName: profileStore.activeProfile.name,
             gameOptionsView: gameOptionsView
         )
     }
@@ -392,13 +456,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func setProfileOpen(_ open: Bool) {
+        setProfileOpen(open, createNew: false)
+    }
+
+    func setProfileOpen(_ open: Bool, createNew: Bool) {
         overlayPresentation.setProfileOpen(
             open,
             store: profileStore,
             controllerStatus: controller.currentStatus(),
+            isGameRunning: isGameRunning,
+            createNew: createNew,
             profileModalView: profileModalView,
             launcherView: launcherView
         )
+        if !open, isStartupProfileOpen {
+            profileStartupView.reloadCards()
+        }
     }
 
     private func applyConfigSideEffects() {
@@ -487,11 +560,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         scanCoordinator.rescan(
             config: config,
             libraryStore: libraryStore,
+            activeProfile: profileStore.activeProfile,
             controllerStatusProvider: { [controller] in controller.currentStatus() },
             launcherView: launcherView,
             playFeedback: playFeedback,
             forceMetadataRefresh: forceMetadataRefresh,
-            beforeScan: { [weak self] in self?.applyConfigSideEffects() }
+            beforeScan: { [weak self] in self?.applyConfigSideEffects() },
+            onGamesUpdated: { [weak self] games in
+                guard let self, isStartupProfileOpen else { return }
+                profileStartupView.updateBackdropGames(games)
+            }
         )
     }
 
@@ -499,7 +577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         guard launcherView.isAllGamesOpen else { return }
         SoundFX.play(.check)
         Haptics.play(.tick)
-        libraryStore.toggleSortMode()
+        libraryStore.toggleSortMode(profileSlot: profileStore.activeSlot)
         rescanGames(playFeedback: false)
         launcherView.pulseStatusBadge()
     }
@@ -518,8 +596,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             selectedGame: launcherView.selectedGame,
             fullscreenDirect: fullscreenDirect,
             activeProfileSlot: profileStore.activeSlot,
+            profiles: profileStore.profiles,
             onConfirmSwitchGame: { [weak self] running, next in
-                self?.midGameSession.handleSwitchGameRequest(runningGame: running, nextGame: next)
+                guard let self else { return }
+                let runningName = launchCoordinator.activeProfileSlot.flatMap { self.profileStore.profile(for: $0)?.name }
+                midGameSession.handleSwitchGameRequest(
+                    runningGame: running,
+                    nextGame: next,
+                    currentProfile: profileStore.activeProfile,
+                    runningProfileName: runningName
+                )
             },
             onBeforeLaunch: { [weak self] _, key in self?.prepareForLaunch(key: key, fromScreensaver: false) },
             onShowLaunching: { [weak self] game in self?.launcherView.setLaunchingGame(game) },
@@ -532,8 +618,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             game,
             fullscreenDirect: fullscreenDirect,
             activeProfileSlot: profileStore.activeSlot,
+            profiles: profileStore.profiles,
             onConfirmSwitchGame: { [weak self] running, next in
-                self?.midGameSession.handleSwitchGameRequest(runningGame: running, nextGame: next)
+                guard let self else { return }
+                let runningName = launchCoordinator.activeProfileSlot.flatMap { self.profileStore.profile(for: $0)?.name }
+                midGameSession.handleSwitchGameRequest(
+                    runningGame: running,
+                    nextGame: next,
+                    currentProfile: profileStore.activeProfile,
+                    runningProfileName: runningName
+                )
             },
             onBeforeLaunch: { [weak self] _, key in self?.prepareForLaunch(key: key, fromScreensaver: fromScreensaver) },
             onShowLaunching: { [weak self] game in
@@ -552,8 +646,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
         idleCoordinator.pauseIdleTimer()
         launcherView.playLaunchPressIn()
-        libraryStore.recordLaunch(key: key)
-        launcherView.updateLastPlayed(libraryStore.state.lastPlayed, playTime: libraryStore.state.playTimeSeconds)
+        libraryStore.recordLaunch(key: key, profileSlot: profileStore.activeSlot)
+        let slot = profileStore.activeSlot
+        launcherView.updateLastPlayed(
+            libraryStore.state.lastPlayed(for: slot),
+            playTime: libraryStore.state.playTimeSeconds(for: slot)
+        )
     }
 
     func cancelActiveLaunch() {

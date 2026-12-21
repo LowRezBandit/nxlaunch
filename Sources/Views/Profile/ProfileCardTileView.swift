@@ -33,6 +33,10 @@ final class ProfileCardTileView: NSView, HoverResettable {
         layer?.cornerRadius = 18
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 2
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.0
+        layer?.shadowRadius = 0
+        layer?.shadowOffset = CGSize(width: 0, height: -4)
         translatesAutoresizingMaskIntoConstraints = false
 
         circleView.wantsLayer = true
@@ -48,7 +52,9 @@ final class ProfileCardTileView: NSView, HoverResettable {
         circleView.addSubview(avatarView)
 
         activeDot.wantsLayer = true
-        activeDot.layer?.cornerRadius = 5
+        activeDot.layer?.cornerRadius = 6
+        activeDot.layer?.borderWidth = 2
+        activeDot.layer?.borderColor = Theme.surface.cgColor
         activeDot.layer?.backgroundColor = Theme.chargingBattery.cgColor
         activeDot.translatesAutoresizingMaskIntoConstraints = false
         activeDot.isHidden = true
@@ -82,23 +88,23 @@ final class ProfileCardTileView: NSView, HoverResettable {
             avatarView.trailingAnchor.constraint(equalTo: circleView.trailingAnchor, constant: -10),
             avatarView.topAnchor.constraint(equalTo: circleView.topAnchor, constant: 10),
             avatarView.bottomAnchor.constraint(equalTo: circleView.bottomAnchor, constant: -10),
-            activeDot.widthAnchor.constraint(equalToConstant: 10),
-            activeDot.heightAnchor.constraint(equalToConstant: 10),
-            activeDot.trailingAnchor.constraint(equalTo: circleView.trailingAnchor, constant: -2),
-            activeDot.bottomAnchor.constraint(equalTo: circleView.bottomAnchor, constant: -2),
+            activeDot.widthAnchor.constraint(equalToConstant: 12),
+            activeDot.heightAnchor.constraint(equalToConstant: 12),
+            activeDot.trailingAnchor.constraint(equalTo: circleView.trailingAnchor, constant: -1),
+            activeDot.bottomAnchor.constraint(equalTo: circleView.bottomAnchor, constant: -1),
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 132),
         ])
     }
 
-    func configure(profile: PlayerProfile, isActive: Bool) {
+    func configure(profile: PlayerProfile, isActive: Bool, isGameRunning: Bool = false) {
         isAddCard = false
         accentColor = profile.accentColor.nsColor
         avatarView.contentTintColor = nil
         avatarView.image = NSImage(named: profile.avatar.assetName)
         titleLabel.stringValue = profile.name
-        subtitleLabel.stringValue = isActive ? "PLAYING" : "SLOT \(profile.slot)"
+        subtitleLabel.stringValue = isActive ? (isGameRunning ? "PLAYING" : "ACTIVE") : "PLAYER \(profile.slot)"
         subtitleLabel.textColor = isActive ? accentColor : Theme.mutedText
         activeDot.isHidden = !isActive
         activeDot.layer?.backgroundColor = accentColor.cgColor
@@ -113,7 +119,7 @@ final class ProfileCardTileView: NSView, HoverResettable {
         avatarView.symbolConfiguration = .init(pointSize: 30, weight: .semibold)
         avatarView.contentTintColor = Theme.nxWhite.withAlphaComponent(0.80)
         titleLabel.stringValue = "Add Profile"
-        subtitleLabel.stringValue = "NEW SLOT"
+        subtitleLabel.stringValue = "NEW PLAYER"
         subtitleLabel.textColor = Theme.mutedText
         activeDot.isHidden = true
         circleView.layer?.borderColor = Theme.subtleBorder.cgColor
@@ -126,16 +132,48 @@ final class ProfileCardTileView: NSView, HoverResettable {
         applyVisualState()
     }
 
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.transform = centeredScaleTransform(targetScale)
+        CATransaction.commit()
+    }
+
+    private var targetScale: CGFloat {
+        isFocused ? 1.06 : (isHovered ? 1.02 : 1.0)
+    }
+
+    private func centeredScaleTransform(_ scale: CGFloat) -> CATransform3D {
+        guard bounds.width > 0, bounds.height > 0 else {
+            return CATransform3DIdentity
+        }
+        var transform = CATransform3DIdentity
+        transform = CATransform3DTranslate(transform, bounds.midX, bounds.midY, 0)
+        transform = CATransform3DScale(transform, scale, scale, 1)
+        transform = CATransform3DTranslate(transform, -bounds.midX, -bounds.midY, 0)
+        return transform
+    }
+
     private func applyVisualState() {
         let highlighted = isFocused || isHovered
-        layer?.backgroundColor = NSColor(white: 1.0, alpha: isFocused ? 0.12 : (isHovered ? 0.08 : 0.04)).cgColor
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.14)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        layer?.backgroundColor = Theme.surface.withAlphaComponent(isFocused ? 1.0 : (isHovered ? 0.96 : 0.92)).cgColor
+        layer?.borderWidth = isFocused ? 2.5 : 1.5
         layer?.borderColor = if isFocused {
-            accentColor.withAlphaComponent(0.95).cgColor
+            accentColor.withAlphaComponent(0.98).cgColor
         } else if isHovered {
-            Theme.nxWhite.withAlphaComponent(0.30).cgColor
+            Theme.nxWhite.withAlphaComponent(0.35).cgColor
         } else {
-            Theme.subtleBorder.cgColor
+            NSColor(white: 1.0, alpha: 0.14).cgColor
         }
+        layer?.shadowColor = isFocused ? accentColor.cgColor : NSColor.black.cgColor
+        layer?.shadowOpacity = isFocused ? 0.55 : (isHovered ? 0.50 : 0.45)
+        layer?.shadowRadius = isFocused ? 24 : (isHovered ? 16 : 14)
+        layer?.transform = centeredScaleTransform(targetScale)
+        CATransaction.commit()
         if isAddCard {
             avatarView.contentTintColor = highlighted ? .white : Theme.nxWhite.withAlphaComponent(0.75)
         }

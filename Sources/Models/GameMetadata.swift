@@ -82,7 +82,15 @@ struct GameMetadata: Codable, Equatable, Sendable {
         return String(releaseDate / 10000)
     }
 
-    private static let esrbChipCodes: Set<String> = ["EC", "E", "E10+", "T", "M", "AO", "RP"]
+    private static let ageChipLabels: [String: String] = [
+        "EC": "Everyone",
+        "E": "Everyone",
+        "E10+": "Everyone 10+",
+        "T": "Teen (13+)",
+        "M": "Mature (17+)",
+        "AO": "Adults Only (18+)",
+        "RP": "Rating Pending",
+    ]
 
     /// Individual metadata pill labels (publisher, year, genres, player count, age rating).
     var metadataChips: [String] {
@@ -100,9 +108,7 @@ struct GameMetadata: Codable, Equatable, Sendable {
             parts.append(numberOfPlayers == 1 ? "1 Player" : "1–\(numberOfPlayers) Players")
         }
         if let ageRatingCode, !ageRatingCode.isEmpty {
-            let chip = Self.esrbChipCodes.contains(ageRatingCode.uppercased())
-                ? "ESRB \(ageRatingCode)"
-                : ageRatingCode
+            let chip = Self.ageChipLabels[ageRatingCode.uppercased()] ?? ageRatingCode
             parts.append(chip)
         }
         return parts

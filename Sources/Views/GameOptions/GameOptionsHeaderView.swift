@@ -103,7 +103,12 @@ final class GameOptionsHeaderView: NSView {
         ])
     }
 
-    func configure(title: String, icon: NSImage?, subtitle: String) {
+    func configure(title: String, icon: NSImage?, subtitle: String, profileName: String? = nil) {
+        if let profileName, !profileName.isEmpty {
+            eyebrowLabel.stringValue = "GAME OPTIONS  ·  \(profileName.uppercased())"
+        } else {
+            eyebrowLabel.stringValue = "GAME OPTIONS"
+        }
         titleLabel.stringValue = title
         subtitleLabel.stringValue = subtitle
         setIcon(icon)

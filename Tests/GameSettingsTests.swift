@@ -212,4 +212,72 @@ struct GameSettingsTests {
         GameOptionsLoader.syncAccountUser(slot: 1, for: game, defaults: defaults)
         #expect(defaults.object(forKey: GameOptionsLoader.accountUserKey) == nil)
     }
+
+    @Test("Writes nxnative-users-2 save.users, merges existing slots, and fails closed on corrupt files")
+    func syncAccountUsersRegistryBehavior() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("nxlaunch-users-test-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+
+        let titleID = "0100000000000088"
+        let gameDir = base.appendingPathComponent("nxnative/\(titleID)", isDirectory: true)
+        try fm.createDirectory(at: gameDir, withIntermediateDirectories: true)
+
+        let game = GameEntry(
+            title: "Registry Test",
+            titleID: titleID,
+            bundleID: "org.nxnative.0100000000000088",
+            appURL: base.appendingPathComponent("Test.app"),
+            iconURL: nil
+        )
+        let usersURL = gameDir.appendingPathComponent("save.users")
+
+        let profiles = [
+            PlayerProfile(slot: 1, name: "Papa", avatarId: "bear", colorToken: "cyan"),
+            PlayerProfile(slot: 2, name: "Big Kid", avatarId: "fox", colorToken: "emerald"),
+        ]
+
+        // Fresh write creates nxnative-users-2 with mask 0x3 and nicknames
+        GameOptionsLoader.syncAccountUsersRegistry(profiles: profiles, for: game, appSupportBaseURL: base)
+        let initial = try String(contentsOf: usersURL, encoding: .utf8)
+        #expect(initial == "nxnative-users-2 3\nname 1 Papa\nname 2 Big Kid\n")
+
+        // Existing slot 5 (bit 4 = 0x10) is preserved when merging
+        try "nxnative-users-2 11\nname 5 Friend\n".write(to: usersURL, atomically: true, encoding: .utf8)
+        GameOptionsLoader.syncAccountUsersRegistry(profiles: profiles, for: game, appSupportBaseURL: base)
+        let merged = try String(contentsOf: usersURL, encoding: .utf8)
+        #expect(merged == "nxnative-users-2 13\nname 1 Papa\nname 2 Big Kid\nname 5 Friend\n")
+
+        // Corrupt file is left untouched (fail closed)
+        try "corrupt-garbage".write(to: usersURL, atomically: true, encoding: .utf8)
+        GameOptionsLoader.syncAccountUsersRegistry(profiles: profiles, for: game, appSupportBaseURL: base)
+        let untouched = try String(contentsOf: usersURL, encoding: .utf8)
+        #expect(untouched == "corrupt-garbage")
+    }
+
+    @Test("saveUsersFileURL respects DM_SAVE override in env.txt")
+    func saveUsersFileURLRespectsDMSave() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("nxlaunch-dmsave-test-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+
+        let titleID = "0100000000000077"
+        let gameDir = base.appendingPathComponent("nxnative/\(titleID)", isDirectory: true)
+        try fm.createDirectory(at: gameDir, withIntermediateDirectories: true)
+        try "DM_SAVE=/tmp/custom-save/\n".write(
+            to: gameDir.appendingPathComponent("env.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let game = GameEntry(
+            title: "Custom Save Path",
+            titleID: titleID,
+            bundleID: "org.nxnative.0100000000000077",
+            appURL: base.appendingPathComponent("Custom.app"),
+            iconURL: nil
+        )
+        let url = try #require(GameOptionsLoader.saveUsersFileURL(for: game, appSupportBaseURL: base))
+        #expect(url.path == "/tmp/custom-save.users")
+    }
 }

@@ -35,6 +35,7 @@ final class ActiveGameBarView: NSView {
     private var rootTrailingConstraint: NSLayoutConstraint?
     private var rootTopConstraint: NSLayoutConstraint?
     private var rootBottomConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
     private var titleMaxWidthConstraint: NSLayoutConstraint?
 
     var isActiveVisible: Bool {
@@ -61,7 +62,7 @@ final class ActiveGameBarView: NSView {
         alphaValue = 0
         wantsLayer = true
         layer?.backgroundColor = Theme.surface.withAlphaComponent(0.95).cgColor
-        layer?.cornerRadius = 22
+        layer?.cornerRadius = 26
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1.5
         layer?.borderColor = Theme.subtleBorder.cgColor
@@ -128,14 +129,15 @@ final class ActiveGameBarView: NSView {
         rootStack.setCustomSpacing(16, after: textStack)
         addSubview(rootStack)
 
-        let iconW = iconView.widthAnchor.constraint(equalToConstant: 50)
-        let iconH = iconView.heightAnchor.constraint(equalToConstant: 50)
+        let iconW = iconView.widthAnchor.constraint(equalToConstant: 40)
+        let iconH = iconView.heightAnchor.constraint(equalToConstant: 40)
         let dotW = dotView.widthAnchor.constraint(equalToConstant: 9)
         let dotH = dotView.heightAnchor.constraint(equalToConstant: 9)
-        let rootLeading = rootStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12)
+        let rootLeading = rootStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10)
         let rootTrailing = rootStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14)
-        let rootTop = rootStack.topAnchor.constraint(equalTo: topAnchor, constant: 10)
-        let rootBottom = rootStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
+        let rootTop = rootStack.topAnchor.constraint(equalTo: topAnchor, constant: 6)
+        let rootBottom = rootStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6)
+        let height = heightAnchor.constraint(equalToConstant: 52)
         let titleMaxW = titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 280)
 
         iconWidthConstraint = iconW
@@ -146,6 +148,7 @@ final class ActiveGameBarView: NSView {
         rootTrailingConstraint = rootTrailing
         rootTopConstraint = rootTop
         rootBottomConstraint = rootBottom
+        heightConstraint = height
         titleMaxWidthConstraint = titleMaxW
 
         NSLayoutConstraint.activate([
@@ -157,6 +160,7 @@ final class ActiveGameBarView: NSView {
             rootTrailing,
             rootTop,
             rootBottom,
+            height,
             titleMaxW,
         ])
     }
@@ -168,11 +172,11 @@ final class ActiveGameBarView: NSView {
         guard abs(scale - currentScale) > 0.01 else { return }
         currentScale = scale
 
-        layer?.cornerRadius = 22 * scale
-        let iconSize = round(50 * scale)
+        layer?.cornerRadius = 26 * scale
+        let iconSize = round(40 * scale)
         iconWidthConstraint?.constant = iconSize
         iconHeightConstraint?.constant = iconSize
-        iconView.layer?.cornerRadius = round(12 * scale)
+        iconView.layer?.cornerRadius = round(10 * scale)
 
         let dotSize = round(9 * scale)
         dotWidthConstraint?.constant = dotSize
@@ -186,10 +190,12 @@ final class ActiveGameBarView: NSView {
         rootStack.spacing = round(12 * scale)
         rootStack.setCustomSpacing(round(16 * scale), after: textStack)
 
-        rootLeadingConstraint?.constant = round(12 * scale)
+        rootLeadingConstraint?.constant = round(10 * scale)
         rootTrailingConstraint?.constant = -round(14 * scale)
-        rootTopConstraint?.constant = round(10 * scale)
-        rootBottomConstraint?.constant = -round(10 * scale)
+        rootTopConstraint?.constant = round(6 * scale)
+        rootBottomConstraint?.constant = -round(6 * scale)
+        heightConstraint?.constant = round(52 * scale)
+        layer?.cornerRadius = round(26 * scale)
 
         resumeButton.updateScale(scale)
         quitButton.updateScale(scale)

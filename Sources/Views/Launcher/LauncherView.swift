@@ -14,6 +14,7 @@ final class LauncherView: NSView {
     private let pageIndicator = PageIndicatorView()
     private var pageIndicatorVerticalConstraints: [NSLayoutConstraint] = []
     private var lastPlayedTimestamps: [String: Double] = [:]
+    private var activeProfile: PlayerProfile = .defaultProfile()
 
     private lazy var topBarNavigator = makeTopBarNavigator()
     private lazy var chrome = makeChromeCoordinator()
@@ -356,6 +357,7 @@ final class LauncherView: NSView {
         CATransaction.commit()
         overlays.updateLayout(for: bounds.size)
         activeGameBar.updateLayout(for: bounds.size)
+        statusBar.updateLayout(for: bounds.size)
         if layoutGrid() {
             needsLayout = true
             super.layout()
@@ -466,6 +468,28 @@ final class LauncherView: NSView {
         )
     }
 
+    func setRestartForProfilePromptVisible(
+        game: GameEntry?,
+        fromProfileName: String?,
+        toProfileName: String?
+    ) {
+        guard let game, let toProfileName else { overlays.setQuitPromptVisible(false); return }
+        let subtitle = if let fromProfileName, !fromProfileName.isEmpty {
+            "Running as \(fromProfileName). Restarting as \(toProfileName) loses unsaved progress."
+        } else {
+            "Restarting as \(toProfileName) loses unsaved progress."
+        }
+        overlays.setQuitPromptVisible(
+            true,
+            title: "Restart \(game.title)?",
+            subtitle: subtitle,
+            confirmTitle: "Restart",
+            cancelTitle: "Cancel",
+            glyphs: chrome.currentGlyphs,
+            isControllerConnected: chrome.isControllerConnected
+        )
+    }
+
     func setActiveGameBar(_ game: GameEntry?, isPaused: Bool = false) {
         chrome.setActiveGameBar(game, isPaused: isPaused)
     }
@@ -483,7 +507,7 @@ final class LauncherView: NSView {
     }
 
     func setLaunchingGame(_ game: GameEntry?) {
-        chrome.setLaunchingGame(game)
+        chrome.setLaunchingGame(game, profile: activeProfile)
     }
 
     func fadeLaunchContentToBlack() {
@@ -531,7 +555,19 @@ final class LauncherView: NSView {
     }
 
     func setActiveProfile(_ profile: PlayerProfile) {
+        activeProfile = profile
         statusBar.setProfile(profile)
+    }
+
+    func animateProfileSwitch() {
+        statusBar.pulseProfileBadge()
+        let contentView: NSView = isAllGamesOpen ? allGamesStage : scrollController.scrollView
+        contentView.alphaValue = 0.35
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            contentView.animator().alphaValue = 1
+        }
     }
 
     func clearProfileFocus() {

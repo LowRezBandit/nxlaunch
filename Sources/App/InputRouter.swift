@@ -8,6 +8,7 @@ protocol InputRouterDelegate: AnyObject {
     var onboardingView: OnboardingView! { get }
     var folderPickerView: FolderPickerView! { get }
     var profileModalView: ProfileModalView! { get }
+    var profileStartupView: ProfileStartupView! { get }
     var screensaverView: ScreensaverView! { get }
 
     var isQuitPromptOpen: Bool { get }
@@ -16,6 +17,7 @@ protocol InputRouterDelegate: AnyObject {
     var isOnboardingOpen: Bool { get }
     var isFolderPickerOpen: Bool { get }
     var isProfileOpen: Bool { get }
+    var isStartupProfileOpen: Bool { get }
     var isLaunchActive: Bool { get }
     var isGameRunning: Bool { get }
 
@@ -66,7 +68,7 @@ final class InputRouter {
                 return
             }
             guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isGameOptionsOpen,
-                  !d.isProfileOpen, !d.launcherView.isModalOpen
+                  !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
             else { return }
             if d.isQuitPromptOpen {
                 d.setQuitPrompt(false)
@@ -80,16 +82,20 @@ final class InputRouter {
                 d.dismissScreensaver()
                 return
             }
+            if d.isFolderPickerOpen {
+                d.folderPickerView.goUp()
+                return
+            }
             if d.isGameOptionsOpen {
                 d.gameOptionsView.triggerPlay()
                 return
             }
             if d.isProfileOpen {
-                d.profileModalView.triggerEditSelected()
+                d.profileModalView.triggerSecondaryAction()
                 return
             }
             guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
-                  !d.isSettingsOpen, !d.isProfileOpen, !d.launcherView.isModalOpen
+                  !d.isSettingsOpen, !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
             else { return }
             if d.isGameRunning, d.launcherView.isActiveGameSelected || d.launcherView.isAllGamesTileSelected {
                 d.quitActiveGame()
@@ -99,12 +105,16 @@ final class InputRouter {
         }
         controller.onRescan = { [weak self] in
             guard let d = self?.delegate else { return }
-            if d.isFolderPickerOpen {
-                d.folderPickerView.goUp()
+            if d.isGameOptionsOpen {
+                d.gameOptionsView.resetFocusedOrAll()
+                return
+            }
+            if d.isProfileOpen {
+                d.profileModalView.triggerDelete()
                 return
             }
             guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
-                  !d.isGameOptionsOpen, !d.isProfileOpen, !d.launcherView.isModalOpen
+                  !d.isGameOptionsOpen, !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
             else { return }
             d.rescanGames(playFeedback: true)
         }
@@ -114,12 +124,12 @@ final class InputRouter {
                 d.folderPickerView.selectCurrentFolder()
                 return
             }
-            if d.isGameOptionsOpen {
-                d.gameOptionsView.resetFocusedOrAll()
+            if d.isProfileOpen {
+                d.profileModalView.triggerQuickSave()
                 return
             }
             guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
-                  !d.isProfileOpen, !d.launcherView.isModalOpen
+                  !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
             else {
                 return
             }
@@ -128,7 +138,8 @@ final class InputRouter {
         controller.onToggleGrid = { [weak self] in
             guard let d = self?.delegate,
                   !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
-                  !d.isSettingsOpen, !d.isGameOptionsOpen, !d.isProfileOpen, !d.launcherView.isModalOpen
+                  !d.isSettingsOpen, !d.isGameOptionsOpen, !d.isProfileOpen, !d.isStartupProfileOpen,
+                  !d.launcherView.isModalOpen
             else { return }
             d.toggleAllGames()
         }
@@ -161,7 +172,9 @@ final class InputRouter {
             return
         }
         CursorActivity.hideUntilMouseMoves()
-        if d.isFolderPickerOpen {
+        if d.isStartupProfileOpen, !d.isProfileOpen {
+            d.profileStartupView.moveSelection(dir)
+        } else if d.isFolderPickerOpen {
             switch dir {
             case .up: d.folderPickerView.moveSelection(-1)
             case .down: d.folderPickerView.moveSelection(1)
@@ -201,6 +214,8 @@ final class InputRouter {
         d.recordUserActivity()
         if d.screensaverView.isActive {
             d.screensaverView.handleConfirm()
+        } else if d.isStartupProfileOpen, !d.isProfileOpen {
+            d.profileStartupView.confirmCurrent()
         } else if d.isFolderPickerOpen {
             d.folderPickerView.confirmCurrentRow()
         } else if d.isOnboardingOpen {
@@ -225,7 +240,9 @@ final class InputRouter {
             d.dismissScreensaver()
             return
         }
-        if d.isLaunchActive {
+        if d.isStartupProfileOpen, !d.isProfileOpen {
+            d.profileStartupView.requestQuit()
+        } else if d.isLaunchActive {
             d.cancelActiveLaunch()
         } else if d.isFolderPickerOpen {
             d.folderPickerView.handleCancel()
@@ -259,6 +276,14 @@ final class InputRouter {
             d.settingsView.switchTab(delta)
             return
         }
+        if d.isProfileOpen {
+            d.recordUserActivity()
+            d.profileModalView.switchTab(delta)
+            return
+        }
+        if d.isStartupProfileOpen, !d.isProfileOpen {
+            return
+        }
         guard !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isGameOptionsOpen, !d.isProfileOpen,
               !d.launcherView.isModalOpen
         else { return }
@@ -285,7 +310,9 @@ final class InputRouter {
             }
             return
         }
-        if d.isLaunchActive {
+        if d.isStartupProfileOpen, !d.isProfileOpen {
+            d.profileStartupView.requestQuit()
+        } else if d.isLaunchActive {
             if keyCode == 53 {
                 d.cancelActiveLaunch()
             }
@@ -294,13 +321,25 @@ final class InputRouter {
         if (123 ... 126).contains(keyCode) {
             CursorActivity.hideUntilMouseMoves()
         }
+        if d.isStartupProfileOpen, !d.isProfileOpen {
+            switch keyCode {
+            case 126: d.profileStartupView.moveSelection(.up)
+            case 125: d.profileStartupView.moveSelection(.down)
+            case 123: d.profileStartupView.moveSelection(.left)
+            case 124: d.profileStartupView.moveSelection(.right)
+            case 36, 76: d.profileStartupView.confirmCurrent()
+            case 53: d.profileStartupView.requestQuit()
+            default: break
+            }
+            return
+        }
         if d.isFolderPickerOpen {
             switch keyCode {
             case 126: d.folderPickerView.moveSelection(-1)
             case 125: d.folderPickerView.moveSelection(1)
             case 123, 51: d.folderPickerView.goUp()
             case 124, 36, 76: d.folderPickerView.confirmCurrentRow()
-            case 48: d.folderPickerView.selectCurrentFolder()
+            case 49: d.folderPickerView.selectCurrentFolder()
             case 53: d.folderPickerView.handleCancel()
             case 116: d.folderPickerView.pageSelection(-1)
             case 121: d.folderPickerView.pageSelection(1)
@@ -353,6 +392,14 @@ final class InputRouter {
             case 123: d.profileModalView.moveSelection(.left)
             case 124: d.profileModalView.moveSelection(.right)
             case 36, 76: d.profileModalView.confirmCurrent()
+            case 48:
+                if !isRepeat {
+                    d.profileModalView.switchTab(1)
+                }
+            case 51:
+                if !isRepeat {
+                    d.profileModalView.triggerDelete()
+                }
             case 53:
                 if !d.profileModalView.handleBack() {
                     d.setProfileOpen(false)
@@ -360,6 +407,14 @@ final class InputRouter {
             default:
                 if chars == "e" {
                     d.profileModalView.triggerEditSelected()
+                } else if chars == "r" {
+                    d.profileModalView.triggerShuffle()
+                } else if chars == "s", NSEvent.modifierFlags.contains(.command) {
+                    d.profileModalView.triggerQuickSave()
+                } else if chars == "[", !isRepeat {
+                    d.profileModalView.switchTab(-1)
+                } else if chars == "]", !isRepeat {
+                    d.profileModalView.switchTab(1)
                 }
             }
             return

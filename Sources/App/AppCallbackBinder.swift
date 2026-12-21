@@ -15,6 +15,7 @@ enum AppCallbackBinder {
         let config: () -> LauncherConfig
         let setConfig: (LauncherConfig) -> Void
         let libraryStore: LibraryStore
+        let activeProfileSlot: () -> Int
         let controller: ControllerInput
         let returnHotKey: GlobalReturnHotKey
         let launchCoordinator: GameLaunchCoordinator
@@ -74,8 +75,8 @@ enum AppCallbackBinder {
                 isGamePaused: {
                     hooks.launchCoordinator.isGamePaused || hooks.config().pauseGameInBackground
                 },
-                lastPlayed: { hooks.libraryStore.state.lastPlayed },
-                playTime: { hooks.libraryStore.state.playTimeSeconds },
+                lastPlayed: { hooks.libraryStore.state.lastPlayed(for: hooks.activeProfileSlot()) },
+                playTime: { hooks.libraryStore.state.playTimeSeconds(for: hooks.activeProfileSlot()) },
                 screensaverTimeoutSeconds: { hooks.config().screensaverTimeout.seconds },
                 isQuitPromptOpen: { hooks.overlayPresentation.isQuitPromptOpen },
                 setQuitPromptOpen: { open in hooks.overlayPresentation.isQuitPromptOpen = open },
@@ -230,7 +231,25 @@ enum AppCallbackBinder {
 
         profileModalView.onClose = { hooks.onSetProfileOpen(false) }
         profileModalView.onActiveProfileChanged = { profile in
-            hooks.launcherView().setActiveProfile(profile)
+            let launcherView = hooks.launcherView()
+            let state = hooks.libraryStore.state
+            launcherView.setActiveProfile(profile)
+            launcherView.updateLastPlayed(
+                state.lastPlayed(for: profile.slot),
+                playTime: state.playTimeSeconds(for: profile.slot),
+                reorderShelf: true
+            )
+            launcherView.setGames(
+                hooks.libraryStore.visibleGames(for: profile),
+                config: hooks.config(),
+                selectedKey: nil,
+                sortMode: state.sortMode,
+                gridLayout: state.gridLayout
+            )
+            launcherView.animateProfileSwitch()
+        }
+        profileModalView.onProfileToast = { message, symbol in
+            hooks.launcherView().showToast(message, symbol: symbol, style: .info)
         }
     }
 
@@ -239,6 +258,7 @@ enum AppCallbackBinder {
             onStarted: {
                 hooks.idleCoordinator.pauseIdleTimer()
                 hooks.onDismissScreensaver()
+                hooks.profileModalView().releaseCachedImages()
                 hooks.displayAndAudio.displayManager.stopMonitoring()
                 hooks.displayAndAudio.audioOutputManager.stopMonitoring()
                 hooks.midGameSession.reset()
@@ -249,17 +269,18 @@ enum AppCallbackBinder {
                 launcherView.fadeLaunchContentToBlack()
                 launcherView.setStatusMessage(nil)
             },
-            onExited: { key, elapsed in
+            onExited: { key, profileSlot, elapsed in
                 if let key, elapsed > 0 {
-                    hooks.libraryStore.recordPlayTime(key: key, elapsed: elapsed)
+                    hooks.libraryStore.recordPlayTime(key: key, profileSlot: profileSlot, elapsed: elapsed)
                 }
                 let wasQuittingFromLauncher = hooks.midGameSession.isQuittingActiveGame
                 hooks.midGameSession.reset()
                 let launcherView = hooks.launcherView()
                 launcherView.setActiveGameBar(nil)
+                let currentSlot = hooks.activeProfileSlot()
                 launcherView.updateLastPlayed(
-                    hooks.libraryStore.state.lastPlayed,
-                    playTime: hooks.libraryStore.state.playTimeSeconds,
+                    hooks.libraryStore.state.lastPlayed(for: currentSlot),
+                    playTime: hooks.libraryStore.state.playTimeSeconds(for: currentSlot),
                     reorderShelf: true
                 )
                 hooks.returnHotKey.unregister()

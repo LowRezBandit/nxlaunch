@@ -65,6 +65,7 @@ final class OverlayPresentationCoordinator {
         launchCoordinator: GameLaunchCoordinator,
         launcherView: LauncherView,
         controllerStatus: ControllerStatus,
+        activeProfileName: String? = nil,
         gameOptionsView: GameOptionsView
     ) {
         guard open != isGameOptionsOpen else { return }
@@ -82,7 +83,10 @@ final class OverlayPresentationCoordinator {
             SoundFX.play(.open)
             Haptics.play(.tick)
             gameOptionsView.present(
-                for: game, icon: launcherView.selectedGameIcon, controllerStatus: controllerStatus
+                for: game,
+                icon: launcherView.selectedGameIcon,
+                controllerStatus: controllerStatus,
+                profileName: activeProfileName
             )
         } else {
             isGameOptionsOpen = false
@@ -116,6 +120,8 @@ final class OverlayPresentationCoordinator {
         _ open: Bool,
         store: ProfileStore,
         controllerStatus: ControllerStatus,
+        isGameRunning: Bool = false,
+        createNew: Bool = false,
         profileModalView: ProfileModalView,
         launcherView: LauncherView
     ) {
@@ -125,7 +131,15 @@ final class OverlayPresentationCoordinator {
         Haptics.play(.tick)
         if open {
             CursorActivity.clearAllHoverStates()
-            profileModalView.present(store: store, controllerStatus: controllerStatus)
+            if createNew {
+                profileModalView.presentNewProfile(store: store, controllerStatus: controllerStatus)
+            } else {
+                profileModalView.present(
+                    store: store,
+                    controllerStatus: controllerStatus,
+                    isGameRunning: isGameRunning
+                )
+            }
         } else {
             profileModalView.dismiss()
             launcherView.clearProfileFocus()

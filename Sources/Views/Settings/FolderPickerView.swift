@@ -419,7 +419,7 @@ final class FolderPickerView: NSView {
                 action: { [weak self] in self?.goUp() }
             ),
             HintStackBuilder.item(
-                symbol: controllerStatus.glyphs.y, label: "Use Folder", key: "Tab",
+                symbol: controllerStatus.glyphs.y, label: "Use Folder", key: "Space",
                 action: { [weak self] in self?.selectCurrentFolder() }
             ),
             HintStackBuilder.item(

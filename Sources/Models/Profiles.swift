@@ -31,10 +31,10 @@ enum ProfileAccentColor: String, CaseIterable, Codable, Identifiable, Sendable {
 
 /// Categories for the prebaked MVP profile name picker (until OSK lands in #24).
 enum ProfileNameCategory: String, CaseIterable, Identifiable, Sendable {
-    case food = "Food & Treats"
-    case creatures = "Creatures & Critters"
-    case objects = "Objects & Gizmos"
-    case vibe = "Titles & Vibe"
+    case vibe = "Vibes"
+    case creatures = "Critters"
+    case objects = "Objects"
+    case food = "Food"
 
     var id: String {
         rawValue
@@ -84,12 +84,53 @@ enum ProfileNameCatalog {
     }
 }
 
+/// Presets for simple profile-based age restrictions backed by `GameMetadata.minimumAge`.
+enum ProfileAgeLimit: CaseIterable, Equatable, Sendable {
+    case off
+    case everyone
+    case everyone10Plus
+    case teen
+    case mature
+
+    var maxAge: Int? {
+        switch self {
+        case .off: nil
+        case .everyone: 0
+        case .everyone10Plus: 10
+        case .teen: 13
+        case .mature: 17
+        }
+    }
+
+    var displayLabel: String {
+        switch self {
+        case .off: "Off"
+        case .everyone: "Everyone"
+        case .everyone10Plus: "Everyone 10+"
+        case .teen: "Teen (13+)"
+        case .mature: "Mature (17+)"
+        }
+    }
+
+    static func from(maxAge: Int?) -> ProfileAgeLimit {
+        guard let maxAge else { return .off }
+        switch maxAge {
+        case ...0: return .everyone
+        case 1 ... 10: return .everyone10Plus
+        case 11 ... 13: return .teen
+        case 14 ... 17: return .mature
+        default: return .off
+        }
+    }
+}
+
 /// A local player profile mapped to an `nxnative` `account.user` slot (`1...4` for MVP).
 struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
     let slot: Int
     var name: String
     var avatarId: String
     var colorToken: String
+    var maxAge: Int?
 
     var id: Int {
         slot
@@ -103,12 +144,25 @@ struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
         ProfileAccentColor(rawValue: colorToken) ?? .cyan
     }
 
+    var ageLimit: ProfileAgeLimit {
+        ProfileAgeLimit.from(maxAge: maxAge)
+    }
+
+    init(slot: Int, name: String, avatarId: String, colorToken: String, maxAge: Int? = nil) {
+        self.slot = slot
+        self.name = name
+        self.avatarId = avatarId
+        self.colorToken = colorToken
+        self.maxAge = maxAge
+    }
+
     static func defaultProfile(slot: Int = 1) -> PlayerProfile {
         PlayerProfile(
             slot: slot,
             name: ProfileNameCatalog.defaultName,
             avatarId: ProfileAvatar.defaultAvatar.id,
-            colorToken: ProfileAccentColor.cyan.rawValue
+            colorToken: ProfileAccentColor.cyan.rawValue,
+            maxAge: nil
         )
     }
 }
@@ -186,13 +240,14 @@ final class ProfileStore {
     }
 
     @discardableResult
-    func addProfile(name: String, avatarId: String, colorToken: String) -> PlayerProfile? {
+    func addProfile(name: String, avatarId: String, colorToken: String, maxAge: Int? = nil) -> PlayerProfile? {
         guard let slot = nextAvailableSlot() else { return nil }
         let sanitized = PlayerProfile(
             slot: slot,
             name: ProfileNameCatalog.contains(name) ? name : ProfileNameCatalog.defaultName,
             avatarId: ProfileAvatar.avatar(for: avatarId)?.id ?? ProfileAvatar.defaultAvatar.id,
-            colorToken: ProfileAccentColor(rawValue: colorToken)?.rawValue ?? ProfileAccentColor.cyan.rawValue
+            colorToken: ProfileAccentColor(rawValue: colorToken)?.rawValue ?? ProfileAccentColor.cyan.rawValue,
+            maxAge: ProfileAgeLimit.from(maxAge: maxAge).maxAge
         )
         profiles.append(sanitized)
         profiles.sort { $0.slot < $1.slot }
@@ -201,11 +256,12 @@ final class ProfileStore {
     }
 
     @discardableResult
-    func updateProfile(slot: Int, name: String, avatarId: String, colorToken: String) -> Bool {
+    func updateProfile(slot: Int, name: String, avatarId: String, colorToken: String, maxAge: Int? = nil) -> Bool {
         guard let index = profiles.firstIndex(where: { $0.slot == slot }) else { return false }
         profiles[index].name = ProfileNameCatalog.contains(name) ? name : profiles[index].name
         profiles[index].avatarId = ProfileAvatar.avatar(for: avatarId)?.id ?? profiles[index].avatarId
         profiles[index].colorToken = ProfileAccentColor(rawValue: colorToken)?.rawValue ?? profiles[index].colorToken
+        profiles[index].maxAge = ProfileAgeLimit.from(maxAge: maxAge).maxAge
         save()
         return true
     }
@@ -264,7 +320,8 @@ final class ProfileStore {
                 slot: profile.slot,
                 name: safeName,
                 avatarId: safeAvatar,
-                colorToken: safeColor
+                colorToken: safeColor,
+                maxAge: ProfileAgeLimit.from(maxAge: profile.maxAge).maxAge
             ))
         }
         if validProfiles.isEmpty {

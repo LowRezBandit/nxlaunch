@@ -142,7 +142,12 @@ final class GameOptionsView: NSView {
         ])
     }
 
-    func present(for game: GameEntry, icon: NSImage?, controllerStatus: ControllerStatus) {
+    func present(
+        for game: GameEntry,
+        icon: NSImage?,
+        controllerStatus: ControllerStatus,
+        profileName: String? = nil
+    ) {
         let token = UUID()
         loadToken = token
         isAdvancedExpanded = false
@@ -156,7 +161,8 @@ final class GameOptionsView: NSView {
         headerView.configure(
             title: game.title,
             icon: icon,
-            subtitle: game.titleID.isEmpty ? game.bundleID : game.titleID
+            subtitle: game.titleID.isEmpty ? game.bundleID : game.titleID,
+            profileName: profileName
         )
         showLoadingState()
         updateHints()
@@ -642,9 +648,7 @@ final class GameOptionsView: NSView {
     }
 
     private func updateHints() {
-        var hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
-            HintStackBuilder.item(symbol: currentGlyphs.x, label: "Play", key: "P", action: { [weak self] in self?.triggerPlay() }),
-        ]
+        var hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = []
 
         if selectedIndex < navItems.count {
             switch navItems[selectedIndex] {
@@ -689,10 +693,13 @@ final class GameOptionsView: NSView {
             }
         }
 
+        hints.append(
+            HintStackBuilder.item(symbol: currentGlyphs.x, label: "Play", key: "P", action: { [weak self] in self?.triggerPlay() })
+        )
         if store?.hasManifest == true {
             hints.append(
                 HintStackBuilder.item(
-                    symbol: currentGlyphs.y, label: "Reset", key: "R",
+                    symbol: currentGlyphs.l3, label: "Reset", key: "R",
                     action: { [weak self] in self?.resetFocusedOrAll() }
                 )
             )

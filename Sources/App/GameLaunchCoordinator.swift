@@ -7,11 +7,16 @@ final class GameLaunchCoordinator {
     private(set) var isLaunchPending = false
     private var pendingLaunchTask: Task<Void, Never>?
     private var activeGameKey: String?
+    private var activeGameProfileSlot = 1
     private var activeGameStartedAt: Date?
     private(set) var lastGameExitAt: Date = .distantPast
 
     var activeGame: GameEntry? {
         gameLauncher.activeGame
+    }
+
+    var activeProfileSlot: Int? {
+        gameLauncher.activeProfileSlot
     }
 
     var isGameRunning: Bool {
@@ -54,7 +59,7 @@ final class GameLaunchCoordinator {
 
     func bindLifecycle(
         onStarted: @escaping () -> Void,
-        onExited: @escaping (_ key: String?, _ elapsed: TimeInterval) -> Void,
+        onExited: @escaping (_ key: String?, _ profileSlot: Int, _ elapsed: TimeInterval) -> Void,
         onFailed: @escaping (_ message: String) -> Void,
         onCancelledLaunchAborted: @escaping () -> Void = {}
     ) {
@@ -68,10 +73,11 @@ final class GameLaunchCoordinator {
             let now = Date()
             lastGameExitAt = now
             let key = activeGameKey
+            let slot = activeGameProfileSlot
             let elapsed = activeGameStartedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0
             activeGameKey = nil
             activeGameStartedAt = nil
-            onExited(key, elapsed)
+            onExited(key, slot, elapsed)
         }
         gameLauncher.onLaunchFailed = { [weak self] msg in
             guard let self else { return }
@@ -86,6 +92,7 @@ final class GameLaunchCoordinator {
         selectedGame: GameEntry?,
         fullscreenDirect: Bool,
         activeProfileSlot: Int = 1,
+        profiles: [PlayerProfile] = [],
         onConfirmSwitchGame: ((_ runningGame: GameEntry, _ nextGame: GameEntry) -> Void)? = nil,
         onBeforeLaunch: (_ game: GameEntry, _ key: String) -> Void,
         onShowLaunching: @escaping (_ game: GameEntry) -> Void,
@@ -107,6 +114,7 @@ final class GameLaunchCoordinator {
             game,
             fullscreenDirect: fullscreenDirect,
             activeProfileSlot: activeProfileSlot,
+            profiles: profiles,
             onConfirmSwitchGame: onConfirmSwitchGame,
             onBeforeLaunch: onBeforeLaunch,
             onShowLaunching: onShowLaunching,
@@ -118,6 +126,7 @@ final class GameLaunchCoordinator {
         _ game: GameEntry,
         fullscreenDirect: Bool,
         activeProfileSlot: Int = 1,
+        profiles: [PlayerProfile] = [],
         onConfirmSwitchGame: ((_ runningGame: GameEntry, _ nextGame: GameEntry) -> Void)? = nil,
         onBeforeLaunch: (_ game: GameEntry, _ key: String) -> Void,
         onShowLaunching: @escaping (_ game: GameEntry) -> Void,
@@ -136,6 +145,7 @@ final class GameLaunchCoordinator {
 
         let key = LauncherState.key(for: game)
         activeGameKey = key
+        activeGameProfileSlot = activeProfileSlot
         activeGameStartedAt = Date()
         onBeforeLaunch(game, key)
 
@@ -149,7 +159,12 @@ final class GameLaunchCoordinator {
             pendingLaunchTask = nil
             isLaunchPending = false
             onLaunchProcess(game)
-            gameLauncher.launch(game, fullscreenDirect: fullscreenDirect, activeProfileSlot: activeProfileSlot)
+            gameLauncher.launch(
+                game,
+                fullscreenDirect: fullscreenDirect,
+                activeProfileSlot: activeProfileSlot,
+                profiles: profiles
+            )
         }
     }
 

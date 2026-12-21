@@ -117,12 +117,20 @@ final class LauncherStatusBarView: NSView {
         profileAvatarButton.setProfile(profile)
     }
 
+    func updateLayout(for viewportSize: CGSize) {
+        profileAvatarButton.updateLayout(for: viewportSize)
+    }
+
     func setProfileAvatar(_ avatar: ProfileAvatar) {
         profileAvatarButton.setAvatar(avatar)
     }
 
     func setProfileFocused(_ focused: Bool) {
         profileAvatarButton.setFocused(focused)
+    }
+
+    func pulseProfileBadge() {
+        profileAvatarButton.pulseSelection()
     }
 
     func releaseAvatarCache() {

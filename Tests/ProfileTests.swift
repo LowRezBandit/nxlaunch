@@ -104,5 +104,22 @@ struct ProfileTests {
         #expect(store.activeProfile.name == ProfileNameCatalog.defaultName)
         #expect(store.activeProfile.avatarId == ProfileAvatar.defaultAvatar.id)
         #expect(store.activeProfile.colorToken == ProfileAccentColor.cyan.rawValue)
+        #expect(store.activeProfile.maxAge == nil)
+    }
+
+    @Test("Persists profile age limit and normalizes legacy profiles without maxAge")
+    func ageLimitPersistence() {
+        let url = makeTempStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let store = ProfileStore(fileURL: url)
+        let kid = store.addProfile(name: "Big Kid", avatarId: "fox", colorToken: "emerald", maxAge: 10)
+        #expect(kid?.maxAge == 10)
+        #expect(kid?.ageLimit == .everyone10Plus)
+
+        let reloaded = ProfileStore(fileURL: url)
+        #expect(reloaded.profile(for: 2)?.maxAge == 10)
+        #expect(reloaded.updateProfile(slot: 2, name: "Big Kid", avatarId: "fox", colorToken: "emerald", maxAge: nil))
+        #expect(reloaded.profile(for: 2)?.ageLimit == .off)
     }
 }

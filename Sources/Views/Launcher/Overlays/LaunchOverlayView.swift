@@ -10,8 +10,11 @@ final class LaunchOverlayView: NSView {
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(wrappingLabelWithString: "")
     private let statusStack = NSStackView()
+    private let launchStatusRow = NSStackView()
     private let sweepBar = LaunchSweepBarView()
     private let statusLabel = NSTextField(labelWithString: "Launching")
+    private let profileAvatarView = NSImageView()
+    private let profileNameLabel = NSTextField(labelWithString: "")
     private let cancelHintStack = NSStackView()
     private var isReturningFromLaunch = false
     var onCancelLaunch: (() -> Void)?
@@ -65,11 +68,29 @@ final class LaunchOverlayView: NSView {
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        statusLabel.font = .systemFont(ofSize: 22, weight: .medium)
-        statusLabel.textColor = Theme.mutedText
+        statusLabel.font = .systemFont(ofSize: 19, weight: .medium)
+        statusLabel.textColor = Theme.nxWhite.withAlphaComponent(0.75)
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
 
         sweepBar.translatesAutoresizingMaskIntoConstraints = false
+
+        profileAvatarView.imageScaling = .scaleProportionallyUpOrDown
+        profileAvatarView.isHidden = true
+        profileAvatarView.translatesAutoresizingMaskIntoConstraints = false
+
+        profileNameLabel.font = .systemFont(ofSize: 19, weight: .medium)
+        profileNameLabel.textColor = Theme.nxWhite.withAlphaComponent(0.75)
+        profileNameLabel.isHidden = true
+        profileNameLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        launchStatusRow.orientation = .horizontal
+        launchStatusRow.alignment = .centerY
+        launchStatusRow.spacing = 6
+        launchStatusRow.translatesAutoresizingMaskIntoConstraints = false
+        launchStatusRow.addArrangedSubview(statusLabel)
+        launchStatusRow.addArrangedSubview(profileAvatarView)
+        launchStatusRow.addArrangedSubview(profileNameLabel)
+        launchStatusRow.setCustomSpacing(8, after: statusLabel)
 
         cancelHintStack.orientation = .horizontal
         cancelHintStack.alignment = .centerY
@@ -77,18 +98,21 @@ final class LaunchOverlayView: NSView {
         cancelHintStack.translatesAutoresizingMaskIntoConstraints = false
 
         statusStack.orientation = .vertical
-        statusStack.spacing = 12
+        statusStack.spacing = 14
         statusStack.alignment = .centerX
         statusStack.translatesAutoresizingMaskIntoConstraints = false
-        statusStack.addArrangedSubview(statusLabel)
+        statusStack.addArrangedSubview(launchStatusRow)
         statusStack.addArrangedSubview(sweepBar)
-        statusStack.addArrangedSubview(cancelHintStack)
 
         addSubview(iconView)
         addSubview(titleLabel)
         addSubview(statusStack)
+        addSubview(cancelHintStack)
 
         NSLayoutConstraint.activate([
+            profileAvatarView.widthAnchor.constraint(equalToConstant: 22),
+            profileAvatarView.heightAnchor.constraint(equalToConstant: 22),
+
             iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -48),
             iconView.widthAnchor.constraint(equalToConstant: 440),
@@ -105,6 +129,9 @@ final class LaunchOverlayView: NSView {
 
             statusStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 14),
             statusStack.centerXAnchor.constraint(equalTo: centerXAnchor),
+
+            cancelHintStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -40),
+            cancelHintStack.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
     }
 
@@ -150,11 +177,26 @@ final class LaunchOverlayView: NSView {
         let accentColor: NSColor
         let glyphs: ControllerGlyphs
         let isControllerConnected: Bool
+        var profile: PlayerProfile?
     }
 
     func present(_ request: PresentationRequest) {
         updateCancelHint(glyphs: request.glyphs, isControllerConnected: request.isControllerConnected)
         isReturningFromLaunch = false
+
+        if let profile = request.profile {
+            profileAvatarView.image = NSImage(named: profile.avatar.assetName)
+            profileAvatarView.isHidden = false
+            statusLabel.stringValue = "Launching as"
+            profileNameLabel.stringValue = profile.name
+            profileNameLabel.isHidden = false
+        } else {
+            profileAvatarView.image = nil
+            profileAvatarView.isHidden = true
+            statusLabel.stringValue = "Launching"
+            profileNameLabel.stringValue = ""
+            profileNameLabel.isHidden = true
+        }
 
         titleLabel.stringValue = request.game.title
         iconView.image = request.icon
@@ -206,11 +248,13 @@ final class LaunchOverlayView: NSView {
 
         titleLabel.alphaValue = 0
         statusStack.alphaValue = 0
+        cancelHintStack.alphaValue = 0
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = duration
             ctx.timingFunction = timing
             titleLabel.animator().alphaValue = 1
             statusStack.animator().alphaValue = 1
+            cancelHintStack.animator().alphaValue = 1
         }
     }
 
@@ -262,6 +306,7 @@ final class LaunchOverlayView: NSView {
                 ctx.timingFunction = timing
                 titleLabel.animator().alphaValue = 0
                 statusStack.animator().alphaValue = 0
+                cancelHintStack.animator().alphaValue = 0
             }
         } else {
             NSAnimationContext.runAnimationGroup { ctx in
@@ -302,6 +347,7 @@ final class LaunchOverlayView: NSView {
             iconView.animator().alphaValue = 0
             titleLabel.animator().alphaValue = 0
             statusStack.animator().alphaValue = 0
+            cancelHintStack.animator().alphaValue = 0
             iconView.layer?.setAffineTransform(endTransform)
         } completionHandler: { [weak self] in
             Task { @MainActor in
@@ -326,6 +372,8 @@ final class LaunchOverlayView: NSView {
         iconView.alphaValue = 1
         titleLabel.alphaValue = 1
         statusStack.alphaValue = 1
+        cancelHintStack.alphaValue = 1
+        profileAvatarView.image = nil
         iconView.layer?.removeAllAnimations()
         iconView.layer?.setAffineTransform(.identity)
         iconView.layer?.cornerRadius = 36

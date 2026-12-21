@@ -46,6 +46,7 @@ final class GameLauncher {
     private var activeApp: (any RunningApplicationHandle)?
     private var activeAppURL: URL?
     private(set) var activeGame: GameEntry?
+    private(set) var activeProfileSlot: Int?
     private(set) var isGamePaused = false
     private var pendingMuteRestore: AudioOutputManager.TemporaryAudioMute?
     private let processMonitor = ProcessExitMonitor()
@@ -92,10 +93,16 @@ final class GameLauncher {
         return isLaunching
     }
 
-    func launch(_ game: GameEntry, fullscreenDirect: Bool, activeProfileSlot: Int = 1) {
+    func launch(
+        _ game: GameEntry,
+        fullscreenDirect: Bool,
+        activeProfileSlot: Int = 1,
+        profiles: [PlayerProfile] = []
+    ) {
         guard !isGameRunning else { return }
         isLaunching = true
         activeGame = game
+        self.activeProfileSlot = activeProfileSlot
         activeAppURL = game.appURL
 
         launchTask?.cancel()
@@ -104,6 +111,7 @@ final class GameLauncher {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
             await Task.detached(priority: .userInitiated) {
+                GameOptionsLoader.syncAccountUsersRegistry(profiles: profiles, for: game)
                 GameOptionsLoader.syncAccountUser(slot: activeProfileSlot, for: game)
             }.value
             guard !Task.isCancelled, isLaunching else { return }
@@ -139,6 +147,7 @@ final class GameLauncher {
                 activeApp = nil
                 activeAppURL = nil
                 activeGame = nil
+                self.activeProfileSlot = nil
                 onLaunchFailed?(error.localizedDescription)
             }
         }
@@ -152,6 +161,7 @@ final class GameLauncher {
         activeApp = nil
         activeAppURL = nil
         activeGame = nil
+        activeProfileSlot = nil
         isGamePaused = false
     }
 
@@ -200,6 +210,7 @@ final class GameLauncher {
             activeApp = nil
             activeAppURL = nil
             activeGame = nil
+            activeProfileSlot = nil
             resumeExitWaiters()
             onGameExited?()
             return true
@@ -383,6 +394,7 @@ final class GameLauncher {
         activeApp = nil
         activeAppURL = nil
         activeGame = nil
+        activeProfileSlot = nil
         isGamePaused = false
         restorePendingMuteIfNeeded()
         resumeExitWaiters()

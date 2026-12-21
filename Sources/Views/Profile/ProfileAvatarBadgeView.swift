@@ -14,9 +14,15 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
     private var isFocused = false
+    private var currentScale: CGFloat = 1.0
+    private var heightConstraint: NSLayoutConstraint?
+    private var avatarWidthConstraint: NSLayoutConstraint?
+    private var avatarHeightConstraint: NSLayoutConstraint?
+    private var stackLeadingConstraint: NSLayoutConstraint?
+    private var stackTrailingConstraint: NSLayoutConstraint?
 
-    private static let pillHeight: CGFloat = 44
-    private static let avatarSize: CGFloat = 34
+    private static let pillHeight: CGFloat = 52
+    private static let avatarSize: CGFloat = 38
     private static let imageInset: CGFloat = 4
 
     init(profile: PlayerProfile = .defaultProfile()) {
@@ -54,7 +60,7 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         avatarContainer.addSubview(imageView)
 
-        nameLabel.font = .systemFont(ofSize: 16, weight: .semibold)
+        nameLabel.font = .systemFont(ofSize: 17, weight: .semibold)
         nameLabel.textColor = Theme.nxWhite.withAlphaComponent(0.92)
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.maximumNumberOfLines = 1
@@ -68,20 +74,50 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
         contentStack.addArrangedSubview(nameLabel)
         addSubview(contentStack)
 
+        let pillHeight = heightAnchor.constraint(equalToConstant: Self.pillHeight)
+        let avatarW = avatarContainer.widthAnchor.constraint(equalToConstant: Self.avatarSize)
+        let avatarH = avatarContainer.heightAnchor.constraint(equalToConstant: Self.avatarSize)
+        let stackLeading = contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7)
+        let stackTrailing = contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18)
+        heightConstraint = pillHeight
+        avatarWidthConstraint = avatarW
+        avatarHeightConstraint = avatarH
+        stackLeadingConstraint = stackLeading
+        stackTrailingConstraint = stackTrailing
+
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: Self.pillHeight),
-            avatarContainer.widthAnchor.constraint(equalToConstant: Self.avatarSize),
-            avatarContainer.heightAnchor.constraint(equalToConstant: Self.avatarSize),
+            pillHeight,
+            avatarW,
+            avatarH,
             imageView.leadingAnchor.constraint(equalTo: avatarContainer.leadingAnchor, constant: Self.imageInset),
             imageView.trailingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: -Self.imageInset),
             imageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor, constant: Self.imageInset),
             imageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor, constant: -Self.imageInset),
-            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 5),
-            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            stackLeading,
+            stackTrailing,
             contentStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
 
         applyVisualState()
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        guard viewportSize.width > 0, viewportSize.height > 0 else { return }
+        let scale = min(max(viewportSize.height / 1080.0, 0.88), 1.5)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        let height = round(Self.pillHeight * scale)
+        let avatarSize = round(Self.avatarSize * scale)
+        heightConstraint?.constant = height
+        layer?.cornerRadius = height / 2
+        avatarWidthConstraint?.constant = avatarSize
+        avatarHeightConstraint?.constant = avatarSize
+        avatarContainer.layer?.cornerRadius = avatarSize / 2
+        nameLabel.font = .systemFont(ofSize: round(17 * scale), weight: .semibold)
+        contentStack.spacing = round(10 * scale)
+        stackLeadingConstraint?.constant = round(7 * scale)
+        stackTrailingConstraint?.constant = -round(18 * scale)
     }
 
     func setProfile(_ profile: PlayerProfile) {
@@ -108,6 +144,28 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
         guard isFocused != focused else { return }
         isFocused = focused
         applyVisualState()
+    }
+
+    func pulseSelection() {
+        guard let layer else { return }
+        let midX = bounds.midX
+        let midY = bounds.midY
+        guard midX > 0, midY > 0 else { return }
+
+        var popped = CATransform3DIdentity
+        popped = CATransform3DTranslate(popped, midX, midY, 0)
+        popped = CATransform3DScale(popped, 1.07, 1.07, 1)
+        popped = CATransform3DTranslate(popped, -midX, -midY, 0)
+
+        let anim = CAKeyframeAnimation(keyPath: "transform")
+        anim.values = [CATransform3DIdentity, popped, CATransform3DIdentity]
+        anim.keyTimes = [0, 0.35, 1.0]
+        anim.duration = 0.28
+        anim.timingFunctions = [
+            CAMediaTimingFunction(name: .easeOut),
+            CAMediaTimingFunction(name: .easeInEaseOut),
+        ]
+        layer.add(anim, forKey: "profilePulse")
     }
 
     func releaseCachedImage() {

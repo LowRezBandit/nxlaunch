@@ -190,4 +190,61 @@ struct ActiveGameLifecycleTests {
         )
         #expect(homeGames.first.map { LauncherState.key(for: $0) } == activeKey)
     }
+
+    @MainActor
+    @Test("Switching profile for the same paused game prompts for restart instead of resuming")
+    func restartForProfilePrompt() {
+        let game = GameEntry(
+            title: "Diablo II",
+            titleID: "0100726014352000",
+            bundleID: "org.nxnative.0100726014352000",
+            appURL: URL(fileURLWithPath: "/tmp/D2.app"),
+            iconURL: nil
+        )
+        let launchCoordinator = GameLaunchCoordinator()
+        launchCoordinator.gameLauncher.launch(game, fullscreenDirect: false, activeProfileSlot: 1)
+        defer { launchCoordinator.gameLauncher.cancelLaunch() }
+
+        var promptOpen = false
+        let launcherView = LauncherView(frame: NSRect(x: 0, y: 0, width: 1280, height: 720))
+        let session = MidGameSessionCoordinator()
+        session.configure(.init(
+            launchCoordinator: launchCoordinator,
+            controller: ControllerInput(),
+            displayAndAudio: DisplayAndAudioCoordinator(),
+            idleCoordinator: IdleScreensaverCoordinator(),
+            launcherView: { launcherView },
+            window: { nil },
+            isGamePaused: { true },
+            lastPlayed: { [:] },
+            playTime: { [:] },
+            screensaverTimeoutSeconds: { nil },
+            isQuitPromptOpen: { promptOpen },
+            setQuitPromptOpen: { promptOpen = $0 },
+            dismissModals: {},
+            activateLauncher: {},
+            launchGame: { _ in }
+        ))
+
+        let papa = PlayerProfile(slot: 1, name: "Papa", avatarId: "bear", colorToken: "cyan")
+        let bigKid = PlayerProfile(slot: 2, name: "Big Kid", avatarId: "fox", colorToken: "emerald")
+
+        session.handleSwitchGameRequest(
+            runningGame: game,
+            nextGame: game,
+            currentProfile: papa,
+            runningProfileName: papa.name
+        )
+        #expect(!promptOpen)
+        #expect(session.pendingSwitchGame == nil)
+
+        session.handleSwitchGameRequest(
+            runningGame: game,
+            nextGame: game,
+            currentProfile: bigKid,
+            runningProfileName: papa.name
+        )
+        #expect(promptOpen)
+        #expect(session.pendingSwitchGame == game)
+    }
 }

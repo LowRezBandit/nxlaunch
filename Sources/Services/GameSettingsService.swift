@@ -123,6 +123,154 @@ enum GameOptionsLoader {
         }
     }
 
+    private static let maxNicknameUTF8Bytes = 32
+    private static let maxAccountUsers = 8
+
+    /// Resolves the `<DM_SAVE>.users` registry path for a game, respecting `DM_SAVE` overrides in `env.txt`.
+    nonisolated static func saveUsersFileURL(for game: GameEntry, appSupportBaseURL: URL? = nil) -> URL? {
+        let envData = EnvFileData.load(
+            appURL: game.appURL,
+            titleID: game.titleID,
+            appSupportBaseURL: appSupportBaseURL
+        )
+        if let rawSave = envData.values["DM_SAVE"]?.trimmingCharacters(in: .whitespaces), !rawSave.isEmpty {
+            var trimmed = rawSave
+            while trimmed.count > 1, trimmed.hasSuffix("/") {
+                trimmed.removeLast()
+            }
+            return URL(fileURLWithPath: trimmed + ".users", isDirectory: false)
+        }
+        guard !game.titleID.isEmpty else { return nil }
+        let base = appSupportBaseURL ?? FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first
+        return base?
+            .appendingPathComponent("nxnative", isDirectory: true)
+            .appendingPathComponent(game.titleID, isDirectory: true)
+            .appendingPathComponent("save.users", isDirectory: false)
+    }
+
+    /// Registers `nxLaunch` profile slots and nicknames into `nxnative`'s `<DM_SAVE>.users` registry.
+    /// Merges with existing entries without dropping previously registered slots, and fails closed on corrupt files.
+    nonisolated static func syncAccountUsersRegistry(
+        profiles: [PlayerProfile],
+        for game: GameEntry,
+        appSupportBaseURL: URL? = nil
+    ) {
+        guard !profiles.isEmpty,
+              let url = saveUsersFileURL(for: game, appSupportBaseURL: appSupportBaseURL)
+        else { return }
+
+        guard var registry = readSaveUsersRegistry(at: url) else {
+            NSLog("nxLaunch: Refusing to overwrite unreadable/corrupt save.users at \(url.path)")
+            return
+        }
+
+        registry.mask |= 1
+        for profile in profiles where (1 ... maxAccountUsers).contains(profile.slot) {
+            registry.mask |= UInt(1 << (profile.slot - 1))
+            if let nick = sanitizeAccountNickname(profile.name) {
+                registry.nicknames[profile.slot] = nick
+            }
+        }
+
+        var lines = ["nxnative-users-2 \(String(registry.mask, radix: 16))"]
+        for slot in registry.nicknames.keys.sorted() {
+            if let nick = registry.nicknames[slot] {
+                lines.append("name \(slot) \(nick)")
+            }
+        }
+        let payload = lines.joined(separator: "\n") + "\n"
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(payload.utf8).write(to: url, options: .atomic)
+        } catch {
+            NSLog("nxLaunch: Failed to write save.users at \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+    private nonisolated static func sanitizeAccountNickname(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " "))
+        guard !trimmed.isEmpty else { return nil }
+        var result = ""
+        var byteCount = 0
+        for scalar in trimmed.unicodeScalars {
+            if scalar.value < 0x20 || scalar.value == 0x7F {
+                continue
+            }
+            let encodedLength = String(scalar).utf8.count
+            if byteCount + encodedLength > maxNicknameUTF8Bytes {
+                break
+            }
+            result.unicodeScalars.append(scalar)
+            byteCount += encodedLength
+        }
+        let final = result.trimmingCharacters(in: CharacterSet(charactersIn: " "))
+        return final.isEmpty ? nil : final
+    }
+
+    /// Returns `(mask: 1, nicknames: [:])` if the file is missing, or `nil` if corrupt/unreadable.
+    private nonisolated static func readSaveUsersRegistry(at url: URL) -> (mask: UInt, nicknames: [Int: String])? {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return (mask: 1, nicknames: [:])
+        }
+        guard let data = try? Data(contentsOf: url),
+              !data.isEmpty,
+              !data.contains(0),
+              let content = String(data: data, encoding: .utf8)
+        else { return nil }
+
+        let rawLines = content.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let headerSub = rawLines.first else { return nil }
+        let header = String(headerSub).trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+        let headerParts = header.split(separator: " ", omittingEmptySubsequences: true)
+        guard headerParts.count == 2 else { return nil }
+
+        let version: Int
+        if headerParts[0] == "nxnative-users-1" {
+            version = 1
+        } else if headerParts[0] == "nxnative-users-2" {
+            version = 2
+        } else {
+            return nil
+        }
+
+        guard let mask = UInt(headerParts[1], radix: 16),
+              (mask & 1) != 0,
+              mask < (1 << maxAccountUsers)
+        else { return nil }
+
+        var nicknames: [Int: String] = [:]
+        for lineSub in rawLines.dropFirst() {
+            let line = String(lineSub).trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            if line.isEmpty {
+                continue
+            }
+            guard version >= 2, line.hasPrefix("name ") else { return nil }
+            let rest = line.dropFirst(5)
+            guard rest.count >= 3,
+                  let slotChar = rest.first,
+                  let slot = Int(String(slotChar)),
+                  (1 ... maxAccountUsers).contains(slot),
+                  rest[rest.index(after: rest.startIndex)] == " ",
+                  (mask & UInt(1 << (slot - 1))) != 0,
+                  nicknames[slot] == nil
+            else { return nil }
+            let nick = String(rest.dropFirst(2))
+            guard !nick.isEmpty,
+                  nick.utf8.count <= maxNicknameUTF8Bytes,
+                  !nick.hasPrefix(" "),
+                  !nick.hasSuffix(" ")
+            else { return nil }
+            nicknames[slot] = nick
+        }
+        return (mask: mask, nicknames: nicknames)
+    }
+
     /// Reads the effective DM_FULLSCREEN override from env.txt or the game's saved UserDefaults.
     nonisolated static func effectiveFullscreenOverride(for game: GameEntry, appSupportBaseURL: URL? = nil) -> String? {
         let envData = EnvFileData.load(

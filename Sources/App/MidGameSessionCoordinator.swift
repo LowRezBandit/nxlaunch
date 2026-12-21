@@ -151,9 +151,30 @@ final class MidGameSessionCoordinator {
         }
     }
 
-    func handleSwitchGameRequest(runningGame: GameEntry, nextGame: GameEntry) {
+    func handleSwitchGameRequest(
+        runningGame: GameEntry,
+        nextGame: GameEntry,
+        currentProfile: PlayerProfile? = nil,
+        runningProfileName: String? = nil
+    ) {
         guard let context else { return }
         if LauncherState.key(for: runningGame) == LauncherState.key(for: nextGame) {
+            if let runningSlot = context.launchCoordinator.activeProfileSlot,
+               let currentProfile,
+               runningSlot != currentProfile.slot
+            {
+                SoundFX.play(.info)
+                Haptics.play(.tick)
+                pendingSwitchGame = nextGame
+                isConfirmingQuitActiveGame = false
+                context.setQuitPromptOpen(true)
+                context.launcherView().setRestartForProfilePromptVisible(
+                    game: runningGame,
+                    fromProfileName: runningProfileName,
+                    toProfileName: currentProfile.name
+                )
+                return
+            }
             resumeActiveGame()
             return
         }

@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class LibraryStore {
     private(set) var allGames: [GameEntry] = []
+    private(set) var minimumAgeByTitleID: [String: Int] = [:]
     var state: LauncherState
     private let persistState: Bool
 
@@ -15,19 +16,65 @@ final class LibraryStore {
     }
 
     @discardableResult
-    func updateScannedGames(_ scannedGames: [GameEntry]) -> [GameEntry] {
-        allGames = Self.sorted(scannedGames, state: state)
+    func updateScannedGames(_ scannedGames: [GameEntry], profileSlot: Int = 1) -> [GameEntry] {
+        allGames = Self.sorted(scannedGames, state: state, profileSlot: profileSlot)
         return allGames
     }
 
-    func recordLaunch(key: String, timestamp: TimeInterval = Date().timeIntervalSince1970) {
+    func updateMinimumAges(from metadata: [String: GameMetadata]) {
+        for (titleID, entry) in metadata {
+            let key = titleID.uppercased()
+            if let age = entry.minimumAge {
+                minimumAgeByTitleID[key] = age
+            } else {
+                minimumAgeByTitleID.removeValue(forKey: key)
+            }
+        }
+    }
+
+    func visibleGames(for profile: PlayerProfile) -> [GameEntry] {
+        let filtered = Self.filterByAge(allGames, maxAge: profile.maxAge, minimumAges: minimumAgeByTitleID)
+        return Self.sorted(filtered, state: state, profileSlot: profile.slot)
+    }
+
+    static func filterByAge(
+        _ games: [GameEntry],
+        maxAge: Int?,
+        minimumAges: [String: Int]
+    ) -> [GameEntry] {
+        guard let maxAge else { return games }
+        return games.filter { game in
+            guard !game.titleID.isEmpty,
+                  let minimumAge = minimumAges[game.titleID.uppercased()]
+            else {
+                return false
+            }
+            return minimumAge <= maxAge
+        }
+    }
+
+    func recordLaunch(key: String, profileSlot: Int = 1, timestamp: TimeInterval = Date().timeIntervalSince1970) {
+        let slot = max(1, profileSlot)
+        let slotKey = String(slot)
         state.lastSelectedKey = key
-        state.lastPlayed[key] = timestamp
+        var map = state.lastPlayed(for: slot)
+        map[key] = timestamp
+        state.lastPlayedByProfile[slotKey] = map
+        if slot == 1 {
+            state.lastPlayed[key] = timestamp
+        }
         saveIfEnabled()
     }
 
-    func recordPlayTime(key: String, elapsed: TimeInterval) {
-        state.playTimeSeconds[key, default: 0] += elapsed
+    func recordPlayTime(key: String, profileSlot: Int = 1, elapsed: TimeInterval) {
+        let slot = max(1, profileSlot)
+        let slotKey = String(slot)
+        var map = state.playTimeSeconds(for: slot)
+        map[key, default: 0] += elapsed
+        state.playTimeSecondsByProfile[slotKey] = map
+        if slot == 1 {
+            state.playTimeSeconds[key, default: 0] += elapsed
+        }
         saveIfEnabled()
     }
 
@@ -42,29 +89,30 @@ final class LibraryStore {
     }
 
     @discardableResult
-    func toggleSortMode() -> SortMode {
+    func toggleSortMode(profileSlot: Int = 1) -> SortMode {
         state.sortMode = state.sortMode.toggled()
         state.lastSelectedKey = nil
-        allGames = Self.sorted(allGames, state: state)
+        allGames = Self.sorted(allGames, state: state, profileSlot: profileSlot)
         saveIfEnabled()
         return state.sortMode
     }
 
-    static func sorted(_ games: [GameEntry], state: LauncherState) -> [GameEntry] {
+    static func sorted(_ games: [GameEntry], state: LauncherState, profileSlot: Int = 1) -> [GameEntry] {
         switch state.sortMode {
         case .recent:
-            games.sorted { a, b in
-                let ta = state.lastPlayed[LauncherState.key(for: a)] ?? 0
-                let tb = state.lastPlayed[LauncherState.key(for: b)] ?? 0
+            let played = state.lastPlayed(for: profileSlot)
+            return games.sorted { a, b in
+                let ta = played[LauncherState.key(for: a)] ?? 0
+                let tb = played[LauncherState.key(for: b)] ?? 0
                 if ta != tb {
                     return ta > tb
                 }
                 return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
             }
         case .alphabetical:
-            games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            return games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         case .reverseAlphabetical:
-            games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
+            return games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
         }
     }
 

@@ -47,7 +47,7 @@ struct MetadataTests {
         #expect(botw.ageRatingDescriptors == ["Fantasy Violence", "Mild Suggestive Themes"])
         #expect(botw.bannerURL?.absoluteString == "https://img.example.com/botw_banner.jpg")
         #expect(botw.screenshotURLs.count == 2)
-        #expect(botw.summaryLine == "Nintendo  ·  2017  ·  Action · Adventure  ·  1 Player  ·  ESRB E10+")
+        #expect(botw.summaryLine == "Nintendo  ·  2017  ·  Action · Adventure  ·  1 Player  ·  Everyone 10+")
     }
 
     @Test("Parses Switch 2 Nintendo eShop HTML metadata, banner, and screenshots")
@@ -110,8 +110,8 @@ struct MetadataTests {
         #expect(meta.screenshotURLs.count == 2)
         #expect(meta.screenshotURLs[0].absoluteString == "https://assets.nintendo.com/image/upload/c_fill,w_1920/q_auto/f_jpg/store/software/switch2/70010000095431/screenA")
         #expect(meta.screenshotURLs[1].absoluteString == "https://assets.nintendo.com/image/upload/c_fill,w_1920/q_auto/f_jpg/store/software/switch2/70010000095431/screenB")
-        #expect(meta.summaryLine == "Nintendo  ·  2025  ·  Racing · Multiplayer  ·  1–4 Players  ·  ESRB E")
-        #expect(meta.metadataChips == ["Nintendo", "2025", "Racing · Multiplayer", "1–4 Players", "ESRB E"])
+        #expect(meta.summaryLine == "Nintendo  ·  2025  ·  Racing · Multiplayer  ·  1–4 Players  ·  Everyone")
+        #expect(meta.metadataChips == ["Nintendo", "2025", "Racing · Multiplayer", "1–4 Players", "Everyone"])
         #expect(meta.minimumAge == 0)
         #expect(meta.ageRatingCode == "E")
         #expect(meta.ageRatingDescriptors == ["Mild Cartoon Violence", "In-Game Purchases"])

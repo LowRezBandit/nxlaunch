@@ -11,11 +11,13 @@ final class LibraryScanCoordinator {
     func rescan(
         config: LauncherConfig,
         libraryStore: LibraryStore,
+        activeProfile: PlayerProfile = .defaultProfile(),
         controllerStatusProvider: @escaping () -> ControllerStatus,
         launcherView: LauncherView,
         playFeedback: Bool = false,
         forceMetadataRefresh: Bool = false,
-        beforeScan: @escaping () -> Void
+        beforeScan: @escaping () -> Void,
+        onGamesUpdated: (([GameEntry]) -> Void)? = nil
     ) {
         if isScanning {
             pendingRescan = true
@@ -38,6 +40,10 @@ final class LibraryScanCoordinator {
             let scannedGames = await Task.detached(priority: .userInitiated) {
                 GameScanner.scan(config: config)
             }.value
+            let titleIDs = scannedGames.map(\.titleID).filter { !$0.isEmpty }
+            let cachedMetadata = (!forceMetadataRefresh && !titleIDs.isEmpty)
+                ? await MetadataService.shared.loadCachedMetadata(for: titleIDs)
+                : [:]
 
             if playFeedback {
                 let elapsed = Date().timeIntervalSince(scanStartedAt)
@@ -48,19 +54,30 @@ final class LibraryScanCoordinator {
             }
 
             await MainActor.run {
-                let games = libraryStore.updateScannedGames(scannedGames)
+                if !cachedMetadata.isEmpty {
+                    libraryStore.updateMinimumAges(from: cachedMetadata)
+                }
+                let games = libraryStore.updateScannedGames(scannedGames, profileSlot: activeProfile.slot)
+                onGamesUpdated?(games)
+                let visibleGames = libraryStore.visibleGames(for: activeProfile)
                 let state = libraryStore.state
                 knownGameCount = games.count
                 isScanning = false
                 launcherView.setScanning(false)
-                launcherView.updateLastPlayed(state.lastPlayed, playTime: state.playTimeSeconds)
+                launcherView.updateLastPlayed(
+                    state.lastPlayed(for: activeProfile.slot),
+                    playTime: state.playTimeSeconds(for: activeProfile.slot)
+                )
                 launcherView.setGames(
-                    games,
+                    visibleGames,
                     config: config,
                     selectedKey: state.lastSelectedKey,
                     sortMode: state.sortMode,
                     gridLayout: state.gridLayout
                 )
+                if !cachedMetadata.isEmpty {
+                    launcherView.updateMetadata(cachedMetadata)
+                }
                 launcherView.updateControllerStatus(
                     controllerStatusProvider(),
                     sortMode: state.sortMode,
@@ -74,6 +91,9 @@ final class LibraryScanCoordinator {
 
                 hydrateMetadata(
                     games: games,
+                    config: config,
+                    libraryStore: libraryStore,
+                    activeProfile: activeProfile,
                     allowOnline: config.onlineMetadataEnabled,
                     forceRefresh: forceMetadataRefresh,
                     launcherView: launcherView
@@ -94,10 +114,12 @@ final class LibraryScanCoordinator {
                     rescan(
                         config: config,
                         libraryStore: libraryStore,
+                        activeProfile: activeProfile,
                         controllerStatusProvider: controllerStatusProvider,
                         launcherView: launcherView,
                         playFeedback: queuedFeedback,
-                        beforeScan: beforeScan
+                        beforeScan: beforeScan,
+                        onGamesUpdated: onGamesUpdated
                     )
                 }
             }
@@ -106,6 +128,9 @@ final class LibraryScanCoordinator {
 
     private func hydrateMetadata(
         games: [GameEntry],
+        config: LauncherConfig,
+        libraryStore: LibraryStore,
+        activeProfile: PlayerProfile,
         allowOnline: Bool,
         forceRefresh: Bool,
         launcherView: LauncherView
@@ -114,14 +139,6 @@ final class LibraryScanCoordinator {
         guard !titleIDs.isEmpty else { return }
 
         Task {
-            if !forceRefresh {
-                let cached = await MetadataService.shared.loadCachedMetadata(for: titleIDs)
-                if !cached.isEmpty {
-                    await MainActor.run {
-                        launcherView.updateMetadata(cached)
-                    }
-                }
-            }
             guard allowOnline else {
                 await MainActor.run {
                     launcherView.resolveInitialHeroBackdropIfNeeded()
@@ -134,6 +151,18 @@ final class LibraryScanCoordinator {
             )
             await MainActor.run {
                 if !synced.isEmpty {
+                    libraryStore.updateMinimumAges(from: synced)
+                    if activeProfile.maxAge != nil {
+                        let visible = libraryStore.visibleGames(for: activeProfile)
+                        let state = libraryStore.state
+                        launcherView.setGames(
+                            visible,
+                            config: config,
+                            selectedKey: state.lastSelectedKey,
+                            sortMode: state.sortMode,
+                            gridLayout: state.gridLayout
+                        )
+                    }
                     if forceRefresh {
                         launcherView.applyRefreshedMetadata(synced)
                     } else {

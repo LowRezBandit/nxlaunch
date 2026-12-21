@@ -210,9 +210,11 @@ final class ScreenshotLightboxView: NSView {
     func updateHints(status: ControllerStatus?) {
         let glyphs = status?.glyphs ?? ControllerGlyphs()
         let isController = status?.connected ?? false
-        let hints: [(symbol: String, controllerText: String, keyboardText: String)] = [
-            ("dpad", "Browse", "Left / Right: Browse"),
-            (glyphs.b, "Close", "Esc: Close"),
+        let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+            HintStackBuilder.item(symbol: "dpad", label: "Browse", key: "Left / Right"),
+            HintStackBuilder.item(symbol: glyphs.b, label: "Close", key: "Esc") { [weak self] in
+                self?.onClose?()
+            },
         ]
         HintStackBuilder.populateHintStack(hintsStack, hints: hints, isControllerConnected: isController)
     }

@@ -6,10 +6,15 @@ final class ProfileModalView: NSView {
     private enum Mode {
         case switcher
         case editor(slot: Int?)
+        case namePicker(slot: Int?)
+        case avatarPicker(slot: Int?)
     }
 
     var onClose: (() -> Void)?
     var onActiveProfileChanged: ((PlayerProfile) -> Void)?
+    var onProfileToast: ((_ message: String, _ symbol: String) -> Void)?
+    var onCreatedFromStartup: ((PlayerProfile) -> Void)?
+    var onDeletedActiveProfile: ((_ deletedName: String) -> Void)?
 
     private let scrimView = NSView()
     private let cardView = NSView()
@@ -17,6 +22,7 @@ final class ProfileModalView: NSView {
     private let closeButton = NSButton()
     private let cardsRow = NSStackView()
     private let editorView = ProfileEditorView()
+    private let pickerView = ProfilePickerView()
     private let hintBar = NSStackView()
 
     private weak var store: ProfileStore?
@@ -24,7 +30,10 @@ final class ProfileModalView: NSView {
     private var mode: Mode = .switcher
     private var cardTiles: [ProfileCardTileView] = []
     private var focusedIndex = 0
+    private var pendingFocusedSlot: Int?
     private var isOpen = false
+    private var isGameRunning = false
+    private var isCreatingFromStartup = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -80,22 +89,40 @@ final class ProfileModalView: NSView {
         cardView.addSubview(cardsRow)
 
         editorView.isHidden = true
-        editorView.onSave = { [weak self] name, avatarId, colorToken in
-            self?.handleEditorSave(name: name, avatarId: avatarId, colorToken: colorToken)
-        }
-        editorView.onCancel = { [weak self] in
-            self?.enterSwitcherMode()
+        editorView.onSave = { [weak self] name, avatarId, colorToken, maxAge in
+            self?.handleEditorSave(name: name, avatarId: avatarId, colorToken: colorToken, maxAge: maxAge)
         }
         editorView.onDelete = { [weak self] in
             self?.handleEditorDelete()
         }
+        editorView.onOpenNamePicker = { [weak self] currentName, accent in
+            self?.enterNamePickerMode(selectedName: currentName, accent: accent)
+        }
+        editorView.onOpenAvatarPicker = { [weak self] currentAvatarId, accent in
+            self?.enterAvatarPickerMode(selectedAvatarId: currentAvatarId, accent: accent)
+        }
+        editorView.onStateChanged = { [weak self] in
+            self?.rebuildHints()
+        }
         cardView.addSubview(editorView)
 
+        pickerView.isHidden = true
+        pickerView.onSelectName = { [weak self] name in
+            self?.handlePickerSelectName(name)
+        }
+        pickerView.onSelectAvatar = { [weak self] avatarId in
+            self?.handlePickerSelectAvatar(avatarId)
+        }
+        cardView.addSubview(pickerView)
+
         hintBar.orientation = .horizontal
-        hintBar.spacing = 24
+        hintBar.spacing = 20
         hintBar.alignment = .centerY
         hintBar.translatesAutoresizingMaskIntoConstraints = false
         cardView.addSubview(hintBar)
+
+        let contentGuide = NSLayoutGuide()
+        cardView.addLayoutGuide(contentGuide)
 
         NSLayoutConstraint.activate([
             scrimView.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -105,8 +132,8 @@ final class ProfileModalView: NSView {
 
             cardView.centerXAnchor.constraint(equalTo: centerXAnchor),
             cardView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            cardView.widthAnchor.constraint(greaterThanOrEqualToConstant: 560),
-            cardView.widthAnchor.constraint(lessThanOrEqualToConstant: 780),
+            cardView.widthAnchor.constraint(equalToConstant: 760),
+            cardView.heightAnchor.constraint(equalToConstant: 580),
 
             titleLabel.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 28),
             titleLabel.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
@@ -116,20 +143,31 @@ final class ProfileModalView: NSView {
             closeButton.widthAnchor.constraint(equalToConstant: 32),
             closeButton.heightAnchor.constraint(equalToConstant: 32),
 
-            cardsRow.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 28),
-            cardsRow.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
-            cardsRow.leadingAnchor.constraint(greaterThanOrEqualTo: cardView.leadingAnchor, constant: 32),
-            cardsRow.trailingAnchor.constraint(lessThanOrEqualTo: cardView.trailingAnchor, constant: -32),
-            cardsRow.bottomAnchor.constraint(lessThanOrEqualTo: hintBar.topAnchor, constant: -26),
+            contentGuide.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 16),
+            contentGuide.bottomAnchor.constraint(equalTo: hintBar.topAnchor, constant: -16),
+            contentGuide.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 32),
+            contentGuide.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -32),
 
-            editorView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
-            editorView.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
-            editorView.leadingAnchor.constraint(greaterThanOrEqualTo: cardView.leadingAnchor, constant: 32),
-            editorView.trailingAnchor.constraint(lessThanOrEqualTo: cardView.trailingAnchor, constant: -32),
-            editorView.bottomAnchor.constraint(equalTo: hintBar.topAnchor, constant: -22),
+            cardsRow.centerXAnchor.constraint(equalTo: contentGuide.centerXAnchor),
+            cardsRow.centerYAnchor.constraint(equalTo: contentGuide.centerYAnchor),
+            cardsRow.leadingAnchor.constraint(greaterThanOrEqualTo: contentGuide.leadingAnchor),
+            cardsRow.trailingAnchor.constraint(lessThanOrEqualTo: contentGuide.trailingAnchor),
+
+            editorView.centerXAnchor.constraint(equalTo: contentGuide.centerXAnchor),
+            editorView.topAnchor.constraint(equalTo: contentGuide.topAnchor, constant: 12),
+            editorView.bottomAnchor.constraint(lessThanOrEqualTo: contentGuide.bottomAnchor),
+            editorView.leadingAnchor.constraint(greaterThanOrEqualTo: contentGuide.leadingAnchor),
+            editorView.trailingAnchor.constraint(lessThanOrEqualTo: contentGuide.trailingAnchor),
+
+            pickerView.topAnchor.constraint(equalTo: contentGuide.topAnchor),
+            pickerView.bottomAnchor.constraint(equalTo: contentGuide.bottomAnchor),
+            pickerView.leadingAnchor.constraint(equalTo: contentGuide.leadingAnchor),
+            pickerView.trailingAnchor.constraint(equalTo: contentGuide.trailingAnchor),
 
             hintBar.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -24),
             hintBar.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
+            hintBar.leadingAnchor.constraint(greaterThanOrEqualTo: cardView.leadingAnchor, constant: 24),
+            hintBar.trailingAnchor.constraint(lessThanOrEqualTo: cardView.trailingAnchor, constant: -24),
         ])
     }
 
@@ -137,11 +175,30 @@ final class ProfileModalView: NSView {
         onClose?()
     }
 
-    func present(store: ProfileStore, controllerStatus: ControllerStatus) {
+    func present(store: ProfileStore, controllerStatus: ControllerStatus, isGameRunning: Bool = false) {
         self.store = store
         self.controllerStatus = controllerStatus
+        self.isGameRunning = isGameRunning
+        isCreatingFromStartup = false
         isOpen = true
-        enterSwitcherMode()
+        enterSwitcherMode(animated: false)
+
+        isHidden = false
+        alphaValue = 0
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 1
+        }
+    }
+
+    func presentNewProfile(store: ProfileStore, controllerStatus: ControllerStatus) {
+        self.store = store
+        self.controllerStatus = controllerStatus
+        isGameRunning = false
+        isCreatingFromStartup = true
+        isOpen = true
+        enterEditorMode(slot: nil)
 
         isHidden = false
         alphaValue = 0
@@ -154,16 +211,23 @@ final class ProfileModalView: NSView {
 
     func dismiss() {
         isOpen = false
+        isCreatingFromStartup = false
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.14
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             animator().alphaValue = 0
         } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, !self.isOpen else { return }
-                self.isHidden = true
+                guard let self, !isOpen else { return }
+                isHidden = true
+                releaseCachedImages()
             }
         }
+    }
+
+    func releaseCachedImages() {
+        editorView.releaseCachedImages()
+        pickerView.releaseCachedImages()
     }
 
     func updateControllerStatus(_ status: ControllerStatus) {
@@ -174,7 +238,12 @@ final class ProfileModalView: NSView {
     func moveSelection(_ dir: NavDirection) {
         switch mode {
         case .switcher:
-            guard dir == .left || dir == .right, !cardTiles.isEmpty else { return }
+            guard !cardTiles.isEmpty else { return }
+            guard dir == .left || dir == .right else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+                return
+            }
             let delta = dir == .right ? 1 : -1
             focusedIndex = (focusedIndex + delta + cardTiles.count) % cardTiles.count
             SoundFX.play(.hover)
@@ -182,6 +251,17 @@ final class ProfileModalView: NSView {
             updateSwitcherFocus()
         case .editor:
             editorView.navigate(dir)
+        case .namePicker, .avatarPicker:
+            pickerView.navigate(dir)
+        }
+    }
+
+    func switchTab(_ delta: Int) {
+        switch mode {
+        case .namePicker, .avatarPicker:
+            pickerView.switchTab(delta)
+        case .switcher, .editor:
+            break
         }
     }
 
@@ -191,10 +271,14 @@ final class ProfileModalView: NSView {
             guard let store else { return }
             if focusedIndex < store.profiles.count {
                 let target = store.profiles[focusedIndex]
+                let changed = target.slot != store.activeSlot
                 if store.setActiveSlot(target.slot) {
                     SoundFX.play(.check)
                     Haptics.play(.tick)
                     onActiveProfileChanged?(store.activeProfile)
+                    if changed {
+                        onProfileToast?("Switched to \(target.name)", "person.crop.circle.fill")
+                    }
                 }
                 onClose?()
             } else if store.canAddProfile {
@@ -202,6 +286,19 @@ final class ProfileModalView: NSView {
             }
         case .editor:
             editorView.confirm()
+        case .namePicker, .avatarPicker:
+            pickerView.confirm()
+        }
+    }
+
+    func triggerSecondaryAction() {
+        switch mode {
+        case .switcher:
+            triggerEditSelected()
+        case .editor:
+            editorView.randomize()
+        case .namePicker, .avatarPicker:
+            pickerView.shuffleInTab()
         }
     }
 
@@ -210,23 +307,56 @@ final class ProfileModalView: NSView {
         enterEditorMode(slot: store.profiles[focusedIndex].slot)
     }
 
-    /// Returns `true` if the back action navigated out of the editor into the switcher.
+    func triggerShuffle() {
+        switch mode {
+        case .editor:
+            editorView.randomize()
+        case .namePicker, .avatarPicker:
+            pickerView.shuffleInTab()
+        case .switcher:
+            break
+        }
+    }
+
+    func triggerQuickSave() {
+        guard case .editor = mode else { return }
+        editorView.quickSave()
+    }
+
+    func triggerDelete() {
+        guard case .editor = mode else { return }
+        editorView.requestDelete()
+    }
+
+    /// Returns `true` if back stepped up a level or cancelled delete confirmation.
     func handleBack() -> Bool {
-        if case .editor = mode {
+        switch mode {
+        case let .namePicker(slot), let .avatarPicker(slot):
+            pickerView.releaseCachedImages()
+            returnToEditor(slot: slot, playBackFeedback: true)
+            return true
+        case .editor:
+            if editorView.cancelDeleteConfirmation() {
+                return true
+            }
+            if isCreatingFromStartup {
+                return false
+            }
             SoundFX.play(.back)
             Haptics.play(.tick)
             enterSwitcherMode()
             return true
+        case .switcher:
+            return false
         }
-        return false
     }
 
-    private func enterSwitcherMode() {
+    private func enterSwitcherMode(animated: Bool = true) {
         mode = .switcher
         titleLabel.stringValue = "Player Profiles"
-        editorView.isHidden = true
-        cardsRow.isHidden = false
+        pickerView.releaseCachedImages()
         rebuildSwitcherCards()
+        transitionContent(showing: cardsRow, hiding: [editorView, pickerView], animated: animated)
         rebuildHints()
     }
 
@@ -244,24 +374,113 @@ final class ProfileModalView: NSView {
             titleLabel.stringValue = "New Profile"
         }
         mode = .editor(slot: slot)
-        cardsRow.isHidden = true
-        editorView.isHidden = false
         editorView.configure(profile: draft, canDelete: canDelete)
+        transitionContent(showing: editorView, hiding: [cardsRow, pickerView], animated: true)
         SoundFX.play(.open)
         Haptics.play(.tick)
         rebuildHints()
     }
 
-    private func handleEditorSave(name: String, avatarId: String, colorToken: String) {
+    private func returnToEditor(slot: Int?, playBackFeedback: Bool) {
+        mode = .editor(slot: slot)
+        titleLabel.stringValue = slot == nil ? "New Profile" : "Edit Profile"
+        transitionContent(showing: editorView, hiding: [cardsRow, pickerView], animated: true)
+        if playBackFeedback {
+            SoundFX.play(.back)
+            Haptics.play(.tick)
+        }
+        rebuildHints()
+    }
+
+    private func enterNamePickerMode(selectedName: String, accent: NSColor) {
+        guard case let .editor(slot) = mode else { return }
+        mode = .namePicker(slot: slot)
+        titleLabel.stringValue = "Choose Name"
+        pickerView.configureNamePicker(selectedName: selectedName, accent: accent)
+        transitionContent(showing: pickerView, hiding: [cardsRow, editorView], animated: true)
+        SoundFX.play(.open)
+        Haptics.play(.tick)
+        rebuildHints()
+    }
+
+    private func enterAvatarPickerMode(selectedAvatarId: String, accent: NSColor) {
+        guard case let .editor(slot) = mode else { return }
+        mode = .avatarPicker(slot: slot)
+        titleLabel.stringValue = "Choose Avatar"
+        pickerView.configureAvatarPicker(selectedAvatarId: selectedAvatarId, accent: accent)
+        transitionContent(showing: pickerView, hiding: [cardsRow, editorView], animated: true)
+        SoundFX.play(.open)
+        Haptics.play(.tick)
+        rebuildHints()
+    }
+
+    private func handlePickerSelectName(_ name: String) {
+        guard case let .namePicker(slot) = mode else { return }
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        editorView.setDraftName(name)
+        returnToEditor(slot: slot, playBackFeedback: false)
+    }
+
+    private func handlePickerSelectAvatar(_ avatarId: String) {
+        guard case let .avatarPicker(slot) = mode else { return }
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        pickerView.releaseCachedImages()
+        editorView.setDraftAvatar(avatarId)
+        returnToEditor(slot: slot, playBackFeedback: false)
+    }
+
+    private func transitionContent(showing: NSView, hiding: [NSView], animated: Bool) {
+        for view in hiding {
+            view.isHidden = true
+            view.alphaValue = 1
+        }
+        showing.isHidden = false
+        guard animated else {
+            showing.alphaValue = 1
+            return
+        }
+        showing.alphaValue = 0
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.16
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            showing.animator().alphaValue = 1
+        }
+    }
+
+    private func handleEditorSave(name: String, avatarId: String, colorToken: String, maxAge: Int?) {
         guard let store else { return }
         if case let .editor(slot) = mode, let slot {
-            store.updateProfile(slot: slot, name: name, avatarId: avatarId, colorToken: colorToken)
+            store.updateProfile(
+                slot: slot,
+                name: name,
+                avatarId: avatarId,
+                colorToken: colorToken,
+                maxAge: maxAge
+            )
+            pendingFocusedSlot = slot
             if store.activeSlot == slot {
                 onActiveProfileChanged?(store.activeProfile)
             }
-        } else if let created = store.addProfile(name: name, avatarId: avatarId, colorToken: colorToken) {
+            onProfileToast?("Saved \(name)", "person.crop.circle.fill")
+        } else if let created = store.addProfile(
+            name: name,
+            avatarId: avatarId,
+            colorToken: colorToken,
+            maxAge: maxAge
+        ) {
             store.setActiveSlot(created.slot)
+            pendingFocusedSlot = created.slot
+            if isCreatingFromStartup {
+                SoundFX.play(.reward)
+                Haptics.play(.tick)
+                onCreatedFromStartup?(created)
+                onClose?()
+                return
+            }
             onActiveProfileChanged?(created)
+            onProfileToast?("Created \(created.name)", "person.crop.circle.fill")
         }
         SoundFX.play(.reward)
         Haptics.play(.tick)
@@ -270,10 +489,19 @@ final class ProfileModalView: NSView {
 
     private func handleEditorDelete() {
         guard case let .editor(slot) = mode, let slot, let store else { return }
+        let deletedName = store.profile(for: slot)?.name ?? "Profile"
+        let wasActive = slot == store.activeSlot
         if store.deleteProfile(slot: slot) {
             SoundFX.play(.stop)
             Haptics.play(.bump)
+            if wasActive, store.profiles.count > 1 {
+                onClose?()
+                onDeletedActiveProfile?(deletedName)
+                return
+            }
+            pendingFocusedSlot = store.activeSlot
             onActiveProfileChanged?(store.activeProfile)
+            onProfileToast?("Deleted \(deletedName)", "trash")
             enterSwitcherMode()
         }
     }
@@ -288,11 +516,15 @@ final class ProfileModalView: NSView {
 
         for (idx, profile) in store.profiles.enumerated() {
             let tile = ProfileCardTileView()
-            tile.configure(profile: profile, isActive: profile.slot == store.activeSlot)
+            tile.configure(
+                profile: profile,
+                isActive: profile.slot == store.activeSlot,
+                isGameRunning: isGameRunning
+            )
             tile.onClick = { [weak self] in
                 guard let self else { return }
-                self.focusedIndex = idx
-                self.confirmCurrent()
+                focusedIndex = idx
+                confirmCurrent()
             }
             cardTiles.append(tile)
             cardsRow.addArrangedSubview(tile)
@@ -304,14 +536,16 @@ final class ProfileModalView: NSView {
             addTile.configureAsAdd()
             addTile.onClick = { [weak self] in
                 guard let self else { return }
-                self.focusedIndex = addIdx
-                self.enterEditorMode(slot: nil)
+                focusedIndex = addIdx
+                enterEditorMode(slot: nil)
             }
             cardTiles.append(addTile)
             cardsRow.addArrangedSubview(addTile)
         }
 
-        focusedIndex = store.profiles.firstIndex { $0.slot == store.activeSlot } ?? 0
+        let focusSlot = pendingFocusedSlot ?? store.activeSlot
+        pendingFocusedSlot = nil
+        focusedIndex = store.profiles.firstIndex { $0.slot == focusSlot } ?? 0
         updateSwitcherFocus()
     }
 
@@ -330,7 +564,7 @@ final class ProfileModalView: NSView {
         switch mode {
         case .switcher:
             var items = [
-                HintStackBuilder.item(symbol: glyphs.a, label: "Select", key: "Enter") { [weak self] in
+                HintStackBuilder.item(symbol: glyphs.a, label: "Select", key: "Return") { [weak self] in
                     self?.confirmCurrent()
                 },
             ]
@@ -344,11 +578,50 @@ final class ProfileModalView: NSView {
             })
             hints = items
         case .editor:
-            hints = [
-                HintStackBuilder.item(symbol: glyphs.a, label: "Save", key: "Enter") { [weak self] in
+            var items: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = []
+            if editorView.isConfirmingDelete {
+                items.append(HintStackBuilder.item(symbol: glyphs.a, label: "Confirm Delete", key: "Return") { [weak self] in
+                    self?.editorView.requestDelete()
+                })
+                items.append(HintStackBuilder.item(symbol: glyphs.b, label: "Keep", key: "Esc") { [weak self] in
+                    _ = self?.handleBack()
+                })
+            } else {
+                items.append(HintStackBuilder.item(
+                    symbol: glyphs.a,
+                    label: editorView.primaryActionHint,
+                    key: "Return"
+                ) { [weak self] in
                     self?.editorView.confirm()
+                })
+                items.append(HintStackBuilder.item(symbol: glyphs.y, label: "Save", key: "⌘S") { [weak self] in
+                    self?.editorView.quickSave()
+                })
+                items.append(HintStackBuilder.item(symbol: glyphs.x, label: "Shuffle", key: "R") { [weak self] in
+                    self?.editorView.randomize()
+                })
+                if editorView.canDeleteProfile {
+                    items.append(HintStackBuilder.item(symbol: glyphs.l3, label: "Delete", key: "⌫") { [weak self] in
+                        self?.editorView.requestDelete()
+                    })
+                }
+                items.append(HintStackBuilder.item(symbol: glyphs.b, label: "Cancel", key: "Esc") { [weak self] in
+                    _ = self?.handleBack()
+                })
+            }
+            hints = items
+        case .namePicker, .avatarPicker:
+            hints = [
+                HintStackBuilder.item(symbol: glyphs.a, label: "Select", key: "Return") { [weak self] in
+                    self?.pickerView.confirm()
                 },
-                HintStackBuilder.item(symbol: glyphs.b, label: "Back", key: "Esc") { [weak self] in
+                HintStackBuilder.item(symbol: glyphs.lb, label: "Switch Tab", key: "Tab") { [weak self] in
+                    self?.pickerView.switchTab(1)
+                },
+                HintStackBuilder.item(symbol: glyphs.x, label: "Shuffle", key: "R") { [weak self] in
+                    self?.pickerView.shuffleInTab()
+                },
+                HintStackBuilder.item(symbol: glyphs.b, label: "Cancel", key: "Esc") { [weak self] in
                     _ = self?.handleBack()
                 },
             ]
