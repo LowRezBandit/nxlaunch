@@ -64,6 +64,16 @@ Let nxLaunch sample each game's artwork to shift the entire room's mood as you b
 
 ---
 
+## Player profiles. Built for the whole living room.
+
+Share one Mac without mixing up saves, preferences, or age ratings. Create up to **4 local profiles** with avatars, accent colors, and optional *"Who's playing?"* startup selection—each synced to its own `nxnative` save slot.
+
+- **Age Gating:** Set a per-profile age rating limit to filter the library and screensavers and block restricted games from launching.
+- **Personal Appearance:** Give each profile its own background theme, hero backdrop artwork, and idle screensaver style.
+- **Separate Home Shelves:** Switching profiles returns straight to slot 0 with avatar toast confirmation.
+
+---
+
 ## Tuned for your TV. Tailored to every game.
 
 Manage your entire living-room setup without ever reaching for a mouse.
@@ -88,12 +98,12 @@ Pick up an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or US
 
 ---
 
-## Nine screensavers.
+## Ten screensavers.
 
-Step away and your TV transforms into a living gallery. Choose from **9 crafted screensavers**—including _Mosaic Wall_, _Kaleidoscope_, _Constellation_, _Waves_, _Attract Mode_, _Starfield_, _Pixel Dust_, _Color Aura_, and _Icon Bounce_—complete with a clock and one-press **Play** prompt.
+Step away and your TV transforms into a living gallery. Choose from **10 crafted screensavers**—including _Fireworks_, _Mosaic Wall_, _Kaleidoscope_, _Constellation_, _Waves_, _Attract Mode_, _Starfield_, _Pixel Dust_, _Color Aura_, and _Icon Bounce_—complete with a clock and one-press **Play** prompt.
 
 <p align="center">
-  <img src="docs/screenshots/showcase-screensavers.jpg" alt="Nine Idle Screensaver Styles" width="100%" />
+  <img src="docs/screenshots/showcase-screensavers.jpg" alt="Ten Idle Screensaver Styles" width="100%" />
 </p>
 
 ---
