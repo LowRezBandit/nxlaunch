@@ -15,6 +15,7 @@ final class SettingsView: NSView {
         case onlyNxnative
         case onlineMetadata
         case rescanLibrary
+        case showStartupProfilePicker
         case fullscreen
         case backgroundStyle
         case heroBackdrop
@@ -29,7 +30,7 @@ final class SettingsView: NSView {
 
         var tab: Tab {
             switch self {
-            case .gamesDir, .onlyNxnative, .onlineMetadata, .rescanLibrary:
+            case .gamesDir, .onlyNxnative, .onlineMetadata, .rescanLibrary, .showStartupProfilePicker:
                 .library
             case .fullscreen, .backgroundStyle, .heroBackdrop, .screensaverTimeout, .screensaverStyle, .keepScreenAwake:
                 .appearance
@@ -55,10 +56,10 @@ final class SettingsView: NSView {
     private let controllersStack = SettingsView.makeTabStack()
     private let hintsStack = NSStackView()
     private let tabBar = NSStackView()
-    private let libraryTabButton = PillButtonView(title: "Library", style: .tab)
-    private let appearanceTabButton = PillButtonView(title: "Appearance", style: .tab)
-    private let videoTabButton = PillButtonView(title: "Video & Sound", style: .tab)
-    private let controllersTabButton = PillButtonView(title: "Controllers", style: .tab)
+    private let libraryTabButton = TabButtonView(title: "Library", minWidth: 140)
+    private let appearanceTabButton = TabButtonView(title: "Appearance", minWidth: 140)
+    private let videoTabButton = TabButtonView(title: "Video & Sound", minWidth: 140)
+    private let controllersTabButton = TabButtonView(title: "Controllers", minWidth: 140)
     private let confirmView = DisplayConfirmView()
     let videoOptionsView = VideoOptionsView()
     private(set) var activeTab: Tab = .library
@@ -337,10 +338,10 @@ final class SettingsView: NSView {
         videoOptionsView.isHidden = tab != .video
         controllersStack.isHidden = tab != .controllers
 
-        libraryTabButton.setHighlighted(tab == .library)
-        appearanceTabButton.setHighlighted(tab == .appearance)
-        videoTabButton.setHighlighted(tab == .video)
-        controllersTabButton.setHighlighted(tab == .controllers)
+        libraryTabButton.setSelected(tab == .library)
+        appearanceTabButton.setSelected(tab == .appearance)
+        videoTabButton.setSelected(tab == .video)
+        controllersTabButton.setSelected(tab == .controllers)
 
         if tab == .video {
             videoOptionsView.activate()
@@ -557,7 +558,7 @@ final class SettingsView: NSView {
         case .backgroundStyle:
             SoundFX.play(.check)
             Haptics.play(.tick)
-        case .onlyNxnative, .onlineMetadata, .pauseGameInBackground, .fullscreen, .heroBackdrop,
+        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .fullscreen, .heroBackdrop,
              .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
             guard let result = SettingsConfigController.toggle(row: row, config: &config) else { return }
             SoundFX.play(result.sound)
@@ -623,14 +624,14 @@ final class SettingsView: NSView {
 
     private func confirmLabel(for row: Row?) -> String {
         switch row {
-        case .onlyNxnative, .onlineMetadata, .pauseGameInBackground, .heroBackdrop, .keepScreenAwake,
-             .soundsEnabled, .hapticsEnabled:
+        case .onlyNxnative, .fullscreen, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
+             .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
             "Toggle"
         case .rescanLibrary:
             "Rescan"
         case .screensaverStyle:
             "Preview"
-        case .gamesDir, .fullscreen, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
+        case .gamesDir, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
              nil:
             "Cycle"
         }
@@ -666,6 +667,11 @@ final class SettingsView: NSView {
         )
         rowViews[Row.rescanLibrary.rawValue].configure(
             text: "Refresh Now", steppable: false, selected: selectedRow == Row.rescanLibrary.rawValue
+        )
+        rowViews[Row.showStartupProfilePicker.rawValue].configure(
+            isOn: config.showStartupProfilePicker,
+            selected: selectedRow == Row.showStartupProfilePicker.rawValue,
+            animated: animated
         )
         rowViews[Row.returnChordMode.rawValue].configure(
             text: config.returnChordMode.displayName,

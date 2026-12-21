@@ -17,8 +17,8 @@ final class ActiveBarPillButton: NSView, HoverResettable {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 17
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1.5
+        layer?.cornerCurve = .circular
+        layer?.borderWidth = 2
         translatesAutoresizingMaskIntoConstraints = false
 
         iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)

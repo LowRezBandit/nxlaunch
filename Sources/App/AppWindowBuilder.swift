@@ -75,10 +75,6 @@ enum AppWindowBuilder {
         onboardingView.autoresizingMask = [.width, .height]
         launcherView.addSubview(onboardingView)
 
-        let folderPickerView = FolderPickerView(frame: launcherView.bounds)
-        folderPickerView.autoresizingMask = [.width, .height]
-        launcherView.addSubview(folderPickerView)
-
         let profileStartupView = ProfileStartupView(frame: launcherView.bounds)
         profileStartupView.autoresizingMask = [.width, .height]
         launcherView.addSubview(profileStartupView)
@@ -86,6 +82,10 @@ enum AppWindowBuilder {
         let profileModalView = ProfileModalView(frame: launcherView.bounds)
         profileModalView.autoresizingMask = [.width, .height]
         launcherView.addSubview(profileModalView)
+
+        let folderPickerView = FolderPickerView(frame: launcherView.bounds)
+        folderPickerView.autoresizingMask = [.width, .height]
+        launcherView.addSubview(folderPickerView)
 
         let screensaverView = ScreensaverView(frame: launcherView.bounds)
         screensaverView.autoresizingMask = [.width, .height]

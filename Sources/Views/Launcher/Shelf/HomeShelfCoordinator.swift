@@ -227,12 +227,17 @@ final class HomeShelfCoordinator {
         allGamesTile?.setUseNeutralBorder(neutral, animated: animated)
     }
 
-    func screensaverItems(state: LauncherState, library: [GameEntry] = []) -> [ScreensaverGameItem] {
-        let entries = library.isEmpty ? cards.map(\.entry) : library
+    func screensaverItems(
+        state: LauncherState,
+        library: [GameEntry]? = nil,
+        profileSlot: Int = 1
+    ) -> [ScreensaverGameItem] {
+        let entries = library ?? cards.map(\.entry)
         let cachedCards = Dictionary(
             cards.map { (LauncherState.key(for: $0.entry), $0) },
             uniquingKeysWith: { first, _ in first }
         )
+        let playTime = state.playTimeSeconds(for: profileSlot)
         return entries.map { entry in
             let key = LauncherState.key(for: entry)
             let card = cachedCards[key]
@@ -240,7 +245,7 @@ final class HomeShelfCoordinator {
                 entry: entry,
                 icon: card?.currentImage,
                 primaryColor: card?.currentAccentColorIfLoaded,
-                playTimeSeconds: state.playTimeSeconds[key]
+                playTimeSeconds: playTime[key]
             )
         }
     }

@@ -108,8 +108,8 @@ private final class EmptyPathPillView: NSView, HoverResettable {
     private func setup() {
         wantsLayer = true
         layer?.cornerRadius = 10
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1.5
+        layer?.cornerCurve = .circular
+        layer?.borderWidth = 2
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
         translatesAutoresizingMaskIntoConstraints = false

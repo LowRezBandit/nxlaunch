@@ -1,65 +1,84 @@
 import AppKit
 import QuartzCore
 
-/// Layered sine-wave ribbons with glowing crests.
+/// Layered parallax sine-wave ribbons with smooth Bézier crests, zero-blur soft halos,
+/// and 3-color spotlight palette harmony.
 final class WavesRenderer: ScreensaverRenderer {
     private struct WaveNode {
         let fillLayer: CAShapeLayer
+        let haloLayer: CAShapeLayer
         let crestLayer: CAShapeLayer
         let baseYRatio: CGFloat
         let amplitude: CGFloat
         let frequency: CGFloat
         let speed: CGFloat
         let phase: CGFloat
+        let depthNorm: CGFloat
     }
 
     let rootLayer = CALayer()
     private var waveNodes: [WaveNode] = []
 
     func build(in context: ScreensaverRenderContext) {
-        build(bounds: context.bounds, accent: context.palette.randomColor())
+        build(bounds: context.bounds, palette: context.palette)
     }
 
     func build(bounds: CGRect, accent: NSColor) {
+        build(bounds: bounds, palette: ScreensaverPalette(primary: accent, secondary: nil, tertiary: nil))
+    }
+
+    func build(bounds: CGRect, palette: ScreensaverPalette) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         clear()
 
+        // 5 parallax depth layers tucked into the lower half of the viewport.
         let specs: [(yRatio: CGFloat, amp: CGFloat, freq: CGFloat, speed: CGFloat, phase: CGFloat)] = [
-            (0.62, 42, 0.0022, 0.28, 0.0),
-            (0.54, 52, 0.0027, -0.34, 1.3),
-            (0.46, 48, 0.0031, 0.40, 2.7),
-            (0.38, 56, 0.0024, -0.25, 4.1),
-            (0.30, 44, 0.0034, 0.45, 5.4),
+            (0.50, 22, 0.0040, 0.14, 0.4),
+            (0.405, 34, 0.0034, -0.21, 1.8),
+            (0.31, 46, 0.0029, 0.28, 3.1),
+            (0.215, 58, 0.0024, -0.37, 4.3),
+            (0.12, 70, 0.0019, 0.48, 5.5),
         ]
 
-        for spec in specs {
+        let denom = CGFloat(max(1, specs.count - 1))
+        for (idx, spec) in specs.enumerated() {
+            let depthNorm = CGFloat(idx) / denom
+
             let fillLayer = CAShapeLayer()
             fillLayer.strokeColor = nil
             rootLayer.addSublayer(fillLayer)
 
+            let haloLayer = CAShapeLayer()
+            haloLayer.fillColor = nil
+            haloLayer.lineCap = .round
+            haloLayer.lineJoin = .round
+            haloLayer.lineWidth = 3.5 + depthNorm * 3.0
+            rootLayer.addSublayer(haloLayer)
+
             let crestLayer = CAShapeLayer()
             crestLayer.fillColor = nil
-            crestLayer.lineWidth = 2.0
-            crestLayer.shadowRadius = 10
-            crestLayer.shadowOpacity = 0.65
-            crestLayer.shadowOffset = .zero
+            crestLayer.lineCap = .round
+            crestLayer.lineJoin = .round
+            crestLayer.lineWidth = 1.2 + depthNorm * 1.1
             rootLayer.addSublayer(crestLayer)
 
             waveNodes.append(
                 WaveNode(
                     fillLayer: fillLayer,
+                    haloLayer: haloLayer,
                     crestLayer: crestLayer,
                     baseYRatio: spec.yRatio,
                     amplitude: spec.amp,
                     frequency: spec.freq,
                     speed: spec.speed,
-                    phase: spec.phase
+                    phase: spec.phase,
+                    depthNorm: depthNorm
                 )
             )
         }
         layout(in: bounds)
-        updatePalette(accent: accent, animated: false)
+        updatePalette(palette, item: nil, animated: false)
         step(now: CACurrentMediaTime(), width: max(bounds.width, 1280), height: max(bounds.height, 800))
         CATransaction.commit()
     }
@@ -70,6 +89,7 @@ final class WavesRenderer: ScreensaverRenderer {
         CATransaction.setDisableActions(true)
         for wave in waveNodes {
             wave.fillLayer.frame = bounds
+            wave.haloLayer.frame = bounds
             wave.crestLayer.frame = bounds
         }
         CATransaction.commit()
@@ -81,112 +101,129 @@ final class WavesRenderer: ScreensaverRenderer {
 
     func step(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
         let t = CGFloat(now)
-        let stepX: CGFloat = max(width / 48, 16)
+        let stepX: CGFloat = max(width / 44, 18)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for wave in waveNodes {
             let baseY = height * wave.baseYRatio
-            let crestPath = CGMutablePath()
-            let fillPath = CGMutablePath()
+            var points: [CGPoint] = []
+            points.reserveCapacity(Int(width / stepX) + 4)
 
             var x: CGFloat = 0
-            var first = true
             while x <= width + stepX {
                 let sampleX = min(x, width)
                 let primary = sin(sampleX * wave.frequency + t * wave.speed + wave.phase)
                 let harmonic =
-                    0.45 * sin(sampleX * wave.frequency * 1.9 - t * wave.speed * 0.7 + wave.phase * 1.6)
+                    0.42 * sin(sampleX * wave.frequency * 1.85 - t * wave.speed * 0.68 + wave.phase * 1.6)
                 let y = baseY + (primary + harmonic) * wave.amplitude
-
-                if first {
-                    crestPath.move(to: CGPoint(x: sampleX, y: y))
-                    fillPath.move(to: CGPoint(x: sampleX, y: 0))
-                    fillPath.addLine(to: CGPoint(x: sampleX, y: y))
-                    first = false
-                } else {
-                    crestPath.addLine(to: CGPoint(x: sampleX, y: y))
-                    fillPath.addLine(to: CGPoint(x: sampleX, y: y))
-                }
+                points.append(CGPoint(x: sampleX, y: y))
                 x += stepX
             }
+
+            let crestPath = Self.smoothPath(through: points)
+            let fillPath = crestPath.mutableCopy() ?? CGMutablePath()
             fillPath.addLine(to: CGPoint(x: width, y: 0))
+            fillPath.addLine(to: CGPoint(x: 0, y: 0))
             fillPath.closeSubpath()
 
             wave.crestLayer.path = crestPath
+            wave.haloLayer.path = crestPath
             wave.fillLayer.path = fillPath
         }
         CATransaction.commit()
     }
 
+    private static func smoothPath(through points: [CGPoint]) -> CGPath {
+        let path = CGMutablePath()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        guard points.count > 2 else {
+            for pt in points.dropFirst() {
+                path.addLine(to: pt)
+            }
+            return path
+        }
+        for i in 1 ..< points.count - 1 {
+            let current = points[i]
+            let next = points[i + 1]
+            let mid = CGPoint(x: (current.x + next.x) * 0.5, y: (current.y + next.y) * 0.5)
+            path.addQuadCurve(to: mid, control: current)
+        }
+        if let last = points.last {
+            path.addLine(to: last)
+        }
+        return path
+    }
+
     func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
-        updatePalette(accent: palette.randomColor(), animated: animated)
+        let resolved = palette.resolvedColors(minSaturation: 0.65, minBrightness: 0.60)
+        let baseColors = [resolved.primary, resolved.secondary, resolved.tertiary]
+        let colors = (0 ..< max(waveNodes.count, 1)).map { idx -> NSColor in
+            let base = baseColors[idx % baseColors.count]
+            let (h, s, b) = base.screensaverHSB(minSaturation: 0.65, minBrightness: 0.60)
+            let depthNorm = CGFloat(idx) / CGFloat(max(1, waveNodes.count - 1))
+            return NSColor(
+                hue: h,
+                saturation: min(s * (0.85 + depthNorm * 0.18), 1),
+                brightness: min(b * (0.62 + depthNorm * 0.48), 1),
+                alpha: 1
+            )
+        }
+        applyColors(colors, animated: animated)
     }
 
     func updatePalette(accent: NSColor, animated: Bool) {
         let (h, s, b) = accent.screensaverHSB(minSaturation: 0.65, minBrightness: 0.60)
+        let offsets: [CGFloat] = [-0.06, -0.03, 0.0, 0.04, 0.08]
+        let colors = offsets.enumerated().map { idx, offset -> NSColor in
+            let depthNorm = CGFloat(idx) / CGFloat(max(1, offsets.count - 1))
+            return NSColor(
+                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: offset),
+                saturation: min(s * (0.95 - depthNorm * 0.15), 1),
+                brightness: min(b * (0.62 + depthNorm * 0.50), 1),
+                alpha: 1
+            )
+        }
+        applyColors(colors, animated: animated)
+    }
 
-        let palette: [NSColor] = [
-            NSColor(
-                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: -0.08),
-                saturation: min(s * 1.05, 1),
-                brightness: b * 0.72,
-                alpha: 1
-            ),
-            NSColor(
-                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: -0.04),
-                saturation: s,
-                brightness: b * 0.88,
-                alpha: 1
-            ),
-            NSColor(hue: h, saturation: s, brightness: b, alpha: 1),
-            NSColor(
-                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: 0.05),
-                saturation: s * 0.92,
-                brightness: min(b * 1.08, 1),
-                alpha: 1
-            ),
-            NSColor(
-                hue: ScreensaverPalette.warmGuardedHue(base: h, offset: 0.09),
-                saturation: s * 0.68,
-                brightness: min(b * 1.18, 1),
-                alpha: 1
-            ),
-        ]
-
+    private func applyColors(_ colors: [NSColor], animated: Bool) {
         for (idx, wave) in waveNodes.enumerated() {
-            let color = palette[idx % palette.count]
-            let fillCG = color.withAlphaComponent(0.18 + CGFloat(idx) * 0.04).cgColor
-            let crestCG = color.withAlphaComponent(0.50 + CGFloat(idx) * 0.09).cgColor
+            let color = colors[idx % colors.count]
+            let d = wave.depthNorm
+            let fillCG = color.withAlphaComponent(0.08 + d * 0.16).cgColor
+            let haloCG = color.withAlphaComponent(0.05 + d * 0.10).cgColor
+            let crestCG = color.withAlphaComponent(0.22 + d * 0.36).cgColor
 
             if animated {
-                let fillAnim = CABasicAnimation(keyPath: "fillColor")
-                fillAnim.fromValue = wave.fillLayer.fillColor
-                fillAnim.toValue = fillCG
-                fillAnim.duration = 2.0
-                fillAnim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                wave.fillLayer.add(fillAnim, forKey: "waveFill")
-
-                let strokeAnim = CABasicAnimation(keyPath: "strokeColor")
-                strokeAnim.fromValue = wave.crestLayer.strokeColor
-                strokeAnim.toValue = crestCG
-                strokeAnim.duration = 2.0
-                strokeAnim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                wave.crestLayer.add(strokeAnim, forKey: "waveStroke")
+                animateColor(layer: wave.fillLayer, keyPath: "fillColor", to: fillCG)
+                animateColor(layer: wave.haloLayer, keyPath: "strokeColor", to: haloCG)
+                animateColor(layer: wave.crestLayer, keyPath: "strokeColor", to: crestCG)
             }
 
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             wave.fillLayer.fillColor = fillCG
+            wave.haloLayer.strokeColor = haloCG
             wave.crestLayer.strokeColor = crestCG
-            wave.crestLayer.shadowColor = color.cgColor
             CATransaction.commit()
         }
+    }
+
+    private func animateColor(layer: CAShapeLayer, keyPath: String, to target: CGColor) {
+        let anim = CABasicAnimation(keyPath: keyPath)
+        anim.fromValue = layer.value(forKey: keyPath)
+        anim.toValue = target
+        anim.duration = 2.0
+        anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(anim, forKey: "wave_\(keyPath)")
     }
 
     func clear() {
         for wave in waveNodes {
             wave.fillLayer.removeFromSuperlayer()
+            wave.haloLayer.removeFromSuperlayer()
             wave.crestLayer.removeFromSuperlayer()
         }
         waveNodes.removeAll()

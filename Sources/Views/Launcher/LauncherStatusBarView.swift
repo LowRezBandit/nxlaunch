@@ -293,8 +293,8 @@ private final class StatusBarIconButton: NSView, HoverResettable {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 8
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1.5
+        layer?.cornerCurve = .circular
+        layer?.borderWidth = 2
         toolTip = tooltip
         translatesAutoresizingMaskIntoConstraints = false
 

@@ -82,6 +82,7 @@ enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
     case colorAura
     case waves
     case kaleidoscope
+    case fireworks
     case random
 
     init(from decoder: Decoder) throws {
@@ -100,6 +101,7 @@ enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
         case .colorAura: "Color Aura"
         case .waves: "Waves"
         case .kaleidoscope: "Kaleidoscope"
+        case .fireworks: "Fireworks"
         case .random: "Random"
         }
     }
@@ -116,6 +118,7 @@ enum ScreensaverStyle: String, Codable, CaseIterable, Equatable {
             .colorAura,
             .waves,
             .kaleidoscope,
+            .fireworks,
         ]
         return concrete.randomElement() ?? .constellation
     }
@@ -252,6 +255,7 @@ struct LauncherConfig: Codable {
     var screensaverTimeout: ScreensaverTimeout
     var screensaverStyle: ScreensaverStyle
     var restoreDisplayOnQuit: Bool
+    var showStartupProfilePicker: Bool
     var savedDisplayPreferences: [SavedDisplayPreference]
     var savedAudioPreference: SavedAudioPreference?
 
@@ -271,6 +275,7 @@ struct LauncherConfig: Codable {
         case screensaverTimeout = "screensaver_timeout"
         case screensaverStyle = "screensaver_style"
         case restoreDisplayOnQuit = "restore_display_on_quit"
+        case showStartupProfilePicker = "show_startup_profile_picker"
         case savedDisplayPreferences = "saved_display_preferences"
         case savedAudioPreference = "saved_audio_preference"
     }
@@ -295,6 +300,7 @@ struct LauncherConfig: Codable {
         screensaverTimeout: .fiveMinutes,
         screensaverStyle: .constellation,
         restoreDisplayOnQuit: true,
+        showStartupProfilePicker: true,
         savedDisplayPreferences: [],
         savedAudioPreference: nil
     )
@@ -315,6 +321,7 @@ struct LauncherConfig: Codable {
         screensaverTimeout: ScreensaverTimeout = .fiveMinutes,
         screensaverStyle: ScreensaverStyle = .constellation,
         restoreDisplayOnQuit: Bool = true,
+        showStartupProfilePicker: Bool = true,
         savedDisplayPreferences: [SavedDisplayPreference] = [],
         savedAudioPreference: SavedAudioPreference? = nil
     ) {
@@ -333,6 +340,7 @@ struct LauncherConfig: Codable {
         self.screensaverTimeout = screensaverTimeout
         self.screensaverStyle = screensaverStyle
         self.restoreDisplayOnQuit = restoreDisplayOnQuit
+        self.showStartupProfilePicker = showStartupProfilePicker
         self.savedDisplayPreferences = savedDisplayPreferences
         self.savedAudioPreference = savedAudioPreference
     }
@@ -374,12 +382,29 @@ struct LauncherConfig: Codable {
                 ?? .constellation
         restoreDisplayOnQuit =
             try container.decodeIfPresent(Bool.self, forKey: .restoreDisplayOnQuit) ?? true
+        showStartupProfilePicker =
+            try container.decodeIfPresent(Bool.self, forKey: .showStartupProfilePicker) ?? true
         savedDisplayPreferences =
             try container.decodeIfPresent([SavedDisplayPreference].self, forKey: .savedDisplayPreferences)
                 ?? []
         savedAudioPreference = try container.decodeIfPresent(
             SavedAudioPreference.self, forKey: .savedAudioPreference
         )
+    }
+
+    func applying(_ appearance: ProfileAppearance?) -> LauncherConfig {
+        guard let appearance else { return self }
+        var resolved = self
+        if let backgroundStyle = appearance.backgroundStyle {
+            resolved.backgroundStyle = backgroundStyle
+        }
+        if let heroBackdropEnabled = appearance.heroBackdropEnabled {
+            resolved.heroBackdropEnabled = heroBackdropEnabled
+        }
+        if let screensaverStyle = appearance.screensaverStyle {
+            resolved.screensaverStyle = screensaverStyle
+        }
+        return resolved
     }
 
     static var configURL: URL {

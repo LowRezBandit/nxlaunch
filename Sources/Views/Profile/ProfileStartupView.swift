@@ -10,7 +10,7 @@ final class ProfileStartupView: NSView {
     private let mosaicContainer = CALayer()
     private let wallLayer = CALayer()
     private let scrimLayer = CAGradientLayer()
-    private let glowLayer = CAGradientLayer()
+    private let bottomAccentLayer = CAGradientLayer()
     private let titleLabel = NSTextField(labelWithString: "Who's playing?")
     private let greetingLabel = NSTextField(labelWithString: "")
     private let cardsRow = NSStackView()
@@ -57,18 +57,19 @@ final class ProfileStartupView: NSView {
         scrimLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
         scrimLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
         scrimLayer.colors = [
-            Theme.background.withAlphaComponent(0.62).cgColor,
-            Theme.background.withAlphaComponent(0.84).cgColor,
-            Theme.background.withAlphaComponent(0.96).cgColor,
+            Theme.background.withAlphaComponent(0.50).cgColor,
+            Theme.background.withAlphaComponent(0.78).cgColor,
+            Theme.background.withAlphaComponent(0.95).cgColor,
         ]
         scrimLayer.locations = [0.0, 0.55, 1.0]
         layer?.addSublayer(scrimLayer)
 
-        glowLayer.type = .radial
-        glowLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
-        glowLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
-        glowLayer.opacity = 0
-        layer?.addSublayer(glowLayer)
+        bottomAccentLayer.type = .axial
+        bottomAccentLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+        bottomAccentLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        bottomAccentLayer.locations = [0.0, 0.55, 1.0]
+        bottomAccentLayer.opacity = 0
+        layer?.addSublayer(bottomAccentLayer)
 
         titleLabel.font = .systemFont(ofSize: 36, weight: .bold)
         titleLabel.textColor = Theme.nxWhite
@@ -123,39 +124,11 @@ final class ProfileStartupView: NSView {
         CATransaction.setDisableActions(true)
         mosaicContainer.frame = bounds
         scrimLayer.frame = bounds
+        bottomAccentLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.32)
         CATransaction.commit()
         if !loadedIconImages.isEmpty, !hasBuiltBackdrop {
             buildMosaicWall(images: loadedIconImages)
         }
-        updateGlowFrame(animated: false)
-    }
-
-    private func updateGlowFrame(animated: Bool) {
-        guard bounds.width > 0, bounds.height > 0 else { return }
-        let size = max(bounds.width, bounds.height) * 0.72
-        var centerX = bounds.midX
-        if cardTiles.indices.contains(focusedIndex) {
-            let tile = cardTiles[focusedIndex]
-            let converted = convert(CGPoint(x: tile.bounds.midX, y: tile.bounds.midY), from: tile)
-            if converted.x > 0, converted.x < bounds.width {
-                centerX = converted.x
-            }
-        }
-        let targetFrame = CGRect(
-            x: centerX - size / 2,
-            y: (bounds.height - size) / 2,
-            width: size,
-            height: size
-        )
-        CATransaction.begin()
-        if animated {
-            CATransaction.setAnimationDuration(0.32)
-            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
-        } else {
-            CATransaction.setDisableActions(true)
-        }
-        glowLayer.frame = targetFrame
-        CATransaction.commit()
     }
 
     private static func greetingText() -> String {
@@ -181,7 +154,7 @@ final class ProfileStartupView: NSView {
         isHidden = false
         alphaValue = 1
         layoutSubtreeIfNeeded()
-        glowLayer.opacity = 1
+        bottomAccentLayer.opacity = 1
         updateAmbientGlow(animated: false)
         animateCardsEntrance()
         updateBackdropGames(games)
@@ -241,9 +214,11 @@ final class ProfileStartupView: NSView {
         tilt = CATransform3DRotate(tilt, -8 * .pi / 180, 0, 0, 1)
         wallLayer.transform = tilt
 
+        let appIconCG = NSApp.applicationIconImage?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         let pool = images.shuffled()
         for row in 0 ..< rows {
             for col in 0 ..< cols {
+                let tileIndex = row * cols + col
                 let tile = CALayer()
                 tile.bounds = CGRect(x: 0, y: 0, width: tileSize, height: tileSize)
                 let staggerX: CGFloat = row.isMultiple(of: 2) ? 0 : step * 0.5
@@ -256,7 +231,12 @@ final class ProfileStartupView: NSView {
                 tile.masksToBounds = true
                 tile.contentsGravity = .resizeAspectFill
                 tile.backgroundColor = Theme.surface.cgColor
-                tile.contents = pool[(row * cols + col) % pool.count]
+                if let appIconCG, (tileIndex + 7).isMultiple(of: 15) {
+                    tile.contents = appIconCG
+                    tile.opacity = 0.65
+                } else {
+                    tile.contents = pool[tileIndex % pool.count]
+                }
                 wallLayer.addSublayer(tile)
             }
         }
@@ -273,10 +253,10 @@ final class ProfileStartupView: NSView {
 
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = Float(0)
-        fade.toValue = Float(0.22)
+        fade.toValue = Float(0.28)
         fade.duration = 0.55
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        mosaicContainer.opacity = 0.22
+        mosaicContainer.opacity = 0.28
         mosaicContainer.add(fade, forKey: "startupMosaicFade")
     }
 
@@ -438,8 +418,8 @@ final class ProfileStartupView: NSView {
             Theme.nxWhite
         }
         let colors: [CGColor] = [
-            accent.withAlphaComponent(0.20).cgColor,
-            accent.withAlphaComponent(0.07).cgColor,
+            accent.withAlphaComponent(0.11).cgColor,
+            accent.withAlphaComponent(0.04).cgColor,
             NSColor.clear.cgColor,
         ]
         CATransaction.begin()
@@ -449,9 +429,8 @@ final class ProfileStartupView: NSView {
         } else {
             CATransaction.setDisableActions(true)
         }
-        glowLayer.colors = colors
+        bottomAccentLayer.colors = colors
         CATransaction.commit()
-        updateGlowFrame(animated: animated)
     }
 
     private func rebuildHints() {

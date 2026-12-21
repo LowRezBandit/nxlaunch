@@ -310,9 +310,7 @@ final class InputRouter {
             }
             return
         }
-        if d.isStartupProfileOpen, !d.isProfileOpen {
-            d.profileStartupView.requestQuit()
-        } else if d.isLaunchActive {
+        if d.isLaunchActive {
             if keyCode == 53 {
                 d.cancelActiveLaunch()
             }

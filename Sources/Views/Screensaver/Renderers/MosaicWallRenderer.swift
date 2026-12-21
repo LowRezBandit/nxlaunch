@@ -1,14 +1,20 @@
 import AppKit
 import QuartzCore
 
-/// Perspective-tilted wall of pulsing game icon tiles.
+/// Perspective-tilted wall of pulsing game icon tiles with breathing 3D tilt,
+/// true mid-flip reveals, spotlight-sync ripple waves, and neighbor-safe deck swaps.
 final class MosaicWallRenderer: ScreensaverRenderer {
     private struct TileNode {
         let container: CALayer
         let iconLayer: CALayer
         let tintLayer: CALayer
+        let row: Int
+        let col: Int
         var itemIndex: Int
         var pulseProgress: CGFloat
+        var flipProgress: CGFloat
+        var flipSwapped: Bool
+        var pendingItemIndex: Int?
     }
 
     let rootLayer = CALayer()
@@ -20,8 +26,15 @@ final class MosaicWallRenderer: ScreensaverRenderer {
     private let wallLayer = CALayer()
     private let scrimLayer = CAGradientLayer()
     private var tiles: [TileNode] = []
+    private var gridCols = 0
+    private var gridRows = 0
+    private var swapDeck: [Int] = []
     private var pulseElapsed: CFTimeInterval = 0
     private var panTime: CFTimeInterval = 0
+    private var rippleElapsed: CFTimeInterval?
+    private var rippleColor: NSColor?
+
+    private static let flipDuration: CGFloat = 0.70
 
     init() {
         var perspective = CATransform3DIdentity
@@ -50,6 +63,7 @@ final class MosaicWallRenderer: ScreensaverRenderer {
 
     func build(in context: ScreensaverRenderContext) {
         layout(in: context.bounds)
+        rippleColor = context.palette.primary
         build(bounds: context.bounds, items: context.items, resolvedIcons: context.resolvedIcons)
     }
 
@@ -69,11 +83,21 @@ final class MosaicWallRenderer: ScreensaverRenderer {
         let step = tileSize + gap
         let cols = Int(ceil(w * 1.45 / step)) + 2
         let rows = Int(ceil(h * 1.45 / step)) + 2
+        gridCols = cols
+        gridRows = rows
         let wallW = CGFloat(cols) * step
         let wallH = CGFloat(rows) * step
 
         wallLayer.bounds = CGRect(x: 0, y: 0, width: wallW, height: wallH)
         wallLayer.position = CGPoint(x: w * 0.5, y: h * 0.5)
+
+        let cornerRadius = tileSize * 0.225
+        let shadowPath = CGPath(
+            roundedRect: CGRect(x: 0, y: 0, width: tileSize, height: tileSize),
+            cornerWidth: cornerRadius,
+            cornerHeight: cornerRadius,
+            transform: nil
+        )
 
         var deck: [Int] = []
         var assignedIndices: [Int] = []
@@ -102,15 +126,16 @@ final class MosaicWallRenderer: ScreensaverRenderer {
                     x: CGFloat(col) * step + tileSize * 0.5,
                     y: CGFloat(row) * step + tileSize * 0.5
                 )
-                container.cornerRadius = tileSize * 0.225
+                container.cornerRadius = cornerRadius
                 container.cornerCurve = .continuous
                 container.shadowOffset = .zero
                 container.shadowRadius = 18
                 container.shadowOpacity = 0
+                container.shadowPath = shadowPath
 
                 let iconLayer = CALayer()
                 iconLayer.frame = container.bounds
-                iconLayer.cornerRadius = tileSize * 0.225
+                iconLayer.cornerRadius = cornerRadius
                 iconLayer.cornerCurve = .continuous
                 iconLayer.masksToBounds = true
                 iconLayer.contentsGravity = .resizeAspectFill
@@ -139,8 +164,13 @@ final class MosaicWallRenderer: ScreensaverRenderer {
                         container: container,
                         iconLayer: iconLayer,
                         tintLayer: tintLayer,
+                        row: row,
+                        col: col,
                         itemIndex: itemIndex,
-                        pulseProgress: 0
+                        pulseProgress: 0,
+                        flipProgress: 0,
+                        flipSwapped: false,
+                        pendingItemIndex: nil
                     )
                 )
             }
@@ -157,6 +187,18 @@ final class MosaicWallRenderer: ScreensaverRenderer {
             tile.iconLayer.add(fade, forKey: "iconFade")
             tile.iconLayer.contents = image
         }
+    }
+
+    func transitionSpotlight(
+        to item: ScreensaverGameItem,
+        palette: ScreensaverPalette,
+        bounds: CGRect,
+        animated: Bool,
+        isCurrentGame: @escaping (_ titleID: String) -> Bool
+    ) {
+        guard animated else { return }
+        rippleColor = palette.primary
+        rippleElapsed = 0
     }
 
     struct StepContext {
@@ -193,6 +235,10 @@ final class MosaicWallRenderer: ScreensaverRenderer {
         let fallbackPrimary = context.fallbackPrimary
         panTime += dt
         pulseElapsed += dt
+        if let currentRipple = rippleElapsed {
+            let nextRipple = currentRipple + dt
+            rippleElapsed = nextRipple > 2.4 ? nil : nextRipple
+        }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -202,35 +248,90 @@ final class MosaicWallRenderer: ScreensaverRenderer {
             pulseElapsed = 0
             let pick = Int.random(in: 0 ..< tiles.count)
             tiles[pick].pulseProgress = 1.0
-            if !items.isEmpty, Int.random(in: 0 ..< 3) == 0 {
-                let nextItem = Int.random(in: 0 ..< items.count)
-                tiles[pick].itemIndex = nextItem
-                tiles[pick].iconLayer.contents = resolvedIcons[nextItem]
-                let flip = CABasicAnimation(keyPath: "transform.rotation.y")
-                flip.fromValue = 0.0
-                flip.toValue = CGFloat.pi * 2
-                flip.duration = 0.85
-                flip.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                tiles[pick].container.add(flip, forKey: "tileFlip")
+            if !items.isEmpty, tiles[pick].flipProgress == 0, Int.random(in: 0 ..< 3) == 0 {
+                let nextItem = nextSafeSwapIndex(forTileAt: pick, itemCount: items.count)
+                tiles[pick].pendingItemIndex = nextItem
+                tiles[pick].flipProgress = 0.001
+                tiles[pick].flipSwapped = false
             }
         }
 
-        for idx in tiles.indices where tiles[idx].pulseProgress > 0 {
-            tiles[idx].pulseProgress = max(tiles[idx].pulseProgress - CGFloat(dt) * 0.35, 0)
-            let progress = tiles[idx].pulseProgress
-            let glow = sin(progress * .pi)
-            let itemIdx = tiles[idx].itemIndex
-            let primary = (itemIdx >= 0 ? resolvedPrimaries[itemIdx] : nil) ?? fallbackPrimary
+        let rippleActive = rippleElapsed
+        let activeRippleColor = rippleColor ?? fallbackPrimary
+        let maxDiag = CGFloat(max(1, gridCols + gridRows - 2))
 
-            let scale = 1.0 + 0.09 * glow
-            tiles[idx].container.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
-            tiles[idx].container.zPosition = glow * 20
-            tiles[idx].container.shadowColor = primary.cgColor
-            tiles[idx].container.shadowOpacity = Float(0.75 * glow)
-            tiles[idx].iconLayer.borderColor = primary.withAlphaComponent(0.95 * glow).cgColor
-            let tintAlpha = 0.38 * (1.0 - glow)
-            tiles[idx].tintLayer.backgroundColor =
-                Theme.background.withAlphaComponent(tintAlpha).cgColor
+        for idx in tiles.indices {
+            var pulseGlow: CGFloat = 0
+            if tiles[idx].pulseProgress > 0 {
+                tiles[idx].pulseProgress = max(tiles[idx].pulseProgress - CGFloat(dt) * 0.35, 0)
+                pulseGlow = sin(tiles[idx].pulseProgress * .pi)
+            }
+
+            var rippleGlow: CGFloat = 0
+            if let rippleActive {
+                let diagNorm = CGFloat(tiles[idx].row + tiles[idx].col) / maxDiag
+                let waveCenter = CGFloat(rippleActive / 1.8)
+                let dist = abs(diagNorm - waveCenter)
+                if dist < 0.16 {
+                    rippleGlow = cos((dist / 0.16) * (.pi * 0.5)) * 0.65
+                }
+            }
+
+            var flipAngle: CGFloat = 0
+            if tiles[idx].flipProgress > 0 {
+                tiles[idx].flipProgress += CGFloat(dt) / Self.flipDuration
+                let progress = tiles[idx].flipProgress
+                if progress >= 1.0 {
+                    tiles[idx].flipProgress = 0
+                    tiles[idx].flipSwapped = false
+                    tiles[idx].pendingItemIndex = nil
+                } else {
+                    if progress >= 0.5, !tiles[idx].flipSwapped {
+                        tiles[idx].flipSwapped = true
+                        if let nextItem = tiles[idx].pendingItemIndex {
+                            tiles[idx].itemIndex = nextItem
+                            tiles[idx].iconLayer.contents = resolvedIcons[nextItem]
+                        }
+                    }
+                    // Smooth ease-in to 90 deg, swap face while edge-on, ease-out from -90 deg back to 0.
+                    if progress < 0.5 {
+                        let tNorm = progress * 2.0
+                        flipAngle = (tNorm * tNorm) * (.pi * 0.5)
+                    } else {
+                        let tNorm = (progress - 0.5) * 2.0
+                        let eased = 1.0 - (1.0 - tNorm) * (1.0 - tNorm)
+                        flipAngle = (-1.0 + eased) * (.pi * 0.5)
+                    }
+                }
+            }
+
+            let combinedGlow = max(pulseGlow, rippleGlow)
+            if combinedGlow > 0 || flipAngle != 0 {
+                let itemIdx = tiles[idx].itemIndex
+                let accent = rippleGlow > pulseGlow
+                    ? activeRippleColor
+                    : ((itemIdx >= 0 ? resolvedPrimaries[itemIdx] : nil) ?? fallbackPrimary)
+
+                let scale = 1.0 + 0.09 * combinedGlow
+                var transform = CATransform3DMakeScale(scale, scale, 1)
+                if flipAngle != 0 {
+                    transform = CATransform3DRotate(transform, flipAngle, 0, 1, 0)
+                }
+                tiles[idx].container.transform = transform
+                tiles[idx].container.zPosition = combinedGlow * 20
+                tiles[idx].container.shadowColor = accent.cgColor
+                tiles[idx].container.shadowOpacity = Float(0.68 * combinedGlow)
+                tiles[idx].iconLayer.borderColor = accent.withAlphaComponent(0.90 * combinedGlow).cgColor
+                let tintAlpha = 0.38 * (1.0 - combinedGlow)
+                tiles[idx].tintLayer.backgroundColor =
+                    Theme.background.withAlphaComponent(tintAlpha).cgColor
+            } else if tiles[idx].container.zPosition != 0 {
+                tiles[idx].container.transform = CATransform3DIdentity
+                tiles[idx].container.zPosition = 0
+                tiles[idx].container.shadowOpacity = 0
+                tiles[idx].iconLayer.borderColor = NSColor.clear.cgColor
+                tiles[idx].tintLayer.backgroundColor = Theme.background.withAlphaComponent(0.38).cgColor
+            }
         }
         CATransaction.commit()
     }
@@ -240,18 +341,58 @@ final class MosaicWallRenderer: ScreensaverRenderer {
             tile.container.removeFromSuperlayer()
         }
         tiles.removeAll()
+        swapDeck.removeAll()
+        gridCols = 0
+        gridRows = 0
         pulseElapsed = 0
         panTime = 0
+        rippleElapsed = nil
+    }
+
+    private func nextSafeSwapIndex(forTileAt index: Int, itemCount: Int) -> Int {
+        guard itemCount > 0 else { return -1 }
+        if itemCount == 1 {
+            return 0
+        }
+        if swapDeck.isEmpty {
+            swapDeck = Array(0 ..< itemCount).shuffled()
+        }
+        let tile = tiles[index]
+        var forbidden: Set<Int> = [tile.itemIndex]
+        if tile.col > 0, let leftIdx = tileIndex(row: tile.row, col: tile.col - 1) {
+            forbidden.insert(tiles[leftIdx].itemIndex)
+        }
+        if tile.col + 1 < gridCols, let rightIdx = tileIndex(row: tile.row, col: tile.col + 1) {
+            forbidden.insert(tiles[rightIdx].itemIndex)
+        }
+        if tile.row > 0, let upIdx = tileIndex(row: tile.row - 1, col: tile.col) {
+            forbidden.insert(tiles[upIdx].itemIndex)
+        }
+        if tile.row + 1 < gridRows, let downIdx = tileIndex(row: tile.row + 1, col: tile.col) {
+            forbidden.insert(tiles[downIdx].itemIndex)
+        }
+        if let safePos = swapDeck.firstIndex(where: { !forbidden.contains($0) }) {
+            return swapDeck.remove(at: safePos)
+        }
+        return swapDeck.removeFirst()
+    }
+
+    private func tileIndex(row: Int, col: Int) -> Int? {
+        let idx = row * gridCols + col
+        return tiles.indices.contains(idx) ? idx : nil
     }
 
     private func applyTransform(width: CGFloat, height: CGFloat) {
         var transform = CATransform3DIdentity
         transform.m34 = -1.0 / 1200.0
-        let panX = sin(CGFloat(panTime) * 0.12) * width * 0.08
-        let panY = cos(CGFloat(panTime) * 0.09) * height * 0.08
+        let t = CGFloat(panTime)
+        let panX = sin(t * 0.12) * width * 0.08
+        let panY = cos(t * 0.09) * height * 0.08
+        let tiltX = 0.26 + sin(t * 0.16) * 0.045
+        let tiltY = -0.18 + cos(t * 0.13) * 0.04
         transform = CATransform3DTranslate(transform, panX, panY, -320)
-        transform = CATransform3DRotate(transform, 0.26, 1, 0, 0)
-        transform = CATransform3DRotate(transform, -0.18, 0, 1, 0)
+        transform = CATransform3DRotate(transform, tiltX, 1, 0, 0)
+        transform = CATransform3DRotate(transform, tiltY, 0, 1, 0)
         wallLayer.transform = transform
     }
 }

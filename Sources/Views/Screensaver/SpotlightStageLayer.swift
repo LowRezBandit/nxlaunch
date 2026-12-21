@@ -31,23 +31,39 @@ final class SpotlightStageLayer {
             switch style {
             case .constellation, .iconBounce, .starfield, .mosaicWall, .random:
                 min(max(bounds.width * 0.22, 180), 280)
-            case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope:
+            case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope, .fireworks:
                 min(max(bounds.width * 0.125, 148), 184)
             }
         container.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         switch style {
         case .constellation, .random:
             container.position = CGPoint(x: bounds.width * 0.64, y: bounds.height * 0.52)
+            auraLayer.type = .radial
             auraLayer.startPoint = CGPoint(x: 0.62, y: 0.48)
+            auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
         case .starfield, .mosaicWall:
+            auraLayer.type = .radial
             auraLayer.startPoint = CGPoint(x: 0.55, y: 0.35)
+            auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
         case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope:
             container.position = CGPoint(
                 x: max(bounds.width - 56 - side * 0.5, side),
                 y: 48 + side * 0.5
             )
+            auraLayer.type = .radial
             auraLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
+            auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
+        case .fireworks:
+            container.position = CGPoint(
+                x: max(bounds.width - 56 - side * 0.5, side),
+                y: 48 + side * 0.5
+            )
+            auraLayer.type = .axial
+            auraLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+            auraLayer.endPoint = CGPoint(x: 0.5, y: 0.36)
         case .iconBounce:
+            auraLayer.type = .radial
+            auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
             let half = side * 0.5
             let minX = min(half, bounds.width * 0.5)
             let maxX = max(minX, bounds.width - half)

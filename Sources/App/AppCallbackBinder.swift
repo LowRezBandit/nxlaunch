@@ -24,6 +24,7 @@ enum AppCallbackBinder {
         let midGameSession: MidGameSessionCoordinator
         let overlayPresentation: OverlayPresentationCoordinator
         let onApplyConfigSideEffects: () -> Void
+        let onUpdateProfileAppearance: (_ appearance: ProfileAppearance) -> Void
         let onRescanGames: (_ playFeedback: Bool, _ forceMetadataRefresh: Bool) -> Void
         let onToggleSortMode: () -> Void
         let onToggleAllGames: () -> Void
@@ -155,8 +156,20 @@ enum AppCallbackBinder {
         let overlay = hooks.overlayPresentation
 
         settingsView.onConfigChanged = { updated, needsRescan in
-            updated.save()
-            hooks.setConfig(updated)
+            let currentGlobal = hooks.config()
+            hooks.onUpdateProfileAppearance(
+                ProfileAppearance(
+                    backgroundStyle: updated.backgroundStyle,
+                    heroBackdropEnabled: updated.heroBackdropEnabled,
+                    screensaverStyle: updated.screensaverStyle
+                )
+            )
+            var globalToSave = updated
+            globalToSave.backgroundStyle = currentGlobal.backgroundStyle
+            globalToSave.heroBackdropEnabled = currentGlobal.heroBackdropEnabled
+            globalToSave.screensaverStyle = currentGlobal.screensaverStyle
+            globalToSave.save()
+            hooks.setConfig(globalToSave)
             hooks.onApplyConfigSideEffects()
             if needsRescan {
                 hooks.onRescanGames(false, false)
@@ -246,10 +259,15 @@ enum AppCallbackBinder {
                 sortMode: state.sortMode,
                 gridLayout: state.gridLayout
             )
+            launcherView.resetHomeToFirstSlot()
+            hooks.onApplyConfigSideEffects()
             launcherView.animateProfileSwitch()
         }
         profileModalView.onProfileToast = { message, symbol in
             hooks.launcherView().showToast(message, symbol: symbol, style: .info)
+        }
+        profileModalView.onProfileAvatarToast = { message, profile in
+            hooks.launcherView().showProfileToast(message, profile: profile)
         }
     }
 

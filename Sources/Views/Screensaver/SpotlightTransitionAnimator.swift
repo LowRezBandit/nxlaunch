@@ -20,7 +20,7 @@ final class SpotlightTransitionAnimator {
     func nextTransition(for style: ScreensaverStyle) -> Transition {
         let usesBottomRightIcon =
             switch style {
-            case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope:
+            case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope, .fireworks:
                 true
             case .constellation, .iconBounce, .starfield, .mosaicWall, .random:
                 false

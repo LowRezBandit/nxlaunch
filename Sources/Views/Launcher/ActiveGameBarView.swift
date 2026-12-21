@@ -63,8 +63,8 @@ final class ActiveGameBarView: NSView {
         wantsLayer = true
         layer?.backgroundColor = Theme.surface.withAlphaComponent(0.95).cgColor
         layer?.cornerRadius = 26
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1.5
+        layer?.cornerCurve = .circular
+        layer?.borderWidth = 2
         layer?.borderColor = Theme.subtleBorder.cgColor
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.55

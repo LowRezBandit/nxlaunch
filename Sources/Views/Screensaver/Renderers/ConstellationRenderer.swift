@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// Floating game icons drifting through ambient mist.
+/// Floating game icons drifting through ambient 3-color mist with twinkling stars and gentle tilt.
 final class ConstellationRenderer: ScreensaverRenderer {
     private struct FloatingNode {
         let layer: CALayer
@@ -14,20 +14,28 @@ final class ConstellationRenderer: ScreensaverRenderer {
         let baseY: CGFloat
         let bobAmplitude: CGFloat
         let bobFrequency: CGFloat
+        let tiltAmplitude: CGFloat
+        let tiltFrequency: CGFloat
         let phase: CGFloat
         let baseDepthFade: CGFloat
     }
 
     let rootLayer = CALayer()
+    private let nightSky = FireworksNightSky()
     private var nodes: [FloatingNode] = []
     private var mistBlobs: [CAGradientLayer] = []
+    private var activeColors: (primary: NSColor, secondary: NSColor, tertiary: NSColor) = (
+        Theme.nxWhite,
+        Theme.nxWhite,
+        Theme.nxWhite
+    )
 
     func build(in context: ScreensaverRenderContext) {
         build(
             bounds: context.bounds,
             items: context.items,
             resolvedIcons: context.resolvedIcons,
-            accentColor: context.palette.primary
+            palette: context.palette
         )
     }
 
@@ -37,12 +45,32 @@ final class ConstellationRenderer: ScreensaverRenderer {
         resolvedIcons: [Int: NSImage],
         accentColor: NSColor
     ) {
+        build(
+            bounds: bounds,
+            items: items,
+            resolvedIcons: resolvedIcons,
+            palette: ScreensaverPalette(primary: accentColor, secondary: nil, tertiary: nil)
+        )
+    }
+
+    func build(
+        bounds: CGRect,
+        items: [ScreensaverGameItem],
+        resolvedIcons: [Int: NSImage],
+        palette: ScreensaverPalette
+    ) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         clear()
 
         let w = max(bounds.width, 1280)
         let h = max(bounds.height, 800)
+        activeColors = palette.resolvedColors()
+
+        nightSky.build(in: bounds, count: 38, minYFraction: 0.02)
+        nightSky.container.zPosition = -1
+        nightSky.container.opacity = 0.65
+        rootLayer.addSublayer(nightSky.container)
 
         let mistSide = max(w, h) * 0.72
         for idx in 0 ..< 4 {
@@ -53,13 +81,7 @@ final class ConstellationRenderer: ScreensaverRenderer {
             mist.bounds = CGRect(x: 0, y: 0, width: mistSide, height: mistSide)
             mist.locations = [0.0, 0.48, 1.0]
             mist.zPosition = idx.isMultiple(of: 2) ? 0.5 : 1.5
-            let mistColor = idx.isMultiple(of: 2) ? Theme.nxWhite : accentColor
-            let peakAlpha: CGFloat = idx.isMultiple(of: 2) ? 0.065 : 0.105
-            mist.colors = [
-                mistColor.withAlphaComponent(peakAlpha).cgColor,
-                mistColor.withAlphaComponent(peakAlpha * 0.42).cgColor,
-                Theme.background.withAlphaComponent(0.0).cgColor,
-            ]
+            mist.colors = mistColors(for: idx)
             rootLayer.addSublayer(mist)
             mistBlobs.append(mist)
         }
@@ -129,6 +151,8 @@ final class ConstellationRenderer: ScreensaverRenderer {
                     baseY: baseY,
                     bobAmplitude: amplitude,
                     bobFrequency: CGFloat.random(in: 0.25 ... 0.55),
+                    tiltAmplitude: CGFloat.random(in: 0.02 ... 0.052),
+                    tiltFrequency: CGFloat.random(in: 0.18 ... 0.42),
                     phase: CGFloat.random(in: 0 ... (2 * .pi)),
                     baseDepthFade: depthFade
                 )
@@ -136,6 +160,11 @@ final class ConstellationRenderer: ScreensaverRenderer {
         }
         stepMist(now: CACurrentMediaTime(), width: w, height: h)
         CATransaction.commit()
+    }
+
+    func layout(in bounds: CGRect) {
+        rootLayer.frame = bounds
+        nightSky.layout(in: bounds)
     }
 
     func updateIcon(index: Int, image: NSImage) {
@@ -148,9 +177,26 @@ final class ConstellationRenderer: ScreensaverRenderer {
         }
     }
 
+    func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
+        activeColors = palette.resolvedColors()
+        for (idx, mist) in mistBlobs.enumerated() {
+            let nextColors = mistColors(for: idx)
+            if animated {
+                let anim = CABasicAnimation(keyPath: "colors")
+                anim.fromValue = mist.colors
+                anim.toValue = nextColors
+                anim.duration = 1.4
+                anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                mist.add(anim, forKey: "mistColors")
+            }
+            mist.colors = nextColors
+        }
+    }
+
     func step(frame: ScreensaverFrameContext) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        nightSky.step(now: frame.now, dt: CGFloat(min(frame.dt, 0.05)))
         step(now: frame.now, dt: frame.dt, width: frame.width, height: frame.height)
         let breathe = 1.0 + 0.018 * sin(CGFloat(frame.now) * 0.9)
         frame.spotlightStage.container.setAffineTransform(CGAffineTransform(scaleX: breathe, y: breathe))
@@ -166,7 +212,9 @@ final class ConstellationRenderer: ScreensaverRenderer {
             }
             let bob = sin(t * nodes[idx].bobFrequency + nodes[idx].phase) * nodes[idx].bobAmplitude
             nodes[idx].y = nodes[idx].baseY + bob
+            let tilt = sin(t * nodes[idx].tiltFrequency + nodes[idx].phase) * nodes[idx].tiltAmplitude
             nodes[idx].layer.position = CGPoint(x: nodes[idx].x, y: nodes[idx].y)
+            nodes[idx].layer.setAffineTransform(CGAffineTransform(rotationAngle: tilt))
 
             let cloudWave =
                 0.5 + 0.5 * sin(nodes[idx].x * 0.0028 + t * 0.22 + nodes[idx].phase * 0.4)
@@ -178,6 +226,7 @@ final class ConstellationRenderer: ScreensaverRenderer {
     }
 
     func clear() {
+        nightSky.clear()
         for node in nodes {
             node.layer.removeFromSuperlayer()
         }
@@ -186,6 +235,30 @@ final class ConstellationRenderer: ScreensaverRenderer {
             mist.removeFromSuperlayer()
         }
         mistBlobs.removeAll()
+    }
+
+    private func mistColors(for index: Int) -> [CGColor] {
+        let mistColor: NSColor
+        let peakAlpha: CGFloat
+        switch index {
+        case 0:
+            mistColor = activeColors.primary
+            peakAlpha = 0.105
+        case 1:
+            mistColor = activeColors.secondary
+            peakAlpha = 0.095
+        case 2:
+            mistColor = activeColors.tertiary
+            peakAlpha = 0.085
+        default:
+            mistColor = Theme.nxWhite
+            peakAlpha = 0.060
+        }
+        return [
+            mistColor.withAlphaComponent(peakAlpha).cgColor,
+            mistColor.withAlphaComponent(peakAlpha * 0.42).cgColor,
+            Theme.background.withAlphaComponent(0.0).cgColor,
+        ]
     }
 
     private func stepMist(now: CFTimeInterval, width: CGFloat, height: CGFloat) {

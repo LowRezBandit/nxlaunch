@@ -71,10 +71,13 @@ final class LibraryScanCoordinator {
                 launcherView.setGames(
                     visibleGames,
                     config: config,
-                    selectedKey: state.lastSelectedKey,
+                    selectedKey: previousCount == nil ? nil : state.lastSelectedKey,
                     sortMode: state.sortMode,
                     gridLayout: state.gridLayout
                 )
+                if previousCount == nil {
+                    launcherView.resetHomeToFirstSlot()
+                }
                 if !cachedMetadata.isEmpty {
                     launcherView.updateMetadata(cachedMetadata)
                 }

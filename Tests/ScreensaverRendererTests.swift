@@ -224,7 +224,7 @@ struct ScreensaverRendererTests {
             )
         )
         let layers = waves.rootLayer.sublayers ?? []
-        #expect(layers.count == 10)
+        #expect(layers.count == 15)
         for case let shape as CAShapeLayer in layers {
             if let stroke = shape.strokeColor, let nsStroke = NSColor(cgColor: stroke)?.usingColorSpace(.sRGB) {
                 #expect(!(0.80 ..< 0.96).contains(nsStroke.hueComponent))
@@ -238,5 +238,107 @@ struct ScreensaverRendererTests {
                 #expect(nsStroke.hueComponent <= 0.14 || nsStroke.hueComponent >= 0.96)
             }
         }
+    }
+
+    @MainActor
+    @Test("FireworksRenderer builds, steps, updates palette, and clears cleanly")
+    func fireworksLifecycle() {
+        #expect(ScreensaverStyle.fireworks.displayName == "Fireworks")
+        #expect(ScreensaverStyle.fireworks.makeRenderer(onRequestAdvanceSpotlight: {}) is FireworksRenderer)
+
+        let stage = SpotlightStageLayer()
+        let aura = CAGradientLayer()
+        let palette = ScreensaverPalette(
+            primary: NSColor(srgbRed: 0.95, green: 0.20, blue: 0.25, alpha: 1),
+            secondary: NSColor(srgbRed: 0.15, green: 0.65, blue: 0.95, alpha: 1),
+            tertiary: NSColor(srgbRed: 0.98, green: 0.80, blue: 0.15, alpha: 1)
+        )
+        let renderer = FireworksRenderer()
+        renderer.build(
+            in: ScreensaverRenderContext(
+                bounds: CGRect(x: 0, y: 0, width: 1280, height: 800),
+                items: [],
+                resolvedIcons: [:],
+                spotlightItem: nil,
+                palette: palette,
+                allowNetwork: false,
+                spotlightStage: stage
+            )
+        )
+        #expect(!(renderer.rootLayer.sublayers ?? []).isEmpty)
+
+        renderer.updatePalette(
+            ScreensaverPalette(
+                primary: NSColor(srgbRed: 0.20, green: 0.90, blue: 0.50, alpha: 1),
+                secondary: nil,
+                tertiary: nil
+            ),
+            item: nil,
+            animated: true
+        )
+
+        // Advance long enough for initial rockets to burst into sparks.
+        for i in 0 ..< 45 {
+            renderer.step(
+                frame: ScreensaverFrameContext(
+                    now: CFTimeInterval(i) * 0.04,
+                    dt: 0.04,
+                    width: 1280,
+                    height: 800,
+                    items: [],
+                    resolvedIcons: [:],
+                    resolvedPrimaries: [:],
+                    currentPalette: palette,
+                    spotlightStage: stage,
+                    auraLayer: aura
+                )
+            )
+        }
+        #expect(!(renderer.rootLayer.sublayers ?? []).isEmpty)
+
+        renderer.clear()
+        #expect((renderer.rootLayer.sublayers ?? []).isEmpty)
+    }
+
+    @MainActor
+    @Test("ColorAuraRenderer builds 5 blobs plus vignette, uses 3 palette colors, and clears cleanly")
+    func colorAuraThreeColorPaletteAndLifecycle() {
+        let palette = ScreensaverPalette(
+            primary: NSColor(calibratedRed: 0.95, green: 0.15, blue: 0.15, alpha: 1),
+            secondary: NSColor(calibratedRed: 0.15, green: 0.90, blue: 0.25, alpha: 1),
+            tertiary: NSColor(calibratedRed: 0.15, green: 0.30, blue: 0.95, alpha: 1)
+        )
+        let aura = ColorAuraRenderer()
+        aura.build(
+            in: ScreensaverRenderContext(
+                bounds: CGRect(x: 0, y: 0, width: 1280, height: 800),
+                items: [],
+                resolvedIcons: [:],
+                spotlightItem: nil,
+                palette: palette,
+                allowNetwork: false,
+                spotlightStage: SpotlightStageLayer()
+            )
+        )
+
+        let layers = aura.rootLayer.sublayers ?? []
+        #expect(layers.count == 6)
+
+        let blobHues = layers.prefix(5).compactMap { layer -> CGFloat? in
+            guard let gradient = layer as? CAGradientLayer,
+                  let colors = gradient.colors as? [CGColor],
+                  let first = colors.first
+            else {
+                return nil
+            }
+            return NSColor(cgColor: first)?.usingColorSpace(.sRGB)?.hueComponent
+        }
+        #expect(blobHues.count == 5)
+        #expect(blobHues.contains { $0 <= 0.08 || $0 >= 0.92 })
+        #expect(blobHues.contains { (0.25 ... 0.45).contains($0) })
+        #expect(blobHues.contains { (0.55 ... 0.72).contains($0) })
+
+        aura.clear()
+        #expect((aura.rootLayer.sublayers ?? []).isEmpty)
     }
 }

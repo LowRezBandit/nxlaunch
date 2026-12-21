@@ -78,6 +78,21 @@ struct SettingsViewTests {
     }
 
     @MainActor
+    @Test("Startup profile picker toggle belongs to Library tab and flips config cleanly")
+    func startupProfilePickerToggle() {
+        #expect(SettingsView.Row.showStartupProfilePicker.tab == .library)
+        var config = LauncherConfig.defaultConfig
+        #expect(config.showStartupProfilePicker == true)
+        let first = SettingsConfigController.toggle(row: .showStartupProfilePicker, config: &config)
+        #expect(first?.needsRescan == false)
+        #expect(first?.sound == .toggleOff)
+        #expect(config.showStartupProfilePicker == false)
+        let second = SettingsConfigController.toggle(row: .showStartupProfilePicker, config: &config)
+        #expect(second?.sound == .toggleOn)
+        #expect(config.showStartupProfilePicker == true)
+    }
+
+    @MainActor
     @Test("Quick-Return Button and Pause Game in Background belong to Controllers tab")
     func inGameSwitcherRowsBelongToControllersTab() {
         #expect(SettingsView.Row.returnChordMode.tab == .controllers)

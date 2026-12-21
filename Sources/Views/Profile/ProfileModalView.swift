@@ -13,6 +13,7 @@ final class ProfileModalView: NSView {
     var onClose: (() -> Void)?
     var onActiveProfileChanged: ((PlayerProfile) -> Void)?
     var onProfileToast: ((_ message: String, _ symbol: String) -> Void)?
+    var onProfileAvatarToast: ((_ message: String, _ profile: PlayerProfile) -> Void)?
     var onCreatedFromStartup: ((PlayerProfile) -> Void)?
     var onDeletedActiveProfile: ((_ deletedName: String) -> Void)?
 
@@ -70,6 +71,8 @@ final class ProfileModalView: NSView {
         titleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
         titleLabel.textColor = Theme.nxWhite
         titleLabel.alignment = .center
+        titleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
+        titleLabel.setContentHuggingPriority(.required, for: .vertical)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         cardView.addSubview(titleLabel)
 
@@ -133,7 +136,7 @@ final class ProfileModalView: NSView {
             cardView.centerXAnchor.constraint(equalTo: centerXAnchor),
             cardView.centerYAnchor.constraint(equalTo: centerYAnchor),
             cardView.widthAnchor.constraint(equalToConstant: 760),
-            cardView.heightAnchor.constraint(equalToConstant: 580),
+            cardView.heightAnchor.constraint(equalToConstant: 600),
 
             titleLabel.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 28),
             titleLabel.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
@@ -277,7 +280,7 @@ final class ProfileModalView: NSView {
                     Haptics.play(.tick)
                     onActiveProfileChanged?(store.activeProfile)
                     if changed {
-                        onProfileToast?("Switched to \(target.name)", "person.crop.circle.fill")
+                        onProfileAvatarToast?("Switched to \(target.name)", store.activeProfile)
                     }
                 }
                 onClose?()
@@ -463,7 +466,11 @@ final class ProfileModalView: NSView {
             if store.activeSlot == slot {
                 onActiveProfileChanged?(store.activeProfile)
             }
-            onProfileToast?("Saved \(name)", "person.crop.circle.fill")
+            if let updated = store.profile(for: slot) {
+                onProfileAvatarToast?("Saved \(name)", updated)
+            } else {
+                onProfileToast?("Saved \(name)", "person.crop.circle.fill")
+            }
         } else if let created = store.addProfile(
             name: name,
             avatarId: avatarId,
@@ -480,7 +487,7 @@ final class ProfileModalView: NSView {
                 return
             }
             onActiveProfileChanged?(created)
-            onProfileToast?("Created \(created.name)", "person.crop.circle.fill")
+            onProfileAvatarToast?("Created \(created.name)", created)
         }
         SoundFX.play(.reward)
         Haptics.play(.tick)

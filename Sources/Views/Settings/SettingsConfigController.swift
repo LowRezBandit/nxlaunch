@@ -19,6 +19,13 @@ enum SettingsConfigController {
             ]
         ),
         SectionSpec(
+            tab: .library,
+            header: "PROFILES",
+            items: [
+                "Ask Who's Playing on Startup",
+            ]
+        ),
+        SectionSpec(
             tab: .appearance,
             header: "DISPLAY",
             items: [
@@ -119,7 +126,7 @@ enum SettingsConfigController {
             return (true, .check)
         case .rescanLibrary:
             return nil
-        case .onlyNxnative, .onlineMetadata, .pauseGameInBackground, .fullscreen, .heroBackdrop,
+        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .fullscreen, .heroBackdrop,
              .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
             return toggle(row: row, config: &config)
         case .showBatteryPercentage:
@@ -160,6 +167,9 @@ enum SettingsConfigController {
         case .onlineMetadata:
             config.onlineMetadataEnabled.toggle()
             return (false, config.onlineMetadataEnabled ? .toggleOn : .toggleOff)
+        case .showStartupProfilePicker:
+            config.showStartupProfilePicker.toggle()
+            return (false, config.showStartupProfilePicker ? .toggleOn : .toggleOff)
         case .pauseGameInBackground:
             guard config.returnChordMode != .off else {
                 return (false, .blocked)

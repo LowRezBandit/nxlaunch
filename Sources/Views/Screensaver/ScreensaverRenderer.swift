@@ -165,6 +165,8 @@ extension ScreensaverStyle {
             WavesRenderer()
         case .kaleidoscope:
             KaleidoscopeRenderer()
+        case .fireworks:
+            FireworksRenderer()
         }
     }
 }

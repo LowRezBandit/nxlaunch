@@ -31,7 +31,7 @@ final class ProfileCardTileView: NSView, HoverResettable {
     private func setup() {
         wantsLayer = true
         layer?.cornerRadius = 18
-        layer?.cornerCurve = .continuous
+        layer?.cornerCurve = .circular
         layer?.borderWidth = 2
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.0
@@ -41,7 +41,7 @@ final class ProfileCardTileView: NSView, HoverResettable {
 
         circleView.wantsLayer = true
         circleView.layer?.cornerRadius = 42
-        circleView.layer?.cornerCurve = .continuous
+        circleView.layer?.cornerCurve = .circular
         circleView.layer?.borderWidth = 3
         circleView.layer?.backgroundColor = Theme.background.cgColor
         circleView.translatesAutoresizingMaskIntoConstraints = false

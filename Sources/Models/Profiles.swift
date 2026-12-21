@@ -124,6 +124,23 @@ enum ProfileAgeLimit: CaseIterable, Equatable, Sendable {
     }
 }
 
+/// Per-profile visual preference overrides. `nil` inherits the global `config.json` default.
+struct ProfileAppearance: Codable, Equatable, Sendable {
+    var backgroundStyle: LauncherBackgroundStyle?
+    var heroBackdropEnabled: Bool?
+    var screensaverStyle: ScreensaverStyle?
+
+    init(
+        backgroundStyle: LauncherBackgroundStyle? = nil,
+        heroBackdropEnabled: Bool? = nil,
+        screensaverStyle: ScreensaverStyle? = nil
+    ) {
+        self.backgroundStyle = backgroundStyle
+        self.heroBackdropEnabled = heroBackdropEnabled
+        self.screensaverStyle = screensaverStyle
+    }
+}
+
 /// A local player profile mapped to an `nxnative` `account.user` slot (`1...4` for MVP).
 struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
     let slot: Int
@@ -131,6 +148,7 @@ struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
     var avatarId: String
     var colorToken: String
     var maxAge: Int?
+    var appearance: ProfileAppearance?
 
     var id: Int {
         slot
@@ -148,12 +166,20 @@ struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
         ProfileAgeLimit.from(maxAge: maxAge)
     }
 
-    init(slot: Int, name: String, avatarId: String, colorToken: String, maxAge: Int? = nil) {
+    init(
+        slot: Int,
+        name: String,
+        avatarId: String,
+        colorToken: String,
+        maxAge: Int? = nil,
+        appearance: ProfileAppearance? = nil
+    ) {
         self.slot = slot
         self.name = name
         self.avatarId = avatarId
         self.colorToken = colorToken
         self.maxAge = maxAge
+        self.appearance = appearance
     }
 
     static func defaultProfile(slot: Int = 1) -> PlayerProfile {
@@ -267,6 +293,14 @@ final class ProfileStore {
     }
 
     @discardableResult
+    func updateAppearance(slot: Int, appearance: ProfileAppearance) -> Bool {
+        guard let index = profiles.firstIndex(where: { $0.slot == slot }) else { return false }
+        profiles[index].appearance = appearance
+        save()
+        return true
+    }
+
+    @discardableResult
     func deleteProfile(slot: Int) -> Bool {
         guard profiles.count > 1,
               let index = profiles.firstIndex(where: { $0.slot == slot })
@@ -321,7 +355,8 @@ final class ProfileStore {
                 name: safeName,
                 avatarId: safeAvatar,
                 colorToken: safeColor,
-                maxAge: ProfileAgeLimit.from(maxAge: profile.maxAge).maxAge
+                maxAge: ProfileAgeLimit.from(maxAge: profile.maxAge).maxAge,
+                appearance: profile.appearance
             ))
         }
         if validProfiles.isEmpty {

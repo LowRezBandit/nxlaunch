@@ -20,6 +20,10 @@ final class PixelDustRenderer: ScreensaverRenderer {
         let lifetime: CFTimeInterval
         let peakOpacity: Float
         let colorRole: ColorRole
+        let rotationSpeed: CGFloat
+        let rotationPhase: CGFloat
+        let shimmers: Bool
+        let shimmerPhase: Double
     }
 
     let rootLayer = CALayer()
@@ -72,10 +76,22 @@ final class PixelDustRenderer: ScreensaverRenderer {
             let moteColor = resolvedColor(for: role)
 
             let moteLayer = CALayer()
-            moteLayer.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            let boundsRect = CGRect(x: 0, y: 0, width: size, height: size)
+            moteLayer.bounds = boundsRect
             if isSquircle {
-                moteLayer.cornerRadius = size * 0.225
+                let cornerRadius = size * 0.225
+                moteLayer.cornerRadius = cornerRadius
                 moteLayer.cornerCurve = .continuous
+                if isColored {
+                    moteLayer.shadowPath = CGPath(
+                        roundedRect: boundsRect,
+                        cornerWidth: cornerRadius,
+                        cornerHeight: cornerRadius,
+                        transform: nil
+                    )
+                }
+            } else if isColored {
+                moteLayer.shadowPath = CGPath(rect: boundsRect, transform: nil)
             }
             moteLayer.backgroundColor = moteColor.cgColor
             if isColored {
@@ -92,6 +108,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
             moteLayer.position = CGPoint(x: startX, y: startY)
             rootLayer.addSublayer(moteLayer)
 
+            let rotSign: CGFloat = i.isMultiple(of: 2) ? 1.0 : -1.0
             nodes.append(
                 MoteNode(
                     layer: moteLayer,
@@ -102,7 +119,11 @@ final class PixelDustRenderer: ScreensaverRenderer {
                     age: TimeInterval(i) / TimeInterval(count) * lifetime,
                     lifetime: lifetime,
                     peakOpacity: peakOpacity,
-                    colorRole: role
+                    colorRole: role,
+                    rotationSpeed: rotSign * CGFloat.random(in: 0.12 ... 0.32),
+                    rotationPhase: CGFloat.random(in: 0 ... (.pi * 2)),
+                    shimmers: Int.random(in: 0 ..< 10) < 3,
+                    shimmerPhase: Double.random(in: 0 ... (.pi * 2))
                 )
             )
         }
@@ -166,9 +187,16 @@ final class PixelDustRenderer: ScreensaverRenderer {
             let t = nodes[idx].age / nodes[idx].lifetime
             let fadeIn = min(t / 0.14, 1.0)
             let fadeOut = max(min((1.0 - t) / 0.22, 1.0), 0.0)
-            let opacity = nodes[idx].peakOpacity * Float(fadeIn * fadeOut)
+            let shimmer: Float = if nodes[idx].shimmers {
+                Float(0.68 + 0.32 * (0.5 + 0.5 * sin(nodes[idx].age * 2.8 + nodes[idx].shimmerPhase)))
+            } else {
+                1.0
+            }
+            let opacity = nodes[idx].peakOpacity * Float(fadeIn * fadeOut) * shimmer
+            let angle = CGFloat(nodes[idx].age) * nodes[idx].rotationSpeed + nodes[idx].rotationPhase
 
             nodes[idx].layer.position = CGPoint(x: nodes[idx].x, y: nodes[idx].y)
+            nodes[idx].layer.transform = CATransform3DMakeRotation(angle, 0, 0, 1)
             nodes[idx].layer.opacity = opacity
         }
         CATransaction.commit()

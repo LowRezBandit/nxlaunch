@@ -40,8 +40,8 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
     private func setup() {
         wantsLayer = true
         layer?.cornerRadius = Self.pillHeight / 2
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1.5
+        layer?.cornerCurve = .circular
+        layer?.borderWidth = 2
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.45
         layer?.shadowRadius = 8

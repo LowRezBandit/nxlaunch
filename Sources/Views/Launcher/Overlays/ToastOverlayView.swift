@@ -4,6 +4,8 @@ import QuartzCore
 final class ToastOverlayView: NSView {
     private let stack = NSStackView()
     private let scanSpinner = NSProgressIndicator()
+    private let avatarContainer = NSView()
+    private let avatarImageView = NSImageView()
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private var dismissTask: Task<Void, Never>?
@@ -15,6 +17,19 @@ final class ToastOverlayView: NSView {
     private var topConstraint: NSLayoutConstraint?
     private var bottomConstraint: NSLayoutConstraint?
     private var maxWidthConstraint: NSLayoutConstraint?
+    private var avatarWidthConstraint: NSLayoutConstraint?
+    private var avatarHeightConstraint: NSLayoutConstraint?
+    private var avatarImageInsets: [NSLayoutConstraint] = []
+
+    private static let baseFontSize: CGFloat = 24
+    private static let baseIconSize: CGFloat = 24
+    private static let baseAvatarSize: CGFloat = 36
+    private static let baseAvatarInset: CGFloat = 3
+    private static let baseSpacing: CGFloat = 12
+    private static let baseHPad: CGFloat = 26
+    private static let baseVPad: CGFloat = 14
+    private static let baseCornerRadius: CGFloat = 26
+    private static let baseMaxWidth: CGFloat = 780
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -33,7 +48,7 @@ final class ToastOverlayView: NSView {
     private func setup() {
         wantsLayer = true
         layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.94).cgColor
-        layer?.cornerRadius = 20
+        layer?.cornerRadius = Self.baseCornerRadius
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1.25
         layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
@@ -52,52 +67,92 @@ final class ToastOverlayView: NSView {
         scanSpinner.translatesAutoresizingMaskIntoConstraints = false
         scanSpinner.isHidden = true
 
-        iconView.symbolConfiguration = .init(pointSize: 20, weight: .semibold)
+        avatarContainer.wantsLayer = true
+        avatarContainer.layer?.cornerRadius = Self.baseAvatarSize / 2
+        avatarContainer.layer?.cornerCurve = .continuous
+        avatarContainer.layer?.borderWidth = 2
+        avatarContainer.layer?.backgroundColor = Theme.background.cgColor
+        avatarContainer.translatesAutoresizingMaskIntoConstraints = false
+        avatarContainer.isHidden = true
+
+        avatarImageView.imageAlignment = .alignCenter
+        avatarImageView.imageScaling = .scaleProportionallyUpOrDown
+        avatarImageView.translatesAutoresizingMaskIntoConstraints = false
+        avatarContainer.addSubview(avatarImageView)
+
+        iconView.symbolConfiguration = .init(pointSize: Self.baseIconSize, weight: .semibold)
         iconView.contentTintColor = Theme.nxWhite
         iconView.translatesAutoresizingMaskIntoConstraints = false
 
-        label.font = .systemFont(ofSize: 20, weight: .semibold)
+        label.font = .systemFont(ofSize: Self.baseFontSize, weight: .semibold)
         label.textColor = Theme.nxWhite
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
 
         stack.orientation = .horizontal
-        stack.spacing = 10
+        stack.spacing = Self.baseSpacing
         stack.alignment = .centerY
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.addArrangedSubview(scanSpinner)
+        stack.addArrangedSubview(avatarContainer)
         stack.addArrangedSubview(iconView)
         stack.addArrangedSubview(label)
         addSubview(stack)
 
-        let leading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22)
-        let trailing = stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -22)
-        let top = stack.topAnchor.constraint(equalTo: topAnchor, constant: 12)
-        let bottom = stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
-        let maxWidth = widthAnchor.constraint(lessThanOrEqualToConstant: 680)
+        let leading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.baseHPad)
+        let trailing = stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.baseHPad)
+        let top = stack.topAnchor.constraint(equalTo: topAnchor, constant: Self.baseVPad)
+        let bottom = stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.baseVPad)
+        let maxWidth = widthAnchor.constraint(lessThanOrEqualToConstant: Self.baseMaxWidth)
+        let avatarW = avatarContainer.widthAnchor.constraint(equalToConstant: Self.baseAvatarSize)
+        let avatarH = avatarContainer.heightAnchor.constraint(equalToConstant: Self.baseAvatarSize)
+        let imgLead = avatarImageView.leadingAnchor.constraint(equalTo: avatarContainer.leadingAnchor, constant: Self.baseAvatarInset)
+        let imgTrail = avatarImageView.trailingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: -Self.baseAvatarInset)
+        let imgTop = avatarImageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor, constant: Self.baseAvatarInset)
+        let imgBot = avatarImageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor, constant: -Self.baseAvatarInset)
         leadingConstraint = leading
         trailingConstraint = trailing
         topConstraint = top
         bottomConstraint = bottom
         maxWidthConstraint = maxWidth
+        avatarWidthConstraint = avatarW
+        avatarHeightConstraint = avatarH
+        avatarImageInsets = [imgLead, imgTrail, imgTop, imgBot]
 
-        NSLayoutConstraint.activate([leading, trailing, top, bottom, maxWidth])
+        NSLayoutConstraint.activate([
+            leading, trailing, top, bottom, maxWidth,
+            avatarW, avatarH,
+            imgLead, imgTrail, imgTop, imgBot,
+        ])
     }
 
     func updateLayout(for viewportSize: CGSize) {
         guard viewportSize.width > 0, viewportSize.height > 0 else { return }
         let scale = min(max(viewportSize.height / 1080.0, 0.88), 1.5)
-        maxWidthConstraint?.constant = floor(min(viewportSize.width * 0.62, 680 * scale))
+        maxWidthConstraint?.constant = floor(min(viewportSize.width * 0.62, Self.baseMaxWidth * scale))
         guard abs(scale - currentScale) > 0.01 else { return }
         currentScale = scale
 
-        layer?.cornerRadius = 20 * scale
-        iconView.symbolConfiguration = .init(pointSize: round(20 * scale), weight: .semibold)
-        label.font = .systemFont(ofSize: round(20 * scale), weight: .semibold)
-        stack.spacing = round(10 * scale)
+        layer?.cornerRadius = Self.baseCornerRadius * scale
+        iconView.symbolConfiguration = .init(pointSize: round(Self.baseIconSize * scale), weight: .semibold)
+        label.font = .systemFont(ofSize: round(Self.baseFontSize * scale), weight: .semibold)
+        stack.spacing = round(Self.baseSpacing * scale)
 
-        let hPad = round(22 * scale)
-        let vPad = round(12 * scale)
+        let avatarSize = round(Self.baseAvatarSize * scale)
+        avatarWidthConstraint?.constant = avatarSize
+        avatarHeightConstraint?.constant = avatarSize
+        avatarContainer.layer?.cornerRadius = avatarSize / 2
+        avatarContainer.layer?.borderWidth = max(1.5, round(2 * scale * 2) / 2)
+        let inset = round(Self.baseAvatarInset * scale)
+        if avatarImageInsets.count == 4 {
+            avatarImageInsets[0].constant = inset
+            avatarImageInsets[1].constant = -inset
+            avatarImageInsets[2].constant = inset
+            avatarImageInsets[3].constant = -inset
+        }
+
+        let hPad = round(Self.baseHPad * scale)
+        let vPad = round(Self.baseVPad * scale)
         leadingConstraint?.constant = hPad
         trailingConstraint?.constant = -hPad
         topConstraint?.constant = vPad
@@ -110,6 +165,8 @@ final class ToastOverlayView: NSView {
             dismissTask = nil
             isShowingScanToast = true
             label.stringValue = "Scanning…"
+            avatarImageView.image = nil
+            avatarContainer.isHidden = true
             iconView.image = nil
             iconView.isHidden = true
             scanSpinner.isHidden = false
@@ -138,6 +195,8 @@ final class ToastOverlayView: NSView {
         scanSpinner.isHidden = true
 
         label.stringValue = message
+        avatarImageView.image = nil
+        avatarContainer.isHidden = true
         if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
             iconView.image = image
             iconView.isHidden = false
@@ -157,6 +216,30 @@ final class ToastOverlayView: NSView {
             iconView.contentTintColor = NSColor(srgbRed: 1.0, green: 0.44, blue: 0.44, alpha: 1.0)
             layer?.borderColor = NSColor(srgbRed: 1.0, green: 0.44, blue: 0.44, alpha: 0.45).cgColor
         }
+
+        present()
+
+        dismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            hide()
+        }
+    }
+
+    func showProfile(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
+        dismissTask?.cancel()
+        isShowingScanToast = false
+        scanSpinner.stopAnimation(nil)
+        scanSpinner.isHidden = true
+        iconView.image = nil
+        iconView.isHidden = true
+
+        label.stringValue = message
+        let accent = profile.accentColor.nsColor
+        avatarImageView.image = NSImage(named: profile.avatar.assetName)
+        avatarContainer.layer?.borderColor = accent.withAlphaComponent(0.95).cgColor
+        avatarContainer.isHidden = false
+        layer?.borderColor = accent.withAlphaComponent(0.45).cgColor
 
         present()
 

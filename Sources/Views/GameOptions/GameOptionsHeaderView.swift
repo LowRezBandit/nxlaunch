@@ -27,8 +27,8 @@ final class GameOptionsHeaderView: NSView {
         iconContainer.wantsLayer = true
         iconContainer.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
         iconContainer.layer?.cornerRadius = 18
-        iconContainer.layer?.cornerCurve = .continuous
-        iconContainer.layer?.borderWidth = 1.5
+        iconContainer.layer?.cornerCurve = .circular
+        iconContainer.layer?.borderWidth = 2
         iconContainer.layer?.borderColor = Theme.subtleBorder.cgColor
         iconContainer.translatesAutoresizingMaskIntoConstraints = false
 

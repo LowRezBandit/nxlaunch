@@ -17,7 +17,7 @@ final class ProfilePickerView: NSView {
     private var mode: Mode = .name
     private var accentColor: NSColor = ProfileAccentColor.cyan.nsColor
 
-    private var tabButtons: [PickerTabButton] = []
+    private var tabButtons: [TabButtonView] = []
     private var nameTiles: [NameOptionTile] = []
     private var avatarTiles: [AvatarOptionTile] = []
 
@@ -73,7 +73,7 @@ final class ProfilePickerView: NSView {
 
             tabBar.topAnchor.constraint(equalTo: topAnchor, constant: 6),
             tabBar.centerXAnchor.constraint(equalTo: centerXAnchor),
-            tabBar.heightAnchor.constraint(equalToConstant: 32),
+            tabBar.heightAnchor.constraint(equalToConstant: 36),
 
             gridGuide.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 18),
             gridGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -227,7 +227,7 @@ final class ProfilePickerView: NSView {
         }
 
         for (idx, title) in titles.enumerated() {
-            let button = PickerTabButton(title: title)
+            let button = TabButtonView(title: title, accentColor: accentColor)
             button.onClick = { [weak self] in
                 guard let self, activeTabIndex != idx else { return }
                 activeTabIndex = idx

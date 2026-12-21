@@ -124,6 +124,10 @@ final class LauncherOverlayCoordinator {
         toastOverlay.show(message, symbol: symbol, style: style, duration: duration)
     }
 
+    func showProfileToast(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
+        toastOverlay.showProfile(message, profile: profile, duration: duration)
+    }
+
     func setStatusMessage(_ msg: String?) {
         if let msg, !msg.isEmpty {
             toastOverlay.show(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)

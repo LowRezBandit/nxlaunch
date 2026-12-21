@@ -239,7 +239,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         guard !hasRevealedLauncherUI else { return }
         hasRevealedLauncherUI = true
         launcherView.layoutSubtreeIfNeeded()
-        if !hasShownStartupProfilePicker, !isOnboardingOpen, profileStore.profiles.count > 1 {
+        if config.showStartupProfilePicker, !hasShownStartupProfilePicker, !isOnboardingOpen,
+           profileStore.profiles.count > 1
+        {
             hasShownStartupProfilePicker = true
             isStartupProfileOpen = true
             profileStartupView.present(
@@ -259,11 +261,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
     }
 
+    private var effectiveConfig: LauncherConfig {
+        config.applying(profileStore.activeProfile.appearance)
+    }
+
     private func finishStartupProfileSelection(_ profile: PlayerProfile) {
         profileStore.setActiveSlot(profile.slot)
         let activeProfile = profileStore.activeProfile
         let state = libraryStore.state
         launcherView.setActiveProfile(activeProfile)
+        applyConfigSideEffects()
         launcherView.updateLastPlayed(
             state.lastPlayed(for: activeProfile.slot),
             playTime: state.playTimeSeconds(for: activeProfile.slot),
@@ -276,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             sortMode: state.sortMode,
             gridLayout: state.gridLayout
         )
+        launcherView.resetHomeToFirstSlot()
         profileStartupView.dismiss { [weak self] in
             self?.isStartupProfileOpen = false
         }
@@ -338,6 +346,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 midGameSession: midGameSession,
                 overlayPresentation: overlayPresentation,
                 onApplyConfigSideEffects: { [weak self] in self?.applyConfigSideEffects() },
+                onUpdateProfileAppearance: { [weak self] appearance in
+                    guard let self else { return }
+                    profileStore.updateAppearance(slot: profileStore.activeSlot, appearance: appearance)
+                },
                 onRescanGames: { [weak self] playFeedback, forceRefresh in
                     self?.rescanGames(playFeedback: playFeedback, forceMetadataRefresh: forceRefresh)
                 },
@@ -431,7 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         overlayPresentation.setSettingsOpen(
             open,
             initialRow: initialRow,
-            config: config,
+            config: effectiveConfig,
             controllerStatus: controller.currentStatus(),
             settingsView: settingsView,
             launcherView: launcherView
@@ -484,10 +496,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         if midGameSession.isReturnedMidGame, launchCoordinator.isGameRunning {
             launcherView?.setActiveGameBar(launchCoordinator.activeGame, isPaused: launchCoordinator.isGamePaused)
         }
-        launcherView?.setBackgroundStyle(config.backgroundStyle, animated: true)
+        let resolved = effectiveConfig
+        launcherView?.setBackgroundStyle(resolved.backgroundStyle, animated: true)
         launcherView?.setBatteryDisplayMode(config.batteryDisplayMode)
         launcherView?.setOnlineMetadataEnabled(config.onlineMetadataEnabled)
-        launcherView?.setHeroBackdropEnabled(config.heroBackdropEnabled)
+        launcherView?.setHeroBackdropEnabled(resolved.heroBackdropEnabled)
         windowPresentation.applyWindowMode(
             window: window,
             fullscreen: config.fullscreen,
@@ -591,7 +604,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.enterAllGames(animated: true)
     }
 
+    private func guardAgeAllowed(_ game: GameEntry, fromScreensaver: Bool = false) -> Bool {
+        let profile = profileStore.activeProfile
+        guard !libraryStore.isGameAllowed(game, for: profile) else { return true }
+        SoundFX.play(.blocked)
+        Haptics.play(.bump)
+        if fromScreensaver {
+            dismissScreensaver()
+        }
+        launcherView.showToast("Blocked by \(profile.name)'s age limit", symbol: "lock.fill", style: .info)
+        return false
+    }
+
     private func launchSelected(fullscreenDirect: Bool) {
+        if let selected = launcherView.selectedGame, !guardAgeAllowed(selected) {
+            return
+        }
         launchCoordinator.launchSelected(
             selectedGame: launcherView.selectedGame,
             fullscreenDirect: fullscreenDirect,
@@ -614,6 +642,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     private func launch(_ game: GameEntry, fullscreenDirect: Bool, fromScreensaver: Bool = false) {
+        guard guardAgeAllowed(game, fromScreensaver: fromScreensaver) else { return }
         launchCoordinator.launch(
             game,
             fullscreenDirect: fullscreenDirect,
@@ -678,7 +707,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             else { return }
             screensaverView.start(
                 games: hydrated,
-                style: config.screensaverStyle,
+                style: effectiveConfig.screensaverStyle,
                 allowNetwork: config.onlineMetadataEnabled,
                 controllerStatus: controller.currentStatus()
             )

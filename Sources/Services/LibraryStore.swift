@@ -37,6 +37,10 @@ final class LibraryStore {
         return Self.sorted(filtered, state: state, profileSlot: profile.slot)
     }
 
+    func isGameAllowed(_ game: GameEntry, for profile: PlayerProfile) -> Bool {
+        !Self.filterByAge([game], maxAge: profile.maxAge, minimumAges: minimumAgeByTitleID).isEmpty
+    }
+
     static func filterByAge(
         _ games: [GameEntry],
         maxAge: Int?,

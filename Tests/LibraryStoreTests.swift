@@ -113,6 +113,44 @@ struct LibraryStoreTests {
         ])
     }
 
+    @Test("Checks per-game launch allowance against active profile age limit")
+    func isGameAllowedForProfile() {
+        let store = LibraryStore(persistState: false)
+        let everyone = Self.makeGame(title: "Everyone", titleID: "0100E")
+        let teen = Self.makeGame(title: "Teen", titleID: "0100T")
+        let mature = Self.makeGame(title: "Mature", titleID: "0100M")
+        let unrated = Self.makeGame(title: "Unrated", titleID: "0100U")
+
+        store.updateMinimumAges(from: [
+            "0100E": Self.makeMetadata(titleID: "0100E", minimumAge: 0),
+            "0100T": Self.makeMetadata(titleID: "0100T", minimumAge: 13),
+            "0100M": Self.makeMetadata(titleID: "0100M", minimumAge: 17),
+        ])
+
+        let unrestricted = PlayerProfile(slot: 1, name: "Papa", avatarId: "fox", colorToken: "cyan", maxAge: nil)
+        let kid = PlayerProfile(slot: 2, name: "Squirt", avatarId: "bear", colorToken: "emerald", maxAge: 10)
+
+        #expect(store.isGameAllowed(mature, for: unrestricted))
+        #expect(store.isGameAllowed(unrated, for: unrestricted))
+        #expect(store.isGameAllowed(everyone, for: kid))
+        #expect(!store.isGameAllowed(teen, for: kid))
+        #expect(!store.isGameAllowed(mature, for: kid))
+        #expect(!store.isGameAllowed(unrated, for: kid))
+    }
+
+    private static func makeMetadata(titleID: String, minimumAge: Int?) -> GameMetadata {
+        GameMetadata(
+            titleID: titleID,
+            name: nil,
+            publisher: nil,
+            minimumAge: minimumAge,
+            description: nil,
+            bannerURL: nil,
+            screenshotURLs: [],
+            fetchedAt: .distantPast
+        )
+    }
+
     private static func makeGame(title: String, titleID: String) -> GameEntry {
         GameEntry(
             title: title,

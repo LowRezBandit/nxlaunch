@@ -313,6 +313,17 @@ final class LauncherLibraryCoordinator {
         refreshHeroStage(animated: false)
     }
 
+    func resetHomeToFirstSlot() {
+        let allGamesTransition = hooks.allGamesTransition()
+        if allGamesTransition.isOpen {
+            exitAllGames(animated: false, restoreFocusToAllGames: false)
+        }
+        hooks.setSettingsFocused(false)
+        hooks.homeShelf().selectedIndex = 0
+        hooks.onUpdateSelection(false)
+        refreshHeroStage(animated: false)
+    }
+
     func refreshHeroStage(animated: Bool) {
         let allGamesTransition = hooks.allGamesTransition()
         let homeShelf = hooks.homeShelf()

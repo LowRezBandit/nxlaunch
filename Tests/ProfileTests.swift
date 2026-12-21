@@ -122,4 +122,34 @@ struct ProfileTests {
         #expect(reloaded.updateProfile(slot: 2, name: "Big Kid", avatarId: "fox", colorToken: "emerald", maxAge: nil))
         #expect(reloaded.profile(for: 2)?.ageLimit == .off)
     }
+
+    @Test("Persists visual appearance overrides per profile and keeps global settings separate")
+    func profileAppearancePersistence() {
+        let url = makeTempStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let store = ProfileStore(fileURL: url)
+        #expect(store.activeProfile.appearance == nil)
+        #expect(store.addProfile(name: "Otter", avatarId: "otter", colorToken: "emerald") != nil)
+
+        let slot2Appearance = ProfileAppearance(
+            backgroundStyle: .purple,
+            heroBackdropEnabled: false,
+            screensaverStyle: .waves
+        )
+        #expect(store.updateAppearance(slot: 2, appearance: slot2Appearance))
+
+        let reloaded = ProfileStore(fileURL: url)
+        #expect(reloaded.profile(for: 1)?.appearance == nil)
+        #expect(reloaded.profile(for: 2)?.appearance == slot2Appearance)
+
+        let global = LauncherConfig.defaultConfig
+        let resolved = global.applying(reloaded.profile(for: 2)?.appearance)
+        #expect(resolved.backgroundStyle == .purple)
+        #expect(resolved.heroBackdropEnabled == false)
+        #expect(resolved.screensaverStyle == .waves)
+        #expect(resolved.fullscreen == global.fullscreen)
+        #expect(resolved.onlineMetadataEnabled == global.onlineMetadataEnabled)
+        #expect(resolved.gamesDir == global.gamesDir)
+    }
 }

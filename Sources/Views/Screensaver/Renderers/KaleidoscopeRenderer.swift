@@ -18,15 +18,24 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
     }
 
     let rootLayer = CALayer()
+    private let nightSky = FireworksNightSky()
+    private let glowCache = FireworksGlowCache()
     private let mandalaContainer = CALayer()
+    private let coreGlowLayer = CALayer()
     private var rings: [Ring] = []
     private var coreLayer: CAShapeLayer?
     private var foldCount = 8
     private var corePoints = 8
     private var transitionToken = UUID()
+    private var lastFrameTime: CFTimeInterval?
 
     init() {
+        nightSky.container.zPosition = -1
+        nightSky.container.opacity = 0.34
+        rootLayer.addSublayer(nightSky.container)
         rootLayer.addSublayer(mandalaContainer)
+        coreGlowLayer.opacity = 0.18
+        mandalaContainer.addSublayer(coreGlowLayer)
     }
 
     func build(in context: ScreensaverRenderContext) {
@@ -61,11 +70,12 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
         let motifs = KaleidoscopeMotif.allCases
         let arcStyles = KaleidoscopeArcStyle.allCases
 
+        nightSky.build(in: bounds, count: 26, minYFraction: 0.02)
+        nightSky.container.zPosition = -1
+        nightSky.container.opacity = 0.34
+
         let core = CAShapeLayer()
         core.lineWidth = 1.8
-        core.shadowRadius = 18
-        core.shadowOpacity = 0.75
-        core.shadowOffset = .zero
         mandalaContainer.addSublayer(core)
         coreLayer = core
 
@@ -76,10 +86,7 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
             mandalaContainer.addSublayer(replicator)
 
             let shardLayer = CAShapeLayer()
-            shardLayer.lineWidth = 1.4
-            shardLayer.shadowRadius = 14
-            shardLayer.shadowOpacity = 0.55
-            shardLayer.shadowOffset = .zero
+            shardLayer.lineWidth = 1.9
             replicator.addSublayer(shardLayer)
 
             let accentShardLayer = CAShapeLayer()
@@ -198,9 +205,14 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        nightSky.layout(in: bounds)
         mandalaContainer.bounds = CGRect(x: 0, y: 0, width: minDim, height: minDim)
         // Slightly offset right so the left-side clock and HUD remain unobstructed
         mandalaContainer.position = CGPoint(x: w * 0.60, y: h * 0.50)
+
+        let glowSide = minDim * 0.36
+        coreGlowLayer.bounds = CGRect(x: 0, y: 0, width: glowSide, height: glowSide)
+        coreGlowLayer.position = center
 
         if let core = coreLayer {
             let coreRadius = minDim * 0.065
@@ -260,6 +272,8 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
         }
 
         let palette: [NSColor] = [slot0, slot1, slot2]
+        glowCache.rebuild(primary: palette[1], secondary: palette[0], tertiary: palette[2], white: Theme.nxWhite)
+        coreGlowLayer.contents = glowCache.sprite(for: palette[1])
 
         let coreFill = palette[1].withAlphaComponent(0.22).cgColor
         let coreStroke = palette[1].withAlphaComponent(0.75).cgColor
@@ -272,7 +286,6 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
             CATransaction.setDisableActions(true)
             core.fillColor = coreFill
             core.strokeColor = coreStroke
-            core.shadowColor = palette[1].cgColor
             CATransaction.commit()
         }
 
@@ -297,7 +310,6 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
             CATransaction.setDisableActions(true)
             ring.shardLayer.fillColor = shardFill
             ring.shardLayer.strokeColor = shardStroke
-            ring.shardLayer.shadowColor = color.cgColor
             ring.accentShardLayer.fillColor = accentFill
             ring.accentShardLayer.strokeColor = accentStroke
             ring.arcLayer.strokeColor = arcStroke
@@ -310,12 +322,15 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
     }
 
     func step(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
+        let dt = lastFrameTime.map { max(0, min(now - $0, 0.05)) } ?? 0
+        lastFrameTime = now
         let t = CGFloat(now)
         let minDim = min(width, height)
         let center = CGPoint(x: minDim * 0.5, y: minDim * 0.5)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        nightSky.step(now: now, dt: CGFloat(dt))
         if let core = coreLayer {
             let coreRadius = minDim * 0.065
             let coreMorph = 0.5 + 0.5 * sin(t * 0.45)
@@ -328,15 +343,19 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
         }
 
         let foldAngle = (CGFloat.pi * 2.0) / CGFloat(max(foldCount, 1))
-        for ring in rings {
+        for (idx, ring) in rings.enumerated() {
             let angle = t * ring.rotationSpeed + ring.phase
-            let breath = ring.baseScale + 0.035 * sin(t * 0.42 + ring.phase)
+            let sign: CGFloat = idx.isMultiple(of: 2) ? 1.0 : -1.0
+            let breath = ring.baseScale + sign * 0.065 * sin(t * 0.42 + ring.phase)
             ring.replicator.transform = CATransform3DScale(
                 CATransform3DMakeRotation(angle, 0, 0, 1),
                 breath,
                 breath,
                 1
             )
+            if ring.arcStyle == .dashedOrbit {
+                ring.arcLayer.lineDashPhase = t * (sign * 10.0)
+            }
 
             let morphA = 0.5 + 0.5 * sin(t * 0.30 + ring.phase)
             let morphB = 0.5 + 0.5 * cos(t * 0.22 + ring.phase * 1.4)
@@ -366,6 +385,10 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
 
     func clear() {
         transitionToken = UUID()
+        lastFrameTime = nil
+        nightSky.clear()
+        glowCache.clear()
+        coreGlowLayer.contents = nil
         mandalaContainer.removeAllAnimations()
         mandalaContainer.opacity = 1.0
         for ring in rings {

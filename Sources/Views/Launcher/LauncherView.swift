@@ -388,6 +388,10 @@ final class LauncherView: NSView {
         library.setGames(games, config: config, selectedKey: selectedKey, sortMode: sortMode, gridLayout: gridLayout)
     }
 
+    func resetHomeToFirstSlot() {
+        library.resetHomeToFirstSlot()
+    }
+
     func enterAllGames(animated: Bool) {
         library.enterAllGames(animated: animated)
     }
@@ -522,6 +526,10 @@ final class LauncherView: NSView {
         overlays.showToast(message, symbol: symbol, style: style, duration: duration)
     }
 
+    func showProfileToast(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
+        overlays.showProfileToast(message, profile: profile, duration: duration)
+    }
+
     func setStatusMessage(_ msg: String?) {
         overlays.setStatusMessage(msg)
     }
@@ -539,7 +547,11 @@ final class LauncherView: NSView {
     }
 
     func screensaverItems(libraryStore: LibraryStore) -> [ScreensaverGameItem] {
-        homeShelf.screensaverItems(state: libraryStore.state, library: libraryStore.allGames)
+        homeShelf.screensaverItems(
+            state: libraryStore.state,
+            library: libraryStore.visibleGames(for: activeProfile),
+            profileSlot: activeProfile.slot
+        )
     }
 
     func pauseClock() {
