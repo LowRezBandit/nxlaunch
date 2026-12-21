@@ -23,6 +23,9 @@ final class LauncherView: NSView {
     private func makeTopBarNavigator() -> LauncherTopBarNavigator {
         LauncherTopBarNavigator(
             activeGameBar: activeGameBar,
+            isProfileFocused: { [weak self] in self?.chrome.isProfileFocused ?? false },
+            setProfileFocused: { [weak self] focused in self?.chrome.setProfileFocused(focused) },
+            onOpenProfile: { [weak self] in self?.onOpenProfileAction?() },
             isSettingsFocused: { [weak self] in self?.chrome.isSettingsFocused ?? false },
             setSettingsFocused: { [weak self] focused in self?.chrome.setSettingsFocused(focused) },
             onOpenSettings: { [weak self] in self?.onOpenSettingsAction?() }
@@ -204,6 +207,7 @@ final class LauncherView: NSView {
     var onToggleSortAction: (() -> Void)?
     var onToggleViewAction: (() -> Void)?
     var onOpenSettingsAction: (() -> Void)?
+    var onOpenProfileAction: (() -> Void)?
     var onChooseFolderAction: (() -> Void)?
     var onQuitAction: (() -> Void)?
     var onConfirmQuitAction: (() -> Void)?
@@ -233,6 +237,7 @@ final class LauncherView: NSView {
             self?.navigation.handleScrollWheel(event)
         }
         statusBar.onOpenSettings = { [weak self] in self?.onOpenSettingsAction?() }
+        statusBar.onOpenProfile = { [weak self] in self?.onOpenProfileAction?() }
         addSubview(statusBar)
         activeGameBar.onResume = { [weak self] in self?.onResumeActiveGameAction?() }
         activeGameBar.onQuit = { [weak self] in self?.onQuitActiveGameAction?() }
@@ -273,7 +278,7 @@ final class LauncherView: NSView {
             statusBar.topAnchor.constraint(equalTo: topAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 82),
 
-            activeGameBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
+            activeGameBar.leadingAnchor.constraint(equalTo: statusBar.avatarTrailingAnchor, constant: 16),
             activeBarCenterY,
             activeGameBar.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 12),
 
@@ -339,7 +344,7 @@ final class LauncherView: NSView {
         pageIndicator.onSelectPage = { [weak self] page in self?.navigation.jumpToPage(page) }
         addSubview(pageIndicator)
 
-        overlays.install(in: self, statusBar: statusBar)
+        overlays.install(in: self, footerView: footerView)
         heroStage.installModals(in: self)
     }
 
@@ -523,5 +528,13 @@ final class LauncherView: NSView {
 
     func clearSettingsFocus() {
         chrome.setSettingsFocused(false)
+    }
+
+    func setActiveProfile(_ profile: PlayerProfile) {
+        statusBar.setProfile(profile)
+    }
+
+    func clearProfileFocus() {
+        chrome.setProfileFocused(false)
     }
 }

@@ -4,7 +4,9 @@ import Network
 
 final class LauncherStatusBarView: NSView {
     var onOpenSettings: (() -> Void)?
+    var onOpenProfile: (() -> Void)?
 
+    private let profileAvatarButton = ProfileAvatarBadgeView()
     private let headerStatusStack = NSStackView()
     private let wifiIconView = NSImageView()
     private let macBatteryStack = NSStackView()
@@ -68,6 +70,9 @@ final class LauncherStatusBarView: NSView {
         macBatteryStack.addArrangedSubview(macBatteryLabel)
         macBatteryStack.isHidden = true
 
+        profileAvatarButton.onActivate = { [weak self] in self?.onOpenProfile?() }
+        addSubview(profileAvatarButton)
+
         settingsButton.onActivate = { [weak self] in self?.onOpenSettings?() }
 
         headerStatusStack.orientation = .horizontal
@@ -81,6 +86,8 @@ final class LauncherStatusBarView: NSView {
         addSubview(headerStatusStack)
 
         NSLayoutConstraint.activate([
+            profileAvatarButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
+            profileAvatarButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             headerStatusStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             headerStatusStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -100,6 +107,30 @@ final class LauncherStatusBarView: NSView {
     func setBatteryDisplayMode(_ mode: BatteryDisplayMode) {
         batteryDisplayMode = mode
         updateMacBatteryStatus()
+    }
+
+    var avatarTrailingAnchor: NSLayoutXAxisAnchor {
+        profileAvatarButton.trailingAnchor
+    }
+
+    func setProfile(_ profile: PlayerProfile) {
+        profileAvatarButton.setProfile(profile)
+    }
+
+    func setProfileAvatar(_ avatar: ProfileAvatar) {
+        profileAvatarButton.setAvatar(avatar)
+    }
+
+    func setProfileFocused(_ focused: Bool) {
+        profileAvatarButton.setFocused(focused)
+    }
+
+    func releaseAvatarCache() {
+        profileAvatarButton.releaseCachedImage()
+    }
+
+    func reloadAvatarCache() {
+        profileAvatarButton.reloadImage()
     }
 
     func setSettingsFocused(_ focused: Bool) {

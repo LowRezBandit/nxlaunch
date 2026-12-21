@@ -20,18 +20,14 @@ final class LauncherOverlayCoordinator {
         didSet { quitPrompt.onCancelQuit = onCancelQuit }
     }
 
-    func install(in host: NSView, statusBar: NSView) {
+    func install(in host: NSView, footerView: NSView) {
         host.addSubview(launchOverlay)
         host.addSubview(quitPrompt)
         host.addSubview(toastOverlay)
 
-        let toastCenterY = toastOverlay.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor, constant: 2)
-        toastCenterY.priority = .defaultHigh
-
         NSLayoutConstraint.activate([
             toastOverlay.centerXAnchor.constraint(equalTo: host.centerXAnchor),
-            toastCenterY,
-            toastOverlay.topAnchor.constraint(greaterThanOrEqualTo: host.safeAreaLayoutGuide.topAnchor, constant: 10),
+            toastOverlay.bottomAnchor.constraint(equalTo: footerView.topAnchor, constant: -18),
         ])
 
         for overlay in [launchOverlay, quitPrompt] {

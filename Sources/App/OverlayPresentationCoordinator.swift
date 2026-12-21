@@ -7,6 +7,7 @@ final class OverlayPresentationCoordinator {
     private(set) var isGameOptionsOpen = false
     private(set) var isOnboardingOpen = false
     private(set) var isFolderPickerOpen = false
+    private(set) var isProfileOpen = false
 
     func setQuitPrompt(
         _ open: Bool,
@@ -108,6 +109,26 @@ final class OverlayPresentationCoordinator {
             )
         } else {
             folderPickerView.dismiss()
+        }
+    }
+
+    func setProfileOpen(
+        _ open: Bool,
+        store: ProfileStore,
+        controllerStatus: ControllerStatus,
+        profileModalView: ProfileModalView,
+        launcherView: LauncherView
+    ) {
+        guard open != isProfileOpen else { return }
+        isProfileOpen = open
+        SoundFX.play(open ? .open : .back)
+        Haptics.play(.tick)
+        if open {
+            CursorActivity.clearAllHoverStates()
+            profileModalView.present(store: store, controllerStatus: controllerStatus)
+        } else {
+            profileModalView.dismiss()
+            launcherView.clearProfileFocus()
         }
     }
 }

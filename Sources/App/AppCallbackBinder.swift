@@ -11,6 +11,7 @@ enum AppCallbackBinder {
         let gameOptionsView: () -> GameOptionsView
         let onboardingView: () -> OnboardingView
         let folderPickerView: () -> FolderPickerView
+        let profileModalView: () -> ProfileModalView
         let config: () -> LauncherConfig
         let setConfig: (LauncherConfig) -> Void
         let libraryStore: LibraryStore
@@ -32,6 +33,7 @@ enum AppCallbackBinder {
         let onSetGameOptionsOpen: (Bool) -> Void
         let onSetOnboardingOpen: (Bool) -> Void
         let onSetFolderPickerOpen: (Bool) -> Void
+        let onSetProfileOpen: (Bool) -> Void
         let onSetQuitPrompt: (Bool) -> Void
         let onPresentScreensaver: () -> Void
         let onDismissScreensaver: () -> Void
@@ -114,8 +116,14 @@ enum AppCallbackBinder {
             hooks.onToggleAllGames()
         }
         launcherView.onOpenSettingsAction = {
-            guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen else { return }
+            guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isProfileOpen else { return }
             hooks.onSetSettingsOpen(true)
+        }
+        launcherView.onOpenProfileAction = {
+            guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isSettingsOpen,
+                  !overlay.isGameOptionsOpen, !overlay.isFolderPickerOpen
+            else { return }
+            hooks.onSetProfileOpen(true)
         }
         launcherView.onChooseFolderAction = {
             guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isSettingsOpen else { return }
@@ -142,6 +150,7 @@ enum AppCallbackBinder {
         let gameOptionsView = hooks.gameOptionsView()
         let onboardingView = hooks.onboardingView()
         let folderPickerView = hooks.folderPickerView()
+        let profileModalView = hooks.profileModalView()
         let overlay = hooks.overlayPresentation
 
         settingsView.onConfigChanged = { updated, needsRescan in
@@ -218,6 +227,11 @@ enum AppCallbackBinder {
             }
         }
         folderPickerView.onCancel = { hooks.onSetFolderPickerOpen(false) }
+
+        profileModalView.onClose = { hooks.onSetProfileOpen(false) }
+        profileModalView.onActiveProfileChanged = { profile in
+            hooks.launcherView().setActiveProfile(profile)
+        }
     }
 
     private static func bindLaunchLifecycle(hooks: Hooks) {

@@ -11,6 +11,7 @@ enum AppWindowBuilder {
         let gameOptionsView: GameOptionsView
         let onboardingView: OnboardingView
         let folderPickerView: FolderPickerView
+        let profileModalView: ProfileModalView
         let screensaverView: ScreensaverView
     }
 
@@ -19,7 +20,6 @@ enum AppWindowBuilder {
         let onIdleTimeout: () -> Void
         let onDismissScreensaver: () -> Void
         let onLaunchFromScreensaver: (GameEntry) -> Void
-        let onRevealLauncherUI: () -> Void
     }
 
     static func setupMenu(target: AnyObject, settingsAction: Selector) {
@@ -78,6 +78,10 @@ enum AppWindowBuilder {
         folderPickerView.autoresizingMask = [.width, .height]
         launcherView.addSubview(folderPickerView)
 
+        let profileModalView = ProfileModalView(frame: launcherView.bounds)
+        profileModalView.autoresizingMask = [.width, .height]
+        launcherView.addSubview(profileModalView)
+
         let screensaverView = ScreensaverView(frame: launcherView.bounds)
         screensaverView.autoresizingMask = [.width, .height]
         screensaverView.onDismiss = hooks.onDismissScreensaver
@@ -99,9 +103,6 @@ enum AppWindowBuilder {
             NSApp.presentationOptions = []
         }
         NSApp.activate()
-        if config.savedDisplayPreferences.isEmpty {
-            hooks.onRevealLauncherUI()
-        }
 
         return Views(
             window: window,
@@ -110,6 +111,7 @@ enum AppWindowBuilder {
             gameOptionsView: gameOptionsView,
             onboardingView: onboardingView,
             folderPickerView: folderPickerView,
+            profileModalView: profileModalView,
             screensaverView: screensaverView
         )
     }

@@ -7,6 +7,7 @@ protocol InputRouterDelegate: AnyObject {
     var gameOptionsView: GameOptionsView! { get }
     var onboardingView: OnboardingView! { get }
     var folderPickerView: FolderPickerView! { get }
+    var profileModalView: ProfileModalView! { get }
     var screensaverView: ScreensaverView! { get }
 
     var isQuitPromptOpen: Bool { get }
@@ -14,6 +15,7 @@ protocol InputRouterDelegate: AnyObject {
     var isGameOptionsOpen: Bool { get }
     var isOnboardingOpen: Bool { get }
     var isFolderPickerOpen: Bool { get }
+    var isProfileOpen: Bool { get }
     var isLaunchActive: Bool { get }
     var isGameRunning: Bool { get }
 
@@ -26,6 +28,7 @@ protocol InputRouterDelegate: AnyObject {
     func confirmQuitPrompt()
     func setSettingsOpen(_ open: Bool)
     func setGameOptionsOpen(_ open: Bool)
+    func setProfileOpen(_ open: Bool)
     func rescanGames(playFeedback: Bool)
     func toggleSortMode()
     func toggleAllGames()
@@ -63,7 +66,7 @@ final class InputRouter {
                 return
             }
             guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isGameOptionsOpen,
-                  !d.launcherView.isModalOpen
+                  !d.isProfileOpen, !d.launcherView.isModalOpen
             else { return }
             if d.isQuitPromptOpen {
                 d.setQuitPrompt(false)
@@ -81,8 +84,12 @@ final class InputRouter {
                 d.gameOptionsView.triggerPlay()
                 return
             }
+            if d.isProfileOpen {
+                d.profileModalView.triggerEditSelected()
+                return
+            }
             guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
-                  !d.isSettingsOpen, !d.launcherView.isModalOpen
+                  !d.isSettingsOpen, !d.isProfileOpen, !d.launcherView.isModalOpen
             else { return }
             if d.isGameRunning, d.launcherView.isActiveGameSelected || d.launcherView.isAllGamesTileSelected {
                 d.quitActiveGame()
@@ -97,7 +104,7 @@ final class InputRouter {
                 return
             }
             guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
-                  !d.isGameOptionsOpen, !d.launcherView.isModalOpen
+                  !d.isGameOptionsOpen, !d.isProfileOpen, !d.launcherView.isModalOpen
             else { return }
             d.rescanGames(playFeedback: true)
         }
@@ -112,7 +119,7 @@ final class InputRouter {
                 return
             }
             guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
-                  !d.launcherView.isModalOpen
+                  !d.isProfileOpen, !d.launcherView.isModalOpen
             else {
                 return
             }
@@ -121,7 +128,7 @@ final class InputRouter {
         controller.onToggleGrid = { [weak self] in
             guard let d = self?.delegate,
                   !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
-                  !d.isSettingsOpen, !d.isGameOptionsOpen, !d.launcherView.isModalOpen
+                  !d.isSettingsOpen, !d.isGameOptionsOpen, !d.isProfileOpen, !d.launcherView.isModalOpen
             else { return }
             d.toggleAllGames()
         }
@@ -175,6 +182,8 @@ final class InputRouter {
             case .left: d.settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
             case .right: d.settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
             }
+        } else if d.isProfileOpen {
+            d.profileModalView.moveSelection(dir)
         } else if d.isGameOptionsOpen {
             switch dir {
             case .up: d.gameOptionsView.moveSelection(-1)
@@ -198,6 +207,8 @@ final class InputRouter {
             d.onboardingView.confirmCurrentRow()
         } else if d.isSettingsOpen {
             d.settingsView.confirmCurrentRow()
+        } else if d.isProfileOpen {
+            d.profileModalView.confirmCurrent()
         } else if d.isGameOptionsOpen {
             d.gameOptionsView.confirmCurrentRow()
         } else if d.isQuitPromptOpen {
@@ -224,6 +235,10 @@ final class InputRouter {
             if !d.settingsView.handleBack() {
                 d.setSettingsOpen(false)
             }
+        } else if d.isProfileOpen {
+            if !d.profileModalView.handleBack() {
+                d.setProfileOpen(false)
+            }
         } else if d.isGameOptionsOpen {
             d.setGameOptionsOpen(false)
         } else if !d.isQuitPromptOpen, d.launcherView.handleSecondaryBack() {
@@ -244,7 +259,7 @@ final class InputRouter {
             d.settingsView.switchTab(delta)
             return
         }
-        guard !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isGameOptionsOpen,
+        guard !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isGameOptionsOpen, !d.isProfileOpen,
               !d.launcherView.isModalOpen
         else { return }
         CursorActivity.hideUntilMouseMoves()
@@ -327,6 +342,24 @@ final class InputRouter {
                     d.settingsView.switchTab(-1)
                 } else if chars == "]", !isRepeat {
                     d.settingsView.switchTab(1)
+                }
+            }
+            return
+        }
+        if d.isProfileOpen {
+            switch keyCode {
+            case 126: d.profileModalView.moveSelection(.up)
+            case 125: d.profileModalView.moveSelection(.down)
+            case 123: d.profileModalView.moveSelection(.left)
+            case 124: d.profileModalView.moveSelection(.right)
+            case 36, 76: d.profileModalView.confirmCurrent()
+            case 53:
+                if !d.profileModalView.handleBack() {
+                    d.setProfileOpen(false)
+                }
+            default:
+                if chars == "e" {
+                    d.profileModalView.triggerEditSelected()
                 }
             }
             return

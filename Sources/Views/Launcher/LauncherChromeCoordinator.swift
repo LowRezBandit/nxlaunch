@@ -35,6 +35,7 @@ final class LauncherChromeCoordinator {
     var sortMode: SortMode = .recent
     var gridLayout: GridLayout = .cozy
     var isSettingsFocused = false
+    var isProfileFocused = false
 
     var isControllerConnected: Bool {
         lastControllerStatus?.connected ?? false
@@ -152,6 +153,7 @@ final class LauncherChromeCoordinator {
     }
 
     func releaseIconCaches() {
+        hooks.statusBar().releaseAvatarCache()
         hooks.homeShelf().releaseIconCaches()
         hooks.allGamesTransition().tile?.setCollageCyclingPaused(true)
         hooks.heroStage().releaseCaches(cards: hooks.homeShelf().cards)
@@ -162,6 +164,7 @@ final class LauncherChromeCoordinator {
     }
 
     func reloadIconCaches() {
+        hooks.statusBar().reloadAvatarCache()
         let homeShelf = hooks.homeShelf()
         homeShelf.reloadIconCaches()
         hooks.allGamesTransition().tile?.setCollageCyclingPaused(false)
@@ -171,6 +174,19 @@ final class LauncherChromeCoordinator {
             hooks.onRefreshHeroStage(false)
         }
         hooks.onLayoutSubtreeIfNeeded()
+    }
+
+    func setProfileFocused(_ focused: Bool) {
+        guard isProfileFocused != focused else { return }
+        isProfileFocused = focused
+        hooks.statusBar().setProfileFocused(focused)
+        let isAllGamesOpen = hooks.isAllGamesOpen()
+        if let card = hooks.currentSelectedCard() {
+            card.setSelected(!focused, shelfLift: !isAllGamesOpen, heroZoom: !isAllGamesOpen, animated: true)
+        } else if hooks.isAllGamesTileSelected() {
+            hooks.allGamesTransition().tile?.setSelected(!focused, animated: true)
+        }
+        rebuildFooter()
     }
 
     func setSettingsFocused(_ focused: Bool) {

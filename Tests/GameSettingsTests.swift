@@ -188,4 +188,28 @@ struct GameSettingsTests {
         )
         #expect(override == "1")
     }
+
+    @Test("Syncs account.user for slots 2...8 and removes it for slot 1")
+    func syncAccountUserSlot() throws {
+        let suiteName = "com.nxlaunch.tests.account.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let game = GameEntry(
+            title: "Save Test Game",
+            titleID: "0100000000000099",
+            bundleID: suiteName,
+            appURL: URL(fileURLWithPath: "/tmp/SaveTest.app"),
+            iconURL: nil
+        )
+
+        GameOptionsLoader.syncAccountUser(slot: 2, for: game, defaults: defaults)
+        #expect(defaults.string(forKey: GameOptionsLoader.accountUserKey) == "2")
+
+        GameOptionsLoader.syncAccountUser(slot: 4, for: game, defaults: defaults)
+        #expect(defaults.string(forKey: GameOptionsLoader.accountUserKey) == "4")
+
+        GameOptionsLoader.syncAccountUser(slot: 1, for: game, defaults: defaults)
+        #expect(defaults.object(forKey: GameOptionsLoader.accountUserKey) == nil)
+    }
 }

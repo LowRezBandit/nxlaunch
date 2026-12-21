@@ -173,7 +173,7 @@ final class ToastOverlayView: NSView {
         guard !isHidden, !isDismissing else { return }
         isDismissing = true
         let timing = CAMediaTimingFunction(name: .easeIn)
-        let targetTransform = CATransform3DMakeTranslation(0, 8 * currentScale, 0)
+        let targetTransform = CATransform3DMakeTranslation(0, -8 * currentScale, 0)
         layer?.removeAnimation(forKey: "transform")
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -218,7 +218,7 @@ final class ToastOverlayView: NSView {
             alphaValue = 0
             layer?.animateKeyPath(
                 "transform",
-                from: NSValue(caTransform3D: CATransform3DMakeTranslation(0, 8 * currentScale, 0)),
+                from: NSValue(caTransform3D: CATransform3DMakeTranslation(0, -8 * currentScale, 0)),
                 to: NSValue(caTransform3D: CATransform3DIdentity),
                 duration: 0.20,
                 timing: timing

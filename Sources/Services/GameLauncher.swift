@@ -92,7 +92,7 @@ final class GameLauncher {
         return isLaunching
     }
 
-    func launch(_ game: GameEntry, fullscreenDirect: Bool) {
+    func launch(_ game: GameEntry, fullscreenDirect: Bool, activeProfileSlot: Int = 1) {
         guard !isGameRunning else { return }
         isLaunching = true
         activeGame = game
@@ -103,6 +103,10 @@ final class GameLauncher {
             guard let self else { return }
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
+            await Task.detached(priority: .userInitiated) {
+                GameOptionsLoader.syncAccountUser(slot: activeProfileSlot, for: game)
+            }.value
+            guard !Task.isCancelled, isLaunching else { return }
             if fullscreenDirect {
                 config.arguments = ["--no-launcher"]
                 let override = await Task.detached(priority: .userInitiated) {

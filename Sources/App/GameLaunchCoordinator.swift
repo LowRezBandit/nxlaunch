@@ -85,6 +85,7 @@ final class GameLaunchCoordinator {
     func launchSelected(
         selectedGame: GameEntry?,
         fullscreenDirect: Bool,
+        activeProfileSlot: Int = 1,
         onConfirmSwitchGame: ((_ runningGame: GameEntry, _ nextGame: GameEntry) -> Void)? = nil,
         onBeforeLaunch: (_ game: GameEntry, _ key: String) -> Void,
         onShowLaunching: @escaping (_ game: GameEntry) -> Void,
@@ -105,6 +106,7 @@ final class GameLaunchCoordinator {
         launch(
             game,
             fullscreenDirect: fullscreenDirect,
+            activeProfileSlot: activeProfileSlot,
             onConfirmSwitchGame: onConfirmSwitchGame,
             onBeforeLaunch: onBeforeLaunch,
             onShowLaunching: onShowLaunching,
@@ -115,6 +117,7 @@ final class GameLaunchCoordinator {
     func launch(
         _ game: GameEntry,
         fullscreenDirect: Bool,
+        activeProfileSlot: Int = 1,
         onConfirmSwitchGame: ((_ runningGame: GameEntry, _ nextGame: GameEntry) -> Void)? = nil,
         onBeforeLaunch: (_ game: GameEntry, _ key: String) -> Void,
         onShowLaunching: @escaping (_ game: GameEntry) -> Void,
@@ -146,7 +149,7 @@ final class GameLaunchCoordinator {
             pendingLaunchTask = nil
             isLaunchPending = false
             onLaunchProcess(game)
-            gameLauncher.launch(game, fullscreenDirect: fullscreenDirect)
+            gameLauncher.launch(game, fullscreenDirect: fullscreenDirect, activeProfileSlot: activeProfileSlot)
         }
     }
 

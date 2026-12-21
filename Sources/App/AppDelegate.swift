@@ -8,10 +8,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     var gameOptionsView: GameOptionsView!
     var onboardingView: OnboardingView!
     var folderPickerView: FolderPickerView!
+    var profileModalView: ProfileModalView!
     var screensaverView: ScreensaverView!
 
     private var config = LauncherConfig.loadOrCreate()
     private let libraryStore = LibraryStore()
+    private let profileStore = ProfileStore()
     private let controller = ControllerInput()
     private let returnHotKey = GlobalReturnHotKey()
     private let launchCoordinator = GameLaunchCoordinator()
@@ -41,6 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
 
     var isFolderPickerOpen: Bool {
         overlayPresentation.isFolderPickerOpen
+    }
+
+    var isProfileOpen: Bool {
+        overlayPresentation.isProfileOpen
     }
 
     private var returnToSettingsAfterScreensaver = false
@@ -174,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                     guard let self else { return false }
                     return !screensaverView.isActive && !launchCoordinator.isGameRunning &&
                         !isLaunchActive && !isSettingsOpen && !isGameOptionsOpen &&
-                        !isOnboardingOpen && !isFolderPickerOpen && !isQuitPromptOpen &&
+                        !isOnboardingOpen && !isFolderPickerOpen && !isProfileOpen && !isQuitPromptOpen &&
                         !launcherView.isModalOpen
                 },
                 onIdleTimeout: { [weak self] in self?.presentScreensaver() },
@@ -185,8 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                     idleCoordinator.recordUserActivity()
                     launcherView.selectGame(game)
                     launch(game, fullscreenDirect: true, fromScreensaver: true)
-                },
-                onRevealLauncherUI: { [weak self] in self?.revealLauncherUI() }
+                }
             )
         )
         window = views.window
@@ -195,7 +200,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         gameOptionsView = views.gameOptionsView
         onboardingView = views.onboardingView
         folderPickerView = views.folderPickerView
+        profileModalView = views.profileModalView
         screensaverView = views.screensaverView
+        launcherView.setActiveProfile(profileStore.activeProfile)
+        if config.savedDisplayPreferences.isEmpty {
+            revealLauncherUI()
+        }
     }
 
     private func revealLauncherUI() {
@@ -254,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 gameOptionsView: { [unowned self] in gameOptionsView },
                 onboardingView: { [unowned self] in onboardingView },
                 folderPickerView: { [unowned self] in folderPickerView },
+                profileModalView: { [unowned self] in profileModalView },
                 config: { [unowned self] in config },
                 setConfig: { [weak self] updated in self?.config = updated },
                 libraryStore: libraryStore,
@@ -281,6 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 onSetGameOptionsOpen: { [weak self] open in self?.setGameOptionsOpen(open) },
                 onSetOnboardingOpen: { [weak self] open in self?.setOnboardingOpen(open) },
                 onSetFolderPickerOpen: { [weak self] open in self?.setFolderPickerOpen(open) },
+                onSetProfileOpen: { [weak self] open in self?.setProfileOpen(open) },
                 onSetQuitPrompt: { [weak self] open in self?.setQuitPrompt(open) },
                 onPresentScreensaver: { [weak self] in self?.presentScreensaver() },
                 onDismissScreensaver: { [weak self] in self?.dismissScreensaver() },
@@ -314,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         gameOptionsView.updateControllerStatus(status)
         onboardingView.updateControllerStatus(status)
         folderPickerView.updateControllerStatus(status)
+        profileModalView.updateControllerStatus(status)
         screensaverView.updateControllerHint(status: status)
     }
 
@@ -375,6 +388,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private func setFolderPickerOpen(_ open: Bool) {
         overlayPresentation.setFolderPickerOpen(
             open, config: config, controllerStatus: controller.currentStatus(), folderPickerView: folderPickerView
+        )
+    }
+
+    func setProfileOpen(_ open: Bool) {
+        overlayPresentation.setProfileOpen(
+            open,
+            store: profileStore,
+            controllerStatus: controller.currentStatus(),
+            profileModalView: profileModalView,
+            launcherView: launcherView
         )
     }
 
@@ -494,6 +517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launchCoordinator.launchSelected(
             selectedGame: launcherView.selectedGame,
             fullscreenDirect: fullscreenDirect,
+            activeProfileSlot: profileStore.activeSlot,
             onConfirmSwitchGame: { [weak self] running, next in
                 self?.midGameSession.handleSwitchGameRequest(runningGame: running, nextGame: next)
             },
@@ -507,6 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launchCoordinator.launch(
             game,
             fullscreenDirect: fullscreenDirect,
+            activeProfileSlot: profileStore.activeSlot,
             onConfirmSwitchGame: { [weak self] running, next in
                 self?.midGameSession.handleSwitchGameRequest(runningGame: running, nextGame: next)
             },

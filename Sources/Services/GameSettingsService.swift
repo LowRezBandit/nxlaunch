@@ -102,6 +102,27 @@ enum GameOptionsLoader {
         return nil
     }
 
+    static let accountUserKey = "account.user"
+
+    /// Syncs the active player profile slot into the game's `CFPreferences` / `UserDefaults` domain.
+    /// Removes `account.user` when the effective slot is `1` (the `nxnative` default).
+    nonisolated static func syncAccountUser(slot: Int, for game: GameEntry, defaults: UserDefaults? = nil) {
+        let targetDefaults: UserDefaults? = if let defaults {
+            defaults
+        } else if let domain = preferencesDomain(for: game) {
+            UserDefaults(suiteName: domain)
+        } else {
+            nil
+        }
+        guard let targetDefaults else { return }
+        let clamped = max(1, min(8, slot))
+        if clamped == 1 {
+            targetDefaults.removeObject(forKey: accountUserKey)
+        } else {
+            targetDefaults.set(String(clamped), forKey: accountUserKey)
+        }
+    }
+
     /// Reads the effective DM_FULLSCREEN override from env.txt or the game's saved UserDefaults.
     nonisolated static func effectiveFullscreenOverride(for game: GameEntry, appSupportBaseURL: URL? = nil) -> String? {
         let envData = EnvFileData.load(
