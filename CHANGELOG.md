@@ -10,24 +10,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Player Profiles:** Added support for up to 4 local player profiles with avatars, prebaked names, accent colors, a startup *"Who's playing?"* picker (toggleable under **Library → PROFILES**), and `nxnative` save-slot syncing.
-- **Profile Age Restrictions & Enforcement:** Added per-profile age rating limits that filter the library and screensavers and prevent launching restricted games.
+- **Player Profiles:** Added support for up to 4 local player profiles with avatars, curated names full of whimsy, accent colors, an optional startup _"Who's playing?"_ welcome screen, and `nxnative` save-slot syncing. **NOTE** This blows the `.app` size out due to the packaged avatar .png files, soz.
+- **Profile Age Restrictions:** Added per-profile age rating limits that filter the library and screensavers and prevent launching restricted games.
 - **Per-Profile Appearance:** Added per-profile overrides for background theme, hero backdrop artwork, and screensaver style.
-- **Fireworks Screensaver:** Added **Fireworks** as the tenth idle screensaver style (also included in **Random**), featuring multi-shape bursts tinted by the spotlighted game's 3-color palette, decelerating launches with tapered trails, flicker sparks, horizon sunset glow bounce, and rhythmic pacing.
+- **Fireworks Screensaver:** Added **Fireworks** as the tenth idle screensaver style, featuring rhythmic pacing, game icon color syncing, and the ability to hypnotize the whole family.
 
 ### Changed
 
-- **Screensaver Polish Across All Styles:** Refined **Starfield** (subtle dust stars, near-camera fade, shuffled deck), **Constellation** (3-color mist transitions, twinkling stars, gentle icon tilt), **Mosaic Wall** (breathing 3D tilt, mid-flip reveal, spotlight-sync ripple), **Kaleidoscope** (out-of-phase floral breathing, gliding dashed orbits, softer core glow, faint stars), **Waves** (5 calmer lower-horizon layers, soft halo crests, smooth Bézier curves, 3-color palette), **Pixel Dust** (slow tumble, light-catching shimmer), and **Color Aura** (full 3-color palette, depth separation, OLED vignette, stable per-game seed, slower cross-fades).
-- **10-Foot Avatar Toasts & Unified Tabs:** Scaled toast notifications with viewport resolution and added player avatars to profile toasts; unified tab styling app-wide (`TabButtonView`) across **Settings** and **Profiles**.
-- **Welcome Screen & Name Picker Polish:** Added subtle app-icon wallpaper tiles and softened the background glow on the startup picker, and increased name picker row font size for 10-foot readability.
-- **Screensaver Renderer Architecture:** Split screensavers into discrete renderer components (`Sources/Views/Screensaver/Renderers/`).
+- **Screensaver Polish Across All Styles:** Made almost all screensavers 5%-200% better. Faster, prettier, and any other superlative you care to name, please enjoy.
+- **Avatar Toasts & Menu Tabs:** Scaled toast notifications with screen resolution, because they we too small. Added player avatars to profile toasts; unified tab styling app-wide (`TabButtonView`) across **Settings** and **Profiles**, because they looked like arse.
+- **Screensaver Renderer Architecture:** Split screensavers into discrete renderer components (`Sources/Views/Screensaver/Renderers/`). Basically made the `/Screensaver` directory less like a dump.
 
 ### Fixed
 
-- **Home Shelf Slot Reset on Profile Switch:** Always return to slot 0 on cold boot or profile switch instead of restoring the previous profile's remembered slot.
-- **Menu Corner Borders & Profile Heading Clipping:** Switched focus/border strokes to circular corners (`2pt`) to eliminate squircle edge artifacts, and fixed slight bottom clipping on headings in **Profile** menus.
-- **Welcome Screen Keyboard Quit:** Fixed pressing any key on the startup profile picker unexpectedly quitting the app.
-- **Fullscreen Hint Label:** Updated the **Fullscreen** setting confirm hint from **Cycle** to **Toggle**.
+- **Menu Corner Borders & Profile Heading Clipping:** Switched focus/border strokes to circular corners to eliminate squircle edge `arse-ifacts`, and fixed slight bottom clipping on headings in **Profile** menus.
+- **Fullscreen Hint Label:** Updated the **Fullscreen** setting confirm hint from **Cycle** to **Toggle**, because it didn't make sense.
 
 ## [1.7.1] - 2026-12-19
 
