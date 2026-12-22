@@ -3,7 +3,7 @@ import QuartzCore
 
 /// Bottom launcher bar containing input status, compact sort/view icons, pagination, and action hints.
 final class LauncherFooterView: NSView {
-    struct HintContext {
+    struct HintContext: Equatable {
         let sortMode: SortMode
         let gridLayout: GridLayout
         let isHeroExpanded: Bool
@@ -56,6 +56,7 @@ final class LauncherFooterView: NSView {
     private var showModeIcons = false
     private var fullModeWidth: CGFloat = 0
     private var fullFooterWidth: CGFloat = 0
+    private var lastHintContext: HintContext?
 
     /// Expose frames for layout verification tests.
     var bottomLeftFrame: NSRect {
@@ -244,6 +245,8 @@ final class LauncherFooterView: NSView {
     }
 
     func rebuildHints(_ context: HintContext) {
+        guard lastHintContext != context else { return }
+        lastHintContext = context
         hasGames = context.hasGames
         let sortImage = HintStackBuilder.sortModeIcon(for: context.sortMode)
         sortButton.setImage(sortImage, tooltip: "Sort: \(context.sortMode.label) (Tab)")

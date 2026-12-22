@@ -20,9 +20,10 @@ final class SpotlightTransitionAnimator {
     func nextTransition(for style: ScreensaverStyle) -> Transition {
         let usesBottomRightIcon =
             switch style {
-            case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope, .fireworks:
+            case .attractMode, .constellation, .pixelDust, .colorAura, .starfield, .mosaicWall, .waves, .kaleidoscope,
+                 .fireworks:
                 true
-            case .constellation, .iconBounce, .starfield, .mosaicWall, .random:
+            case .iconBounce, .random:
                 false
             }
         guard usesBottomRightIcon else { return .fade }
@@ -71,6 +72,9 @@ final class SpotlightTransitionAnimator {
         stage.container.masksToBounds = false
         stage.container.mask = nil
         stage.container.sublayerTransform = CATransform3DIdentity
+        stage.iconSlotLayer.removeAllAnimations()
+        stage.iconSlotLayer.mask = nil
+        stage.iconSlotLayer.sublayerTransform = CATransform3DIdentity
         stage.iconLayer.removeAllAnimations()
         stage.iconLayer.transform = CATransform3DIdentity
         stage.iconLayer.mask = nil
@@ -112,7 +116,7 @@ final class SpotlightTransitionAnimator {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         stage.container.opacity = 1.0
-        stage.container.insertSublayer(outgoing, below: stage.iconLayer)
+        stage.iconSlotLayer.insertSublayer(outgoing, below: stage.iconLayer)
         stage.setContents(icon: icon, accent: accent)
         stage.iconLayer.opacity = 0.0
         CATransaction.commit()
@@ -169,7 +173,7 @@ final class SpotlightTransitionAnimator {
         CATransaction.setDisableActions(true)
         stage.setContents(icon: icon, accent: accent)
         stage.container.opacity = 1.0
-        stage.container.addSublayer(outgoing)
+        stage.iconSlotLayer.addSublayer(outgoing)
         CATransaction.commit()
 
         let side = stage.container.bounds.height
@@ -287,7 +291,7 @@ final class SpotlightTransitionAnimator {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         stage.container.opacity = 1.0
-        stage.container.insertSublayer(outgoing, below: stage.iconLayer)
+        stage.iconSlotLayer.insertSublayer(outgoing, below: stage.iconLayer)
         stage.setContents(icon: icon, accent: accent)
         stage.iconLayer.mask = maskLayer
         CATransaction.commit()
@@ -333,8 +337,8 @@ final class SpotlightTransitionAnimator {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         stage.container.opacity = 1.0
-        stage.container.sublayerTransform = perspective
-        stage.container.addSublayer(outgoing)
+        stage.iconSlotLayer.sublayerTransform = perspective
+        stage.iconSlotLayer.addSublayer(outgoing)
         stage.setContents(icon: icon, accent: accent)
         CATransaction.commit()
 
@@ -395,8 +399,8 @@ final class SpotlightTransitionAnimator {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         stage.container.opacity = 1.0
-        stage.container.mask = slotMask
-        stage.container.addSublayer(outgoing)
+        stage.iconSlotLayer.mask = slotMask
+        stage.iconSlotLayer.addSublayer(outgoing)
         stage.setContents(icon: icon, accent: accent)
         CATransaction.commit()
 

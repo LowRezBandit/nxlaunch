@@ -8,28 +8,13 @@ final class StarfieldRenderer: ScreensaverRenderer {
         let layer: CALayer
         let fadeLayer: CALayer
         var itemIndex: Int
-        var x: CGFloat
-        var y: CGFloat
-        var z: CGFloat
-        let speed: CGFloat
-    }
-
-    private struct DustStar {
-        let layer: CALayer
-        var x: CGFloat
-        var y: CGFloat
-        var z: CGFloat
-        let speed: CGFloat
-        let peakOpacity: Float
+        var remaining: CFTimeInterval
     }
 
     let rootLayer = CALayer()
-    var showsSpotlightStage: Bool {
-        false
-    }
 
     private var nodes: [Node] = []
-    private var dustStars: [DustStar] = []
+    private var dustStarLayers: [CALayer] = []
     private var deck: [Int] = []
 
     private static let spawnZ: CGFloat = 2.4
@@ -43,7 +28,9 @@ final class StarfieldRenderer: ScreensaverRenderer {
         CATransaction.setDisableActions(true)
         clear()
 
-        buildDustStars()
+        let w = max(bounds.width, 1280)
+        let h = max(bounds.height, 800)
+        buildDustStars(width: w, height: h)
 
         let count = 26
         let baseSide: CGFloat = 88
@@ -58,6 +45,7 @@ final class StarfieldRenderer: ScreensaverRenderer {
 
             let fadeLayer = CALayer()
             fadeLayer.frame = starLayer.bounds
+            fadeLayer.backgroundColor = Theme.background.cgColor
             starLayer.addSublayer(fadeLayer)
 
             let itemIndex = nextDeckIndex(itemCount: items.count)
@@ -68,27 +56,29 @@ final class StarfieldRenderer: ScreensaverRenderer {
             }
 
             let coords = randomDirection()
+            let speed = CGFloat.random(in: 0.14 ... 0.22)
             let initialZ = CGFloat(i + 1) / CGFloat(count) * 2.25 + 0.15
+            let duration = Double((Self.spawnZ - 0.08) / speed)
+            let timeOffset = Double((Self.spawnZ - min(max(initialZ, 0.08), Self.spawnZ)) / speed)
             rootLayer.addSublayer(starLayer)
+            attachIconAnimation(
+                to: starLayer,
+                fadeLayer: fadeLayer,
+                coords: coords,
+                duration: duration,
+                timeOffset: timeOffset,
+                width: w,
+                height: h
+            )
             nodes.append(
                 Node(
                     layer: starLayer,
                     fadeLayer: fadeLayer,
                     itemIndex: itemIndex,
-                    x: coords.x,
-                    y: coords.y,
-                    z: initialZ,
-                    speed: CGFloat.random(in: 0.14 ... 0.22)
+                    remaining: max(0.05, duration - timeOffset)
                 )
             )
         }
-        step(
-            dt: 0,
-            width: max(bounds.width, 1280),
-            height: max(bounds.height, 800),
-            items: items,
-            resolvedIcons: resolvedIcons
-        )
         CATransaction.commit()
     }
 
@@ -119,42 +109,63 @@ final class StarfieldRenderer: ScreensaverRenderer {
         items: [ScreensaverGameItem],
         resolvedIcons: [Int: NSImage]
     ) {
-        let cx = width * 0.5
-        let cy = height * 0.5
-        let spread = min(width, height) * 0.52
+        let spawnZ = Self.spawnZ
+        let endZ: CGFloat = 0.08
+        var needsCommit = false
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        for idx in nodes.indices {
+            nodes[idx].remaining -= dt
+            guard nodes[idx].remaining <= 0 else { continue }
+            if !needsCommit {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                needsCommit = true
+            }
+            if !items.isEmpty {
+                let nextItem = nextDeckIndex(itemCount: items.count)
+                nodes[idx].itemIndex = nextItem
+                nodes[idx].layer.contents = resolvedIcons[nextItem]
+            }
+            let coords = randomDirection()
+            let speed = CGFloat.random(in: 0.14 ... 0.22)
+            let duration = Double((spawnZ - endZ) / speed)
+            nodes[idx].remaining = duration
+            attachIconAnimation(
+                to: nodes[idx].layer,
+                fadeLayer: nodes[idx].fadeLayer,
+                coords: coords,
+                duration: duration,
+                timeOffset: 0,
+                width: width,
+                height: height
+            )
+        }
 
-        stepDustStars(dt: dt, cx: cx, cy: cy, width: width, height: height, spread: spread)
-        stepIconNodes(
-            dt: dt,
-            cx: cx,
-            cy: cy,
-            width: width,
-            height: height,
-            spread: spread,
-            items: items,
-            resolvedIcons: resolvedIcons
-        )
-
-        CATransaction.commit()
+        if needsCommit {
+            CATransaction.commit()
+        }
     }
 
     func clear() {
-        for dust in dustStars {
-            dust.layer.removeFromSuperlayer()
+        for layer in dustStarLayers {
+            layer.removeFromSuperlayer()
         }
         for star in nodes {
             star.layer.removeFromSuperlayer()
         }
-        dustStars.removeAll()
+        dustStarLayers.removeAll()
         nodes.removeAll()
         deck.removeAll()
     }
 
-    private func buildDustStars() {
+    private func buildDustStars(width: CGFloat, height: CGFloat) {
         let dustCount = 42
+        let spawnZ = Self.spawnZ
+        let endZ: CGFloat = 0.06
+        let cx = width * 0.5
+        let cy = height * 0.5
+        let spread = min(width, height) * 0.52
+
         for i in 0 ..< dustCount {
             let size = CGFloat.random(in: 1.0 ... 1.9)
             let layer = CALayer()
@@ -162,106 +173,159 @@ final class StarfieldRenderer: ScreensaverRenderer {
             layer.cornerRadius = size * 0.5
             layer.backgroundColor = NSColor(white: 0.96, alpha: 1.0).cgColor
             layer.zPosition = -1
+
             let coords = randomDirection(minRadius: 0.08, maxRadius: 1.15)
+            let speed = CGFloat.random(in: 0.20 ... 0.38)
+            let peakOpacity = Float.random(in: 0.08 ... 0.22)
+            let duration = Double((spawnZ - endZ) / speed)
             let initialZ = CGFloat(i + 1) / CGFloat(dustCount) * 2.25 + 0.12
+            let timeOffset = Double((spawnZ - min(max(initialZ, endZ), spawnZ)) / speed)
+            let angle = atan2(coords.y, coords.x)
+
+            let samples = 48
+            var positions: [NSValue] = []
+            var opacities: [NSNumber] = []
+            var transforms: [NSValue] = []
+            var keyTimes: [NSNumber] = []
+            positions.reserveCapacity(samples + 1)
+            opacities.reserveCapacity(samples + 1)
+            transforms.reserveCapacity(samples + 1)
+            keyTimes.reserveCapacity(samples + 1)
+
+            for s in 0 ... samples {
+                let progress = CGFloat(s) / CGFloat(samples)
+                let curZ = spawnZ + (endZ - spawnZ) * progress
+                let invZ = 1.0 / curZ
+                let px = cx + (coords.x * invZ) * spread
+                let py = cy + (coords.y * invZ) * spread
+                let fadeIn = Float(min(max((spawnZ - curZ) / 0.65, 0), 1))
+                let fadeOut = Float(min(max((curZ - 0.06) / 0.24, 0), 1))
+                let stretch = 1.0 + max(0, (1.0 - curZ) * 1.4)
+                var transform = CATransform3DMakeRotation(angle, 0, 0, 1)
+                transform = CATransform3DScale(transform, stretch, 1.0, 1.0)
+
+                keyTimes.append(NSNumber(value: Double(progress)))
+                positions.append(NSValue(point: NSPoint(x: px, y: py)))
+                opacities.append(NSNumber(value: peakOpacity * fadeIn * fadeOut))
+                transforms.append(NSValue(caTransform3D: transform))
+            }
+
+            let posAnim = CAKeyframeAnimation(keyPath: "position")
+            posAnim.calculationMode = .linear
+            posAnim.values = positions
+            posAnim.keyTimes = keyTimes
+
+            let opAnim = CAKeyframeAnimation(keyPath: "opacity")
+            opAnim.calculationMode = .linear
+            opAnim.values = opacities
+            opAnim.keyTimes = keyTimes
+
+            let tfAnim = CAKeyframeAnimation(keyPath: "transform")
+            tfAnim.calculationMode = .linear
+            tfAnim.values = transforms
+            tfAnim.keyTimes = keyTimes
+
+            let group = CAAnimationGroup()
+            group.timingFunction = CAMediaTimingFunction(name: .linear)
+            group.animations = [posAnim, opAnim, tfAnim]
+            group.duration = duration
+            group.repeatCount = .infinity
+            group.timeOffset = timeOffset
+            group.isRemovedOnCompletion = false
+            layer.add(group, forKey: "dustWarp")
+
             rootLayer.addSublayer(layer)
-            dustStars.append(
-                DustStar(
-                    layer: layer,
-                    x: coords.x,
-                    y: coords.y,
-                    z: initialZ,
-                    speed: CGFloat.random(in: 0.20 ... 0.38),
-                    peakOpacity: Float.random(in: 0.08 ... 0.22)
-                )
-            )
+            dustStarLayers.append(layer)
         }
     }
 
-    private func stepDustStars(
-        dt: CFTimeInterval,
-        cx: CGFloat,
-        cy: CGFloat,
+    private func attachIconAnimation(
+        to layer: CALayer,
+        fadeLayer: CALayer,
+        coords: CGPoint,
+        duration: CFTimeInterval,
+        timeOffset: CFTimeInterval,
         width: CGFloat,
-        height: CGFloat,
-        spread: CGFloat
+        height: CGFloat
     ) {
         let spawnZ = Self.spawnZ
-        for idx in dustStars.indices {
-            dustStars[idx].z -= dustStars[idx].speed * dt
-            let z = dustStars[idx].z
-            let px = cx + (dustStars[idx].x / max(z, 0.01)) * spread
-            let py = cy + (dustStars[idx].y / max(z, 0.01)) * spread
+        let endZ: CGFloat = 0.08
+        let cx = width * 0.5
+        let cy = height * 0.5
+        let spread = min(width, height) * 0.52
+        let samples = 120
 
-            if z <= 0.06 || px < -16 || px > width + 16 || py < -16 || py > height + 16 {
-                let coords = randomDirection(minRadius: 0.08, maxRadius: 1.15)
-                dustStars[idx].x = coords.x
-                dustStars[idx].y = coords.y
-                dustStars[idx].z = spawnZ
-            }
+        var positions: [NSValue] = []
+        var transforms: [NSValue] = []
+        var opacities: [NSNumber] = []
+        var zPositions: [NSNumber] = []
+        var fadeOpacities: [NSNumber] = []
+        var keyTimes: [NSNumber] = []
+        positions.reserveCapacity(samples + 1)
+        transforms.reserveCapacity(samples + 1)
+        opacities.reserveCapacity(samples + 1)
+        zPositions.reserveCapacity(samples + 1)
+        fadeOpacities.reserveCapacity(samples + 1)
+        keyTimes.reserveCapacity(samples + 1)
 
-            let curZ = dustStars[idx].z
-            let curPx = cx + (dustStars[idx].x / curZ) * spread
-            let curPy = cy + (dustStars[idx].y / curZ) * spread
-            let fadeIn = Float(min(max((spawnZ - curZ) / 0.65, 0), 1))
-            let fadeOut = Float(min(max((curZ - 0.06) / 0.24, 0), 1))
-            let stretch = 1.0 + max(0, (1.0 - curZ) * 1.4)
-            let angle = atan2(dustStars[idx].y, dustStars[idx].x)
+        for s in 0 ... samples {
+            let progress = CGFloat(s) / CGFloat(samples)
+            let curZ = spawnZ + (endZ - spawnZ) * progress
+            let invZ = 1.0 / curZ
+            let px = cx + (coords.x * invZ) * spread
+            let py = cy + (coords.y * invZ) * spread
+            let scale = 0.62 * invZ
+            let fadeIn = Float(min(max((spawnZ - curZ) / 0.75, 0), 1))
+            let nearFade = Float(min(max((curZ - 0.08) / 0.22, 0), 1))
+            let fadeAlpha = Float(min(max((curZ - 0.18) / 1.45, 0), 0.90))
 
-            var transform = CATransform3DMakeRotation(angle, 0, 0, 1)
-            transform = CATransform3DScale(transform, stretch, 1.0, 1.0)
-
-            dustStars[idx].layer.position = CGPoint(x: curPx, y: curPy)
-            dustStars[idx].layer.opacity = dustStars[idx].peakOpacity * fadeIn * fadeOut
-            dustStars[idx].layer.transform = transform
+            keyTimes.append(NSNumber(value: Double(progress)))
+            positions.append(NSValue(point: NSPoint(x: px, y: py)))
+            transforms.append(NSValue(caTransform3D: CATransform3DMakeScale(scale, scale, 1)))
+            opacities.append(NSNumber(value: fadeIn * nearFade))
+            zPositions.append(NSNumber(value: Double(spawnZ + 0.1 - curZ)))
+            fadeOpacities.append(NSNumber(value: fadeAlpha))
         }
-    }
 
-    private func stepIconNodes(
-        dt: CFTimeInterval,
-        cx: CGFloat,
-        cy: CGFloat,
-        width: CGFloat,
-        height: CGFloat,
-        spread: CGFloat,
-        items: [ScreensaverGameItem],
-        resolvedIcons: [Int: NSImage]
-    ) {
-        let spawnZ = Self.spawnZ
-        for idx in nodes.indices {
-            nodes[idx].z -= nodes[idx].speed * dt
-            let z = nodes[idx].z
-            let px = cx + (nodes[idx].x / max(z, 0.01)) * spread
-            let py = cy + (nodes[idx].y / max(z, 0.01)) * spread
-            let scale = 0.62 / max(z, 0.05)
-            let half = (nodes[idx].layer.bounds.width * scale) * 0.5
+        let posAnim = CAKeyframeAnimation(keyPath: "position")
+        posAnim.calculationMode = .linear
+        posAnim.values = positions
+        posAnim.keyTimes = keyTimes
 
-            if z <= 0.05 || px < -half || px > width + half || py < -half || py > height + half {
-                let coords = randomDirection()
-                nodes[idx].x = coords.x
-                nodes[idx].y = coords.y
-                nodes[idx].z = spawnZ
-                if !items.isEmpty {
-                    let nextItem = nextDeckIndex(itemCount: items.count)
-                    nodes[idx].itemIndex = nextItem
-                    nodes[idx].layer.contents = resolvedIcons[nextItem]
-                }
-            }
+        let tfAnim = CAKeyframeAnimation(keyPath: "transform")
+        tfAnim.calculationMode = .linear
+        tfAnim.values = transforms
+        tfAnim.keyTimes = keyTimes
 
-            let curZ = nodes[idx].z
-            let curPx = cx + (nodes[idx].x / curZ) * spread
-            let curPy = cy + (nodes[idx].y / curZ) * spread
-            let curScale = 0.62 / curZ
-            let fadeInOpacity = Float(min(max((spawnZ - curZ) / 0.75, 0), 1))
-            let nearFadeOpacity = Float(min(max((curZ - 0.08) / 0.22, 0), 1))
-            let fadeAlpha = min(max((curZ - 0.18) / 1.45, 0), 0.90)
+        let opAnim = CAKeyframeAnimation(keyPath: "opacity")
+        opAnim.calculationMode = .linear
+        opAnim.values = opacities
+        opAnim.keyTimes = keyTimes
 
-            nodes[idx].layer.position = CGPoint(x: curPx, y: curPy)
-            nodes[idx].layer.setAffineTransform(CGAffineTransform(scaleX: curScale, y: curScale))
-            nodes[idx].layer.opacity = fadeInOpacity * nearFadeOpacity
-            nodes[idx].layer.zPosition = CGFloat(spawnZ + 0.1 - curZ)
-            nodes[idx].fadeLayer.backgroundColor = Theme.background.withAlphaComponent(fadeAlpha).cgColor
-        }
+        let zAnim = CAKeyframeAnimation(keyPath: "zPosition")
+        zAnim.calculationMode = .linear
+        zAnim.values = zPositions
+        zAnim.keyTimes = keyTimes
+
+        let group = CAAnimationGroup()
+        group.timingFunction = CAMediaTimingFunction(name: .linear)
+        group.animations = [posAnim, tfAnim, opAnim, zAnim]
+        group.duration = duration
+        group.timeOffset = timeOffset
+        group.fillMode = .forwards
+        group.isRemovedOnCompletion = false
+        layer.add(group, forKey: "iconWarp")
+
+        let fadeAnim = CAKeyframeAnimation(keyPath: "opacity")
+        fadeAnim.calculationMode = .linear
+        fadeAnim.timingFunction = CAMediaTimingFunction(name: .linear)
+        fadeAnim.values = fadeOpacities
+        fadeAnim.keyTimes = keyTimes
+        fadeAnim.duration = duration
+        fadeAnim.timeOffset = timeOffset
+        fadeAnim.fillMode = .forwards
+        fadeAnim.isRemovedOnCompletion = false
+        fadeLayer.add(fadeAnim, forKey: "iconDepthFade")
     }
 
     private func nextDeckIndex(itemCount: Int) -> Int {

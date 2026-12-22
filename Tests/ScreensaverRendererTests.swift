@@ -22,8 +22,8 @@ struct ScreensaverRendererTests {
     @MainActor
     @Test("Spotlight stage visibility flags match renderer design")
     func spotlightStageVisibility() {
-        #expect(!StarfieldRenderer().showsSpotlightStage)
-        #expect(!MosaicWallRenderer().showsSpotlightStage)
+        #expect(StarfieldRenderer().showsSpotlightStage)
+        #expect(MosaicWallRenderer().showsSpotlightStage)
         #expect(ConstellationRenderer().showsSpotlightStage)
         #expect(AttractModeRenderer().showsSpotlightStage)
         #expect(PixelDustRenderer().showsSpotlightStage)

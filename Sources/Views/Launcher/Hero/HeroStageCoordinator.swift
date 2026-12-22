@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-enum HeroFocusZone {
+enum HeroFocusZone: Equatable {
     case actions(Int)
     case readMore
     case screenshots(Int)

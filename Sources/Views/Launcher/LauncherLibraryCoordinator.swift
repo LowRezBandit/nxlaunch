@@ -241,6 +241,7 @@ final class LauncherLibraryCoordinator {
     func setOnlineMetadataEnabled(_ enabled: Bool) {
         let heroStage = hooks.heroStage()
         let homeShelf = hooks.homeShelf()
+        guard heroStage.onlineMetadataEnabled != enabled else { return }
         heroStage.onlineMetadataEnabled = enabled
         heroStage.resetActiveTitle()
         if !enabled {

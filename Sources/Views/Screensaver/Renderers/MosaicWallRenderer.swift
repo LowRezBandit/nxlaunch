@@ -8,6 +8,7 @@ final class MosaicWallRenderer: ScreensaverRenderer {
         let container: CALayer
         let iconLayer: CALayer
         let tintLayer: CALayer
+        let borderLayer: CALayer
         let row: Int
         let col: Int
         var itemIndex: Int
@@ -15,12 +16,11 @@ final class MosaicWallRenderer: ScreensaverRenderer {
         var flipProgress: CGFloat
         var flipSwapped: Bool
         var pendingItemIndex: Int?
+        var isActive: Bool = false
+        var lastAccentCG: CGColor?
     }
 
     let rootLayer = CALayer()
-    var showsSpotlightStage: Bool {
-        false
-    }
 
     private let perspectiveLayer = CALayer()
     private let wallLayer = CALayer()
@@ -35,6 +35,7 @@ final class MosaicWallRenderer: ScreensaverRenderer {
     private var rippleColor: NSColor?
 
     private static let flipDuration: CGFloat = 0.70
+    private static let restingTintOpacity: Float = 0.38
 
     init() {
         var perspective = CATransform3DIdentity
@@ -59,6 +60,8 @@ final class MosaicWallRenderer: ScreensaverRenderer {
         rootLayer.frame = bounds
         perspectiveLayer.frame = bounds
         scrimLayer.frame = bounds
+        scrimLayer.shouldRasterize = true
+        scrimLayer.rasterizationScale = NSScreen.main?.backingScaleFactor ?? 2.0
     }
 
     func build(in context: ScreensaverRenderContext) {
@@ -140,8 +143,6 @@ final class MosaicWallRenderer: ScreensaverRenderer {
                 iconLayer.masksToBounds = true
                 iconLayer.contentsGravity = .resizeAspectFill
                 iconLayer.backgroundColor = Theme.surface.cgColor
-                iconLayer.borderWidth = 2
-                iconLayer.borderColor = NSColor.clear.cgColor
 
                 let itemIndex = nextRandomIndex(row: row, col: col)
                 assignedIndices.append(itemIndex)
@@ -153,8 +154,17 @@ final class MosaicWallRenderer: ScreensaverRenderer {
 
                 let tintLayer = CALayer()
                 tintLayer.frame = iconLayer.bounds
-                tintLayer.backgroundColor = Theme.background.withAlphaComponent(0.38).cgColor
+                tintLayer.backgroundColor = Theme.background.cgColor
+                tintLayer.opacity = Self.restingTintOpacity
                 iconLayer.addSublayer(tintLayer)
+
+                let borderLayer = CALayer()
+                borderLayer.frame = iconLayer.bounds
+                borderLayer.cornerRadius = cornerRadius
+                borderLayer.cornerCurve = .continuous
+                borderLayer.borderWidth = 2
+                borderLayer.opacity = 0
+                iconLayer.addSublayer(borderLayer)
 
                 container.addSublayer(iconLayer)
                 wallLayer.addSublayer(container)
@@ -164,6 +174,7 @@ final class MosaicWallRenderer: ScreensaverRenderer {
                         container: container,
                         iconLayer: iconLayer,
                         tintLayer: tintLayer,
+                        borderLayer: borderLayer,
                         row: row,
                         col: col,
                         itemIndex: itemIndex,
@@ -319,18 +330,24 @@ final class MosaicWallRenderer: ScreensaverRenderer {
                 }
                 tiles[idx].container.transform = transform
                 tiles[idx].container.zPosition = combinedGlow * 20
-                tiles[idx].container.shadowColor = accent.cgColor
+                let accentCG = accent.cgColor
+                if tiles[idx].lastAccentCG !== accentCG {
+                    tiles[idx].lastAccentCG = accentCG
+                    tiles[idx].container.shadowColor = accentCG
+                    tiles[idx].borderLayer.borderColor = accentCG
+                }
                 tiles[idx].container.shadowOpacity = Float(0.68 * combinedGlow)
-                tiles[idx].iconLayer.borderColor = accent.withAlphaComponent(0.90 * combinedGlow).cgColor
-                let tintAlpha = 0.38 * (1.0 - combinedGlow)
-                tiles[idx].tintLayer.backgroundColor =
-                    Theme.background.withAlphaComponent(tintAlpha).cgColor
-            } else if tiles[idx].container.zPosition != 0 {
+                tiles[idx].borderLayer.opacity = Float(0.90 * combinedGlow)
+                tiles[idx].tintLayer.opacity = Self.restingTintOpacity * Float(1.0 - combinedGlow)
+                tiles[idx].isActive = true
+            } else if tiles[idx].isActive {
+                tiles[idx].isActive = false
+                tiles[idx].lastAccentCG = nil
                 tiles[idx].container.transform = CATransform3DIdentity
                 tiles[idx].container.zPosition = 0
                 tiles[idx].container.shadowOpacity = 0
-                tiles[idx].iconLayer.borderColor = NSColor.clear.cgColor
-                tiles[idx].tintLayer.backgroundColor = Theme.background.withAlphaComponent(0.38).cgColor
+                tiles[idx].borderLayer.opacity = 0
+                tiles[idx].tintLayer.opacity = Self.restingTintOpacity
             }
         }
         CATransaction.commit()

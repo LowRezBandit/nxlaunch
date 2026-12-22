@@ -8,7 +8,7 @@ enum NavDirection {
     case down
 }
 
-struct ControllerGlyphs {
+struct ControllerGlyphs: Equatable {
     var a: String = "a.circle"
     var b: String = "b.circle"
     var y: String = "y.circle"

@@ -13,18 +13,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
     private struct MoteNode {
         let layer: CALayer
         let glowLayer: CALayer?
-        var x: CGFloat
-        var y: CGFloat
-        var vx: CGFloat
-        var vy: CGFloat
-        var age: CFTimeInterval
-        let lifetime: CFTimeInterval
-        let peakOpacity: Float
         let colorRole: ColorRole
-        let rotationSpeed: CGFloat
-        let rotationPhase: CGFloat
-        let shimmers: Bool
-        let shimmerPhase: Double
     }
 
     let rootLayer = CALayer()
@@ -111,30 +100,37 @@ final class PixelDustRenderer: ScreensaverRenderer {
             let lifetime = TimeInterval.random(in: 11 ... 18)
             let startX = CGFloat.random(in: 0 ... w)
             let startY = CGFloat.random(in: 0 ... (h * 0.75))
+            let vx = CGFloat.random(in: -8 ... 8)
+            let initialAge = TimeInterval(i) / TimeInterval(count) * lifetime
+            let rotSign: CGFloat = i.isMultiple(of: 2) ? 1.0 : -1.0
+            let rotationSpeed = rotSign * CGFloat.random(in: 0.12 ... 0.32)
+            let rotationPhase = CGFloat.random(in: 0 ... (.pi * 2))
+            let shimmers = Int.random(in: 0 ..< 10) < 3
+            let shimmerPhase = Double.random(in: 0 ... (.pi * 2))
+
             moteLayer.position = CGPoint(x: startX, y: startY)
+            Self.attachMotionAnimation(
+                to: moteLayer,
+                start: CGPoint(x: startX, y: startY),
+                velocity: CGVector(dx: vx, dy: vy),
+                lifetime: lifetime,
+                initialAge: initialAge,
+                peakOpacity: peakOpacity,
+                rotationPhase: rotationPhase,
+                rotationSpeed: rotationSpeed,
+                shimmers: shimmers,
+                shimmerPhase: shimmerPhase
+            )
             rootLayer.addSublayer(moteLayer)
 
-            let rotSign: CGFloat = i.isMultiple(of: 2) ? 1.0 : -1.0
             nodes.append(
                 MoteNode(
                     layer: moteLayer,
                     glowLayer: glowLayer,
-                    x: startX,
-                    y: startY,
-                    vx: CGFloat.random(in: -8 ... 8),
-                    vy: vy,
-                    age: TimeInterval(i) / TimeInterval(count) * lifetime,
-                    lifetime: lifetime,
-                    peakOpacity: peakOpacity,
-                    colorRole: role,
-                    rotationSpeed: rotSign * CGFloat.random(in: 0.12 ... 0.32),
-                    rotationPhase: CGFloat.random(in: 0 ... (.pi * 2)),
-                    shimmers: Int.random(in: 0 ..< 10) < 3,
-                    shimmerPhase: Double.random(in: 0 ... (.pi * 2))
+                    colorRole: role
                 )
             )
         }
-        step(dt: 0, width: w, height: h)
         CATransaction.commit()
     }
 
@@ -182,41 +178,62 @@ final class PixelDustRenderer: ScreensaverRenderer {
     }
 
     func step(dt: CFTimeInterval, width: CGFloat, height: CGFloat) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for idx in nodes.indices {
-            nodes[idx].age += dt
-            if nodes[idx].age >= nodes[idx].lifetime {
-                nodes[idx].age = 0
-                nodes[idx].x = CGFloat.random(in: 0 ... width)
-                nodes[idx].y = CGFloat.random(in: 0 ... (height * 0.75))
-                let role = nodes[idx].colorRole
-                if role != .neutral {
-                    let nsColor = resolvedColor(for: role)
-                    nodes[idx].layer.backgroundColor = nsColor.cgColor
-                    nodes[idx].glowLayer?.contents = glowCache.sprite(for: nsColor)
-                }
+        // Motion, rotation, and opacity are driven entirely by repeating GPU CAAnimationGroups.
+    }
+
+    private static func attachMotionAnimation(
+        to layer: CALayer,
+        start: CGPoint,
+        velocity: CGVector,
+        lifetime: CFTimeInterval,
+        initialAge: CFTimeInterval,
+        peakOpacity: Float,
+        rotationPhase: CGFloat,
+        rotationSpeed: CGFloat,
+        shimmers: Bool,
+        shimmerPhase: Double
+    ) {
+        let end = CGPoint(
+            x: start.x + velocity.dx * CGFloat(lifetime),
+            y: start.y + velocity.dy * CGFloat(lifetime)
+        )
+        let position = CABasicAnimation(keyPath: "position")
+        position.fromValue = start
+        position.toValue = end
+
+        let rotation = CABasicAnimation(keyPath: "transform.rotation.z")
+        rotation.fromValue = rotationPhase
+        rotation.toValue = rotationPhase + rotationSpeed * CGFloat(lifetime)
+
+        let opacity = CAKeyframeAnimation(keyPath: "opacity")
+        if shimmers {
+            let steps = 12
+            var keyTimes: [NSNumber] = []
+            var values: [Float] = []
+            keyTimes.reserveCapacity(steps + 1)
+            values.reserveCapacity(steps + 1)
+            for step in 0 ... steps {
+                let t = Double(step) / Double(steps)
+                let fadeIn = min(t / 0.14, 1.0)
+                let fadeOut = max(min((1.0 - t) / 0.22, 1.0), 0.0)
+                let shimmer = Float(0.68 + 0.32 * (0.5 + 0.5 * sin(t * lifetime * 2.8 + shimmerPhase)))
+                keyTimes.append(NSNumber(value: t))
+                values.append(peakOpacity * Float(fadeIn * fadeOut) * shimmer)
             }
-
-            nodes[idx].x += nodes[idx].vx * dt
-            nodes[idx].y += nodes[idx].vy * dt
-
-            let t = nodes[idx].age / nodes[idx].lifetime
-            let fadeIn = min(t / 0.14, 1.0)
-            let fadeOut = max(min((1.0 - t) / 0.22, 1.0), 0.0)
-            let shimmer: Float = if nodes[idx].shimmers {
-                Float(0.68 + 0.32 * (0.5 + 0.5 * sin(nodes[idx].age * 2.8 + nodes[idx].shimmerPhase)))
-            } else {
-                1.0
-            }
-            let opacity = nodes[idx].peakOpacity * Float(fadeIn * fadeOut) * shimmer
-            let angle = CGFloat(nodes[idx].age) * nodes[idx].rotationSpeed + nodes[idx].rotationPhase
-
-            nodes[idx].layer.position = CGPoint(x: nodes[idx].x, y: nodes[idx].y)
-            nodes[idx].layer.transform = CATransform3DMakeRotation(angle, 0, 0, 1)
-            nodes[idx].layer.opacity = opacity
+            opacity.keyTimes = keyTimes
+            opacity.values = values
+        } else {
+            opacity.keyTimes = [0.0, 0.14, 0.78, 1.0]
+            opacity.values = [0.0, peakOpacity, peakOpacity, 0.0]
         }
-        CATransaction.commit()
+
+        let group = CAAnimationGroup()
+        group.animations = [position, rotation, opacity]
+        group.duration = lifetime
+        group.repeatCount = .infinity
+        group.timeOffset = initialAge
+        group.isRemovedOnCompletion = false
+        layer.add(group, forKey: "moteMotion")
     }
 
     func clear() {

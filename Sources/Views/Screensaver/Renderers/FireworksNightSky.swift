@@ -4,15 +4,8 @@ import QuartzCore
 /// Subtle twinkling starfield positioned in the upper dark sky above the sunset glow.
 @MainActor
 final class FireworksNightSky {
-    private struct Star {
-        let layer: CALayer
-        var x: CGFloat
-        let y: CGFloat
-        let driftSpeed: CGFloat
-    }
-
     let container = CALayer()
-    private var stars: [Star] = []
+    private var stars: [CALayer] = []
     private var lastBounds: CGRect = .zero
     private var lastMinYFraction: CGFloat = 0.35
 
@@ -27,6 +20,7 @@ final class FireworksNightSky {
         for _ in 0 ..< count {
             let size = CGFloat.random(in: 1.2 ... 2.3)
             let baseOpacity = Float.random(in: 0.14 ... 0.42)
+            let driftSpeed = CGFloat.random(in: 1.2 ... 2.4)
             let layer = CALayer()
             layer.bounds = CGRect(x: 0, y: 0, width: size, height: size)
             layer.cornerRadius = size * 0.5
@@ -37,7 +31,7 @@ final class FireworksNightSky {
             layer.position = CGPoint(x: posX, y: posY)
             layer.opacity = baseOpacity
 
-            // GPU-driven repeating twinkle eliminates per-frame CPU sin() updates across all sky styles.
+            // GPU-driven repeating twinkle and horizontal drift eliminate all per-frame CPU updates.
             let twinkle = CABasicAnimation(keyPath: "opacity")
             twinkle.fromValue = baseOpacity * 0.16
             twinkle.toValue = baseOpacity
@@ -48,15 +42,19 @@ final class FireworksNightSky {
             twinkle.beginTime = CACurrentMediaTime() - Double.random(in: 0 ... 4.0)
             layer.add(twinkle, forKey: "starTwinkle")
 
+            let driftDistance = width + 8
+            let driftDuration = Double(driftDistance / driftSpeed)
+            let drift = CABasicAnimation(keyPath: "position.x")
+            drift.fromValue = CGFloat(-4)
+            drift.toValue = width + 4
+            drift.duration = driftDuration
+            drift.repeatCount = .infinity
+            drift.timeOffset = Double((posX + 4) / driftSpeed)
+            drift.isRemovedOnCompletion = false
+            layer.add(drift, forKey: "starDrift")
+
             container.addSublayer(layer)
-            stars.append(
-                Star(
-                    layer: layer,
-                    x: posX,
-                    y: posY,
-                    driftSpeed: CGFloat.random(in: 1.2 ... 2.4)
-                )
-            )
+            stars.append(layer)
         }
     }
 
@@ -66,21 +64,12 @@ final class FireworksNightSky {
     }
 
     func step(now: CFTimeInterval, dt: CGFloat) {
-        let width = max(lastBounds.width, 1280)
-        for idx in stars.indices {
-            var star = stars[idx]
-            star.x += star.driftSpeed * dt
-            if star.x > width + 4 {
-                star.x = -4
-            }
-            star.layer.position = CGPoint(x: star.x, y: star.y)
-            stars[idx] = star
-        }
+        // Twinkle and drift are driven entirely by GPU CoreAnimation animations.
     }
 
     func clear() {
         for star in stars {
-            star.layer.removeFromSuperlayer()
+            star.removeFromSuperlayer()
         }
         stars.removeAll()
         container.sublayers?.forEach { $0.removeFromSuperlayer() }

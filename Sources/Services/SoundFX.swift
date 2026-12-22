@@ -38,7 +38,7 @@ enum SoundFX {
     }
 
     private static let logger = Logger(subsystem: "com.nxnative.launch", category: "SoundFX")
-    @MainActor private static let engine = SoundEngine()
+    private static let engine = SoundEngine()
     @MainActor private static var lastScrollAt: TimeInterval = 0
 
     @MainActor
@@ -49,23 +49,24 @@ enum SoundFX {
             guard now - lastScrollAt >= 0.095 else { return }
             lastScrollAt = now
         }
-        engine.play(cue)
+        Task(priority: .userInteractive) {
+            await engine.play(cue)
+        }
     }
 
     @MainActor
     static func stop(_ cue: SoundCue) {
-        engine.stop(cue)
+        Task(priority: .userInteractive) {
+            await engine.stop(cue)
+        }
     }
 
-    @MainActor
-    private final class SoundEngine {
+    private actor SoundEngine {
         private var players: [SoundCue: AVAudioPlayer] = [:]
-
-        init() {
-            loadPlayers()
-        }
+        private var didLoad = false
 
         func play(_ cue: SoundCue) {
+            ensureLoaded()
             guard let player = players[cue] else { return }
             if player.isPlaying {
                 player.stop()
@@ -78,7 +79,9 @@ enum SoundFX {
             players[cue]?.stop()
         }
 
-        private func loadPlayers() {
+        private func ensureLoaded() {
+            guard !didLoad else { return }
+            didLoad = true
             for cue in SoundCue.allCases {
                 guard let url = Bundle.main.url(
                     forResource: cue.rawValue,

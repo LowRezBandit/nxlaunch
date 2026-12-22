@@ -5,19 +5,7 @@ import QuartzCore
 final class ConstellationRenderer: ScreensaverRenderer {
     private struct FloatingNode {
         let layer: CALayer
-        let fadeLayer: CALayer
         let itemIndex: Int
-        var x: CGFloat
-        var y: CGFloat
-        let size: CGFloat
-        let speedX: CGFloat
-        let baseY: CGFloat
-        let bobAmplitude: CGFloat
-        let bobFrequency: CGFloat
-        let tiltAmplitude: CGFloat
-        let tiltFrequency: CGFloat
-        let phase: CGFloat
-        let baseDepthFade: CGFloat
     }
 
     let rootLayer = CALayer()
@@ -137,29 +125,32 @@ final class ConstellationRenderer: ScreensaverRenderer {
 
             let startX = CGFloat.random(in: -size ... (w + size))
             let baseY = CGFloat.random(in: (size * 0.7) ... (h - size * 0.7))
+            let bobFrequency = CGFloat.random(in: 0.25 ... 0.55)
+            let tiltAmplitude = CGFloat.random(in: 0.02 ... 0.052)
+            let tiltFrequency = CGFloat.random(in: 0.18 ... 0.42)
+            let phase = Double.random(in: 0 ... (2 * .pi))
+
             nodeLayer.position = CGPoint(x: startX, y: baseY)
+            Self.attachNodeAnimations(
+                nodeLayer: nodeLayer,
+                fadeLayer: fadeLayer,
+                size: size,
+                width: w,
+                startX: startX,
+                speed: speed,
+                baseY: baseY,
+                bobAmplitude: amplitude,
+                bobFrequency: bobFrequency,
+                tiltAmplitude: tiltAmplitude,
+                tiltFrequency: tiltFrequency,
+                baseDepthFade: depthFade,
+                phase: phase
+            )
             rootLayer.addSublayer(nodeLayer)
 
-            nodes.append(
-                FloatingNode(
-                    layer: nodeLayer,
-                    fadeLayer: fadeLayer,
-                    itemIndex: itemIndex,
-                    x: startX,
-                    y: baseY,
-                    size: size,
-                    speedX: speed,
-                    baseY: baseY,
-                    bobAmplitude: amplitude,
-                    bobFrequency: CGFloat.random(in: 0.25 ... 0.55),
-                    tiltAmplitude: CGFloat.random(in: 0.02 ... 0.052),
-                    tiltFrequency: CGFloat.random(in: 0.18 ... 0.42),
-                    phase: CGFloat.random(in: 0 ... (2 * .pi)),
-                    baseDepthFade: depthFade
-                )
-            )
+            nodes.append(FloatingNode(layer: nodeLayer, itemIndex: itemIndex))
         }
-        stepMist(now: CACurrentMediaTime(), width: w, height: h)
+        attachMistAnimations(width: w, height: h)
         CATransaction.commit()
     }
 
@@ -195,35 +186,11 @@ final class ConstellationRenderer: ScreensaverRenderer {
     }
 
     func step(frame: ScreensaverFrameContext) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        nightSky.step(now: frame.now, dt: CGFloat(min(frame.dt, 0.05)))
-        step(now: frame.now, dt: frame.dt, width: frame.width, height: frame.height)
-        let breathe = 1.0 + 0.018 * sin(CGFloat(frame.now) * 0.9)
-        frame.spotlightStage.container.setAffineTransform(CGAffineTransform(scaleX: breathe, y: breathe))
-        CATransaction.commit()
+        // Night sky, floating nodes, and mist blobs are driven entirely by GPU CoreAnimation animations.
     }
 
     func step(now: CFTimeInterval, dt: CFTimeInterval, width: CGFloat, height: CGFloat) {
-        let t = CGFloat(now)
-        for idx in nodes.indices {
-            nodes[idx].x += nodes[idx].speedX * dt
-            if nodes[idx].x > width + nodes[idx].size {
-                nodes[idx].x = -nodes[idx].size
-            }
-            let bob = sin(t * nodes[idx].bobFrequency + nodes[idx].phase) * nodes[idx].bobAmplitude
-            nodes[idx].y = nodes[idx].baseY + bob
-            let tilt = sin(t * nodes[idx].tiltFrequency + nodes[idx].phase) * nodes[idx].tiltAmplitude
-            nodes[idx].layer.position = CGPoint(x: nodes[idx].x, y: nodes[idx].y)
-            nodes[idx].layer.setAffineTransform(CGAffineTransform(rotationAngle: tilt))
-
-            let cloudWave =
-                0.5 + 0.5 * sin(nodes[idx].x * 0.0028 + t * 0.22 + nodes[idx].phase * 0.4)
-                    * cos(nodes[idx].y * 0.0034 - t * 0.16)
-            let mistFade = min(nodes[idx].baseDepthFade + cloudWave * 0.32, 0.94)
-            nodes[idx].fadeLayer.opacity = Float(mistFade)
-        }
-        stepMist(now: now, width: width, height: height)
+        // Floating nodes and mist blobs are driven entirely by repeating GPU CoreAnimation animations.
     }
 
     func clear() {
@@ -262,19 +229,104 @@ final class ConstellationRenderer: ScreensaverRenderer {
         ]
     }
 
-    private func stepMist(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
+    private static func attachNodeAnimations(
+        nodeLayer: CALayer,
+        fadeLayer: CALayer,
+        size: CGFloat,
+        width: CGFloat,
+        startX: CGFloat,
+        speed: CGFloat,
+        baseY: CGFloat,
+        bobAmplitude: CGFloat,
+        bobFrequency: CGFloat,
+        tiltAmplitude: CGFloat,
+        tiltFrequency: CGFloat,
+        baseDepthFade: CGFloat,
+        phase: Double
+    ) {
+        let driftDistance = width + size * 2
+        let drift = CABasicAnimation(keyPath: "position.x")
+        drift.fromValue = -size
+        drift.toValue = width + size
+        drift.duration = Double(driftDistance / speed)
+        drift.repeatCount = .infinity
+        drift.timeOffset = Double((startX + size) / speed)
+        drift.isRemovedOnCompletion = false
+        nodeLayer.add(drift, forKey: "nodeDriftX")
+
+        let ease = CAMediaTimingFunction(name: .easeInEaseOut)
+
+        let bob = CABasicAnimation(keyPath: "position.y")
+        bob.fromValue = baseY - bobAmplitude
+        bob.toValue = baseY + bobAmplitude
+        bob.duration = Double(.pi / bobFrequency)
+        bob.autoreverses = true
+        bob.repeatCount = .infinity
+        bob.timingFunction = ease
+        bob.timeOffset = phase
+        bob.isRemovedOnCompletion = false
+        nodeLayer.add(bob, forKey: "nodeBobY")
+
+        let tilt = CABasicAnimation(keyPath: "transform.rotation.z")
+        tilt.fromValue = -tiltAmplitude
+        tilt.toValue = tiltAmplitude
+        tilt.duration = Double(.pi / tiltFrequency)
+        tilt.autoreverses = true
+        tilt.repeatCount = .infinity
+        tilt.timingFunction = ease
+        tilt.timeOffset = phase * 0.8
+        tilt.isRemovedOnCompletion = false
+        nodeLayer.add(tilt, forKey: "nodeTilt")
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = Float(baseDepthFade)
+        fade.toValue = Float(min(baseDepthFade + 0.30, 0.94))
+        fade.duration = Double.random(in: 4.5 ... 8.5)
+        fade.autoreverses = true
+        fade.repeatCount = .infinity
+        fade.timingFunction = ease
+        fade.timeOffset = phase
+        fade.isRemovedOnCompletion = false
+        fadeLayer.add(fade, forKey: "nodeMistFade")
+    }
+
+    private func attachMistAnimations(width: CGFloat, height: CGFloat) {
         let anchors: [(cx: CGFloat, cy: CGFloat, fx: CGFloat, fy: CGFloat)] = [
             (0.28, 0.65, 0.09, 0.07),
             (0.68, 0.42, 0.07, 0.10),
             (0.45, 0.30, 0.11, 0.06),
             (0.78, 0.72, 0.08, 0.09),
         ]
-        let t = CGFloat(now)
+        let ease = CAMediaTimingFunction(name: .easeInEaseOut)
         for (idx, mist) in mistBlobs.enumerated() where anchors.indices.contains(idx) {
-            let a = anchors[idx]
-            let x = (a.cx + sin(t * a.fx + CGFloat(idx) * 1.5) * 0.16) * width
-            let y = (a.cy + cos(t * a.fy + CGFloat(idx) * 2.1) * 0.14) * height
-            mist.position = CGPoint(x: x, y: y)
+            let anchor = anchors[idx]
+            let centerX = anchor.cx * width
+            let centerY = anchor.cy * height
+            let ampX = 0.16 * width
+            let ampY = 0.14 * height
+            mist.position = CGPoint(x: centerX, y: centerY)
+
+            let driftX = CABasicAnimation(keyPath: "position.x")
+            driftX.fromValue = centerX - ampX
+            driftX.toValue = centerX + ampX
+            driftX.duration = Double(.pi / anchor.fx)
+            driftX.autoreverses = true
+            driftX.repeatCount = .infinity
+            driftX.timingFunction = ease
+            driftX.timeOffset = Double(idx) * 2.5
+            driftX.isRemovedOnCompletion = false
+            mist.add(driftX, forKey: "mistDriftX")
+
+            let driftY = CABasicAnimation(keyPath: "position.y")
+            driftY.fromValue = centerY - ampY
+            driftY.toValue = centerY + ampY
+            driftY.duration = Double(.pi / anchor.fy)
+            driftY.autoreverses = true
+            driftY.repeatCount = .infinity
+            driftY.timingFunction = ease
+            driftY.timeOffset = Double(idx) * 3.1
+            driftY.isRemovedOnCompletion = false
+            mist.add(driftY, forKey: "mistDriftY")
         }
     }
 }

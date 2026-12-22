@@ -6,6 +6,7 @@ import QuartzCore
 final class SpotlightStageLayer {
     let container = CALayer()
     let glowLayer = CALayer()
+    let iconSlotLayer = CALayer()
     let iconLayer = CALayer()
     private let transitionAnimator = SpotlightTransitionAnimator()
 
@@ -19,33 +20,32 @@ final class SpotlightStageLayer {
         glowLayer.zPosition = -200
         container.addSublayer(glowLayer)
 
+        container.addSublayer(iconSlotLayer)
+
         iconLayer.cornerCurve = .continuous
         iconLayer.masksToBounds = true
         iconLayer.contentsGravity = .resizeAspectFill
         iconLayer.borderWidth = 2.5
-        container.addSublayer(iconLayer)
+        iconSlotLayer.addSublayer(iconLayer)
     }
 
     func layout(in bounds: CGRect, style: ScreensaverStyle, auraLayer: CAGradientLayer) {
         let side: CGFloat =
             switch style {
-            case .constellation, .iconBounce, .starfield, .mosaicWall, .random:
+            case .iconBounce, .random:
                 min(max(bounds.width * 0.22, 180), 280)
-            case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope, .fireworks:
+            case .attractMode, .constellation, .pixelDust, .colorAura, .starfield, .mosaicWall, .waves, .kaleidoscope,
+                 .fireworks:
                 min(max(bounds.width * 0.125, 148), 184)
             }
         container.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         switch style {
-        case .constellation, .random:
+        case .random:
             container.position = CGPoint(x: bounds.width * 0.64, y: bounds.height * 0.52)
             auraLayer.type = .radial
             auraLayer.startPoint = CGPoint(x: 0.62, y: 0.48)
             auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
-        case .starfield, .mosaicWall:
-            auraLayer.type = .radial
-            auraLayer.startPoint = CGPoint(x: 0.55, y: 0.35)
-            auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
-        case .attractMode, .pixelDust, .colorAura, .waves, .kaleidoscope:
+        case .attractMode, .constellation, .pixelDust, .colorAura, .starfield, .mosaicWall, .waves, .kaleidoscope:
             container.position = CGPoint(
                 x: max(bounds.width - 56 - side * 0.5, side),
                 y: 48 + side * 0.5
@@ -82,7 +82,8 @@ final class SpotlightStageLayer {
             cornerHeight: glowLayer.cornerRadius,
             transform: nil
         )
-        iconLayer.frame = container.bounds
+        iconSlotLayer.frame = container.bounds
+        iconLayer.frame = iconSlotLayer.bounds
         iconLayer.cornerRadius = side * 0.225
     }
 

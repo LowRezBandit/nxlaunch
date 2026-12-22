@@ -647,13 +647,15 @@ final class FireworksRenderer: ScreensaverRenderer {
 
     private func spawnFlash(at origin: CGPoint, diameter: CGFloat, color: NSColor) {
         let size = diameter * 2.1
+        let lifetime: CFTimeInterval = 0.16
         let layer = CALayer()
         layer.bounds = CGRect(x: 0, y: 0, width: size, height: size)
         layer.contents = glowCache.sprite(for: color)
-        layer.opacity = 0.78
+        layer.opacity = 0.0
         layer.position = origin
+        FireworksSparkAnimator.attachFlashAnimation(to: layer, duration: lifetime)
         rootLayer.addSublayer(layer)
-        flashes.append(Flash(layer: layer, age: 0, lifetime: 0.16))
+        flashes.append(Flash(layer: layer, age: 0, lifetime: lifetime))
     }
 
     private func spawnSparks(
@@ -779,6 +781,7 @@ final class FireworksRenderer: ScreensaverRenderer {
     }
 
     private func recycleSparkLayer(_ layer: CALayer) {
+        layer.removeAllAnimations()
         layer.isHidden = true
         sparkPool.append(layer)
     }
@@ -798,6 +801,10 @@ final class FireworksRenderer: ScreensaverRenderer {
     ) {
         let layer = dequeueSparkLayer()
         let renderSize = glow ? size * 2.6 : size
+        let resolvedLifetime = Double.random(in: lifetime)
+        let peakOpacity = Float.random(in: 0.86 ... 1.0)
+        let flickerPhase = Double.random(in: 0 ... (.pi * 2))
+
         layer.bounds = CGRect(x: 0, y: 0, width: renderSize, height: renderSize)
         if glow {
             layer.cornerRadius = 0
@@ -810,8 +817,27 @@ final class FireworksRenderer: ScreensaverRenderer {
             layer.backgroundColor = color.cgColor
         }
         layer.position = origin
-        layer.opacity = 1.0
+        layer.opacity = 0.0
         layer.transform = CATransform3DIdentity
+
+        let animDuration = splitAge ?? resolvedLifetime
+        FireworksSparkAnimator.attachSparkAnimation(
+            to: layer,
+            params: .init(
+                origin: origin,
+                vx: vx,
+                vy: vy,
+                duration: animDuration,
+                lifetime: resolvedLifetime,
+                drag: drag,
+                gravity: gravity,
+                sparkDrag: Self.sparkDrag,
+                worldGravity: Self.gravity,
+                peakOpacity: peakOpacity,
+                flickersAtEnd: flickersAtEnd,
+                flickerPhase: flickerPhase
+            )
+        )
 
         sparks.append(
             Spark(
@@ -821,12 +847,12 @@ final class FireworksRenderer: ScreensaverRenderer {
                 vx: vx,
                 vy: vy,
                 age: 0,
-                lifetime: Double.random(in: lifetime),
-                peakOpacity: Float.random(in: 0.86 ... 1.0),
+                lifetime: resolvedLifetime,
+                peakOpacity: peakOpacity,
                 dragMultiplier: drag,
                 gravityMultiplier: gravity,
                 flickersAtEnd: flickersAtEnd,
-                flickerPhase: Double.random(in: 0 ... (.pi * 2)),
+                flickerPhase: flickerPhase,
                 color: color,
                 isGlow: glow,
                 cooledToColor: !glow || color == Self.whiteColor,
@@ -838,49 +864,23 @@ final class FireworksRenderer: ScreensaverRenderer {
     private func stepSparks(dt: CGFloat, frameDt: CFTimeInterval) {
         var idx = sparks.count - 1
         while idx >= 0 {
-            var spark = sparks[idx]
-            spark.age += frameDt
-            if let splitAge = spark.splitAge, spark.age >= splitAge {
-                let origin = CGPoint(x: spark.x, y: spark.y)
-                let color = spark.color
-                recycleSparkLayer(spark.layer)
+            sparks[idx].age += frameDt
+            let age = sparks[idx].age
+            if let splitAge = sparks[idx].splitAge, age >= splitAge {
+                let origin = sparks[idx].layer.presentation()?.position
+                    ?? CGPoint(x: sparks[idx].x, y: sparks[idx].y)
+                let color = sparks[idx].color
+                recycleSparkLayer(sparks[idx].layer)
                 sparks.remove(at: idx)
                 popCrossette(at: origin, color: color)
-            } else if spark.age >= spark.lifetime {
-                recycleSparkLayer(spark.layer)
+            } else if age >= sparks[idx].lifetime {
+                recycleSparkLayer(sparks[idx].layer)
                 sparks.remove(at: idx)
-            } else {
-                let dragFactor = max(0, 1 - Self.sparkDrag * spark.dragMultiplier * dt)
-                spark.vx *= dragFactor
-                spark.vy = spark.vy * dragFactor - Self.gravity * spark.gravityMultiplier * dt
-                spark.x += spark.vx * dt
-                spark.y += spark.vy * dt
-
-                let progress = spark.age / spark.lifetime
-                if !spark.cooledToColor, spark.isGlow, progress >= 0.15 {
-                    spark.cooledToColor = true
-                    spark.layer.contents = glowCache.sprite(for: spark.color)
-                }
-                let baseFade = Float(max(0, 1 - progress * progress))
-                let flicker: Float
-                if spark.flickersAtEnd, progress >= 0.58 {
-                    let wave = sin(spark.age * 34.0 + spark.flickerPhase)
-                    flicker = wave > 0.05 ? 1.0 : 0.22
-                } else {
-                    flicker = 1.0
-                }
-                let scale = CGFloat(max(0.32, 1 - progress * 0.58))
-                let speed = hypot(spark.vx, spark.vy)
-                let stretchX = scale * (1.0 + min(2.4, speed / 140.0))
-                let angle = atan2(spark.vy, spark.vx)
-
-                var transform = CATransform3DMakeRotation(angle, 0, 0, 1)
-                transform = CATransform3DScale(transform, stretchX, scale, 1)
-
-                spark.layer.position = CGPoint(x: spark.x, y: spark.y)
-                spark.layer.opacity = spark.peakOpacity * baseFade * flicker
-                spark.layer.transform = transform
-                sparks[idx] = spark
+            } else if !sparks[idx].cooledToColor, sparks[idx].isGlow,
+                      age / sparks[idx].lifetime >= 0.15
+            {
+                sparks[idx].cooledToColor = true
+                sparks[idx].layer.contents = glowCache.sprite(for: sparks[idx].color)
             }
             idx -= 1
         }
@@ -889,17 +889,10 @@ final class FireworksRenderer: ScreensaverRenderer {
     private func stepFlashes(frameDt: CFTimeInterval) {
         var idx = flashes.count - 1
         while idx >= 0 {
-            var flash = flashes[idx]
-            flash.age += frameDt
-            if flash.age >= flash.lifetime {
-                flash.layer.removeFromSuperlayer()
+            flashes[idx].age += frameDt
+            if flashes[idx].age >= flashes[idx].lifetime {
+                flashes[idx].layer.removeFromSuperlayer()
                 flashes.remove(at: idx)
-            } else {
-                let progress = flash.age / flash.lifetime
-                let scale = CGFloat(1.0 + progress * 1.4)
-                flash.layer.opacity = Float(max(0, 1 - progress))
-                flash.layer.transform = CATransform3DMakeScale(scale, scale, 1)
-                flashes[idx] = flash
             }
             idx -= 1
         }
