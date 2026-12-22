@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Per-Player & Global Game Backups & Restore:** Enabled game save file backups and restore via a local directory or network volume. This is done per-player per-game from the Game Options menu, or globally per-player or all players from Settings > Library > Saves. 5 rolling backups are kept per save per player. Kept same nxnative save naming structure for easy manual restore through Finder. Lays the foundation for integrating nxnative Cloud Save features next.
+
 ## [1.8.1] - 2026-12-22
 
 ### Added
