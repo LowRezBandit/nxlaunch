@@ -56,7 +56,7 @@ Need to check something or switch titles mid-session? Tap Quick-Return to go bac
 
 ## Atmosphere that adapts to every game.
 
-Let nxLaunch sample each game's artwork to shift the entire room's mood as you browse—or lock in one of **9 built-in color themes** to match your setup.
+nxLaunch samples each game's artwork to shift the entire room's mood as you browse—or lock in one of **9 built-in color themes** to match your setup.
 
 <p align="center">
   <img src="docs/screenshots/showcase-themes.jpg" alt="Dynamic Backdrops and 9 Built-In Themes" width="100%" />
@@ -64,13 +64,17 @@ Let nxLaunch sample each game's artwork to shift the entire room's mood as you b
 
 ---
 
-## Player profiles. Built for the whole living room.
+## Player profiles. Built for the whole family.
 
-Share one Mac without mixing up saves, preferences, or age ratings. Create up to **4 local profiles** with avatars, accent colors, and optional *"Who's playing?"* startup selection—each synced to its own `nxnative` save slot.
+Share one Mac without mixing up saves, preferences, or age ratings. Create up to **4 local profiles** with avatars, accent colors, and optional _"Who's playing?"_ startup selection—each synced to its own `nxnative` save slot.
 
 - **Age Gating:** Set a per-profile age rating limit to filter the library and screensavers and block restricted games from launching.
 - **Personal Appearance:** Give each profile its own background theme, hero backdrop artwork, and idle screensaver style.
 - **Separate Home Shelves:** Switching profiles returns straight to slot 0 with avatar toast confirmation.
+
+<p align="center">
+  <img src="docs/screenshots/showcase-profiles.jpg" alt="Player Profiles, Age Gating, and Avatar Picker" width="100%" />
+</p>
 
 ---
 
