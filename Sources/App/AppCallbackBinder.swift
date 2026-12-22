@@ -35,7 +35,8 @@ enum AppCallbackBinder {
         let onSetGameOptionsOpen: (Bool) -> Void
         let onSetOnboardingOpen: (Bool) -> Void
         let onSetFolderPickerOpen: (Bool) -> Void
-        let onSetProfileOpen: (Bool) -> Void
+        let onSetProfileOpen: (Bool, Int?) -> Void
+        let onSaveProfileStore: () -> Void
         let onSetQuitPrompt: (Bool) -> Void
         let onPresentScreensaver: () -> Void
         let onDismissScreensaver: () -> Void
@@ -125,7 +126,7 @@ enum AppCallbackBinder {
             guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isSettingsOpen,
                   !overlay.isGameOptionsOpen, !overlay.isFolderPickerOpen
             else { return }
-            hooks.onSetProfileOpen(true)
+            hooks.onSetProfileOpen(true, nil)
         }
         launcherView.onChooseFolderAction = {
             guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isSettingsOpen else { return }
@@ -215,13 +216,17 @@ enum AppCallbackBinder {
             }
         }
         onboardingView.onChooseCustomFolder = { hooks.onSetFolderPickerOpen(true) }
+        onboardingView.onCustomizeProfile = {
+            hooks.onSetProfileOpen(true, hooks.activeProfileSlot())
+        }
         onboardingView.onComplete = { updated in
             updated.save()
             hooks.setConfig(updated)
+            hooks.onSaveProfileStore()
             hooks.libraryStore.completeOnboarding()
             hooks.onApplyConfigSideEffects()
             hooks.onSetOnboardingOpen(false)
-            hooks.onRescanGames(true, false)
+            hooks.onRescanGames(false, false)
         }
 
         folderPickerView.onSelectFolder = { url in
@@ -242,11 +247,14 @@ enum AppCallbackBinder {
         }
         folderPickerView.onCancel = { hooks.onSetFolderPickerOpen(false) }
 
-        profileModalView.onClose = { hooks.onSetProfileOpen(false) }
+        profileModalView.onClose = { hooks.onSetProfileOpen(false, nil) }
         profileModalView.onActiveProfileChanged = { profile in
             let launcherView = hooks.launcherView()
             let state = hooks.libraryStore.state
             launcherView.setActiveProfile(profile)
+            if overlay.isOnboardingOpen {
+                hooks.onboardingView().updateActiveProfile(profile)
+            }
             launcherView.updateLastPlayed(
                 state.lastPlayed(for: profile.slot),
                 playTime: state.playTimeSeconds(for: profile.slot),

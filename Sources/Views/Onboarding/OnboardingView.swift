@@ -6,11 +6,14 @@ final class OnboardingView: NSView {
     enum Step: Int, CaseIterable {
         case welcome
         case folder
-        case appearance
+        case profile
+        case experience
+        case complete
     }
 
     var onConfigChanged: ((LauncherConfig, Bool) -> Void)?
     var onChooseCustomFolder: (() -> Void)?
+    var onCustomizeProfile: (() -> Void)?
     var onComplete: ((LauncherConfig) -> Void)?
 
     private let card = NSView()
@@ -21,15 +24,20 @@ final class OnboardingView: NSView {
     private let contentStack = NSStackView()
     private let hintsStack = NSStackView()
     private let welcomeView = OnboardingWelcomeView()
+    private let folderView = OnboardingFolderView()
+    private let profileView = OnboardingProfileView()
+    private let experienceView = OnboardingExperienceView()
+    private let completeView = OnboardingCompleteView()
 
     private var step: Step = .welcome
     private var selectedIndex = 0
     private var rowViews: [OnboardingRowView] = []
     private var config = LauncherConfig.defaultConfig
+    private var activeProfile = PlayerProfile.defaultProfile()
     private var controllerStatus = ControllerStatus(
         connected: false, batteryText: nil, glyphs: ControllerGlyphs()
     )
-    private var folderCounts: [String: Int] = [:]
+    private var folderSummaries: [String: GameScanner.FolderScanSummary] = [:]
     private var isScanningCounts = false
     private var hasUserPickedFolder = false
     private var scanTask: Task<Void, Never>?
@@ -56,7 +64,7 @@ final class OnboardingView: NSView {
 
     private func setup() {
         wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.76).cgColor
+        layer?.backgroundColor = NSColor(white: 0, alpha: 0.70).cgColor
         isHidden = true
 
         card.wantsLayer = true
@@ -65,8 +73,29 @@ final class OnboardingView: NSView {
         card.layer?.cornerCurve = .continuous
         card.layer?.borderWidth = 1
         card.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
+        card.layer?.shadowColor = NSColor.black.cgColor
+        card.layer?.shadowOpacity = 0.65
+        card.layer?.shadowRadius = 28
+        card.layer?.shadowOffset = CGSize(width: 0, height: -6)
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
+
+        experienceView.onSelectRow = { [weak self] idx in
+            guard let self, shouldAcceptMouseHover() else { return false }
+            guard selectedIndex != idx else { return true }
+            selectedIndex = idx
+            SoundFX.play(.focus)
+            refreshRowSelection()
+            return true
+        }
+        experienceView.onActivateRow = { [weak self] row in
+            guard let self else { return }
+            selectedIndex = row.rawValue
+            activateExperienceRow(row)
+        }
+        experienceView.onSelectBackgroundStyle = { [weak self] style in
+            self?.setBackgroundStyle(style)
+        }
 
         stepLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         stepLabel.textColor = NSColor(white: 1.0, alpha: 0.55)
@@ -102,7 +131,7 @@ final class OnboardingView: NSView {
         contentStack.translatesAutoresizingMaskIntoConstraints = false
 
         hintsStack.orientation = .horizontal
-        hintsStack.spacing = 24
+        hintsStack.spacing = 20
         hintsStack.alignment = .centerY
         hintsStack.translatesAutoresizingMaskIntoConstraints = false
 
@@ -136,9 +165,15 @@ final class OnboardingView: NSView {
         ])
     }
 
-    func present(with config: LauncherConfig, controllerStatus: ControllerStatus) {
+    func present(
+        with config: LauncherConfig,
+        controllerStatus: ControllerStatus,
+        profile: PlayerProfile = .defaultProfile()
+    ) {
         self.config = config
         self.controllerStatus = controllerStatus
+        activeProfile = profile
+        profileView.updateProfile(profile)
         step = .welcome
         selectedIndex = 0
         hasUserPickedFolder = false
@@ -197,10 +232,18 @@ final class OnboardingView: NSView {
         }
     }
 
+    func updateActiveProfile(_ profile: PlayerProfile) {
+        activeProfile = profile
+        profileView.updateProfile(profile)
+        if step == .complete {
+            updateCompleteSummary()
+        }
+    }
+
     func updateCustomFolder(_ path: String) {
         hasUserPickedFolder = true
         config.gamesDir = [path]
-        onConfigChanged?(config, true)
+        onConfigChanged?(config, false)
         startFolderCountScan()
         if step == .folder {
             selectedIndex = GameScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
@@ -209,9 +252,10 @@ final class OnboardingView: NSView {
     }
 
     func moveSelection(_ delta: Int) {
-        guard !rowViews.isEmpty else { return }
+        let count = selectableRowCount
+        guard count > 0 else { return }
         let next = selectedIndex + delta
-        guard next >= 0, next < rowViews.count else {
+        guard next >= 0, next < count else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
             return
@@ -223,10 +267,24 @@ final class OnboardingView: NSView {
     }
 
     func cycleCurrentRow(step delta: Int) {
-        guard step == .folder else { return }
-        let toggleIdx = GameScanner.folderPresets(currentDir: config.gamesDir.first).count + 1
-        if selectedIndex == toggleIdx {
-            toggleOnlyNxnative()
+        switch step {
+        case .folder:
+            let toggleIdx = GameScanner.folderPresets(currentDir: config.gamesDir.first).count + 1
+            if selectedIndex == toggleIdx {
+                toggleOnlyNxnative()
+            }
+        case .experience:
+            guard let row = OnboardingExperienceView.Row(rawValue: selectedIndex) else { return }
+            if row == .backgroundStyle {
+                let all = LauncherBackgroundStyle.allCases
+                let current = all.firstIndex(of: config.backgroundStyle) ?? 0
+                let next = (current + delta + all.count) % all.count
+                setBackgroundStyle(all[next])
+            } else {
+                activateExperienceRow(row)
+            }
+        case .welcome, .profile, .complete:
+            break
         }
     }
 
@@ -241,7 +299,7 @@ final class OnboardingView: NSView {
                 config.gamesDir = [presets[selectedIndex]]
                 SoundFX.play(.check)
                 Haptics.play(.tick)
-                onConfigChanged?(config, true)
+                onConfigChanged?(config, false)
                 rebuildStep()
             } else if selectedIndex == presets.count {
                 SoundFX.play(.check)
@@ -250,9 +308,23 @@ final class OnboardingView: NSView {
             } else if selectedIndex == presets.count + 1 {
                 toggleOnlyNxnative()
             } else {
-                advanceTo(.appearance)
+                advanceTo(.profile)
             }
-        case .appearance:
+        case .profile:
+            if selectedIndex == 0 {
+                SoundFX.play(.select)
+                Haptics.play(.tick)
+                onCustomizeProfile?()
+            } else {
+                advanceTo(.experience)
+            }
+        case .experience:
+            if let row = OnboardingExperienceView.Row(rawValue: selectedIndex) {
+                activateExperienceRow(row)
+            } else {
+                advanceTo(.complete)
+            }
+        case .complete:
             finishOnboarding()
         }
     }
@@ -262,20 +334,23 @@ final class OnboardingView: NSView {
         case .welcome:
             handleSkip()
         case .folder:
-            SoundFX.play(.back)
-            Haptics.play(.tick)
-            step = .welcome
-            selectedIndex = 0
-            rebuildStep()
-            updateHints()
-        case .appearance:
-            SoundFX.play(.back)
-            Haptics.play(.tick)
-            step = .folder
-            selectedIndex = 0
-            rebuildStep()
-            updateHints()
+            goBack(to: .welcome)
+        case .profile:
+            goBack(to: .folder)
+        case .experience:
+            goBack(to: .profile)
+        case .complete:
+            goBack(to: .experience)
         }
+    }
+
+    private func goBack(to target: Step) {
+        SoundFX.play(.back)
+        Haptics.play(.tick)
+        step = target
+        selectedIndex = 0
+        rebuildStep()
+        updateHints()
     }
 
     @objc private func handleSkip() {
@@ -290,14 +365,65 @@ final class OnboardingView: NSView {
         step = nextStep
         if nextStep == .folder,
            let active = config.gamesDir.first,
-           (folderCounts[active] ?? 0) > 0
+           (folderSummaries[active]?.count ?? 0) > 0
         {
             selectedIndex = GameScanner.folderPresets(currentDir: config.gamesDir.first).count + 2
+        } else if nextStep == .profile {
+            selectedIndex = 1
+        } else if nextStep == .experience {
+            selectedIndex = OnboardingExperienceView.Row.allCases.count
         } else {
             selectedIndex = 0
         }
         rebuildStep()
         updateHints()
+    }
+
+    private func activateExperienceRow(_ row: OnboardingExperienceView.Row) {
+        switch row {
+        case .fullscreen:
+            config.fullscreen.toggle()
+            SoundFX.play(config.fullscreen ? .toggleOn : .toggleOff)
+            Haptics.play(.tick)
+        case .backgroundStyle:
+            let all = LauncherBackgroundStyle.allCases
+            let next = ((all.firstIndex(of: config.backgroundStyle) ?? 0) + 1) % all.count
+            setBackgroundStyle(all[next])
+            return
+        case .onlineMetadata:
+            config.onlineMetadataEnabled.toggle()
+            SoundFX.play(config.onlineMetadataEnabled ? .toggleOn : .toggleOff)
+            Haptics.play(.tick)
+        case .heroBackdrop:
+            config.heroBackdropEnabled.toggle()
+            SoundFX.play(config.heroBackdropEnabled ? .toggleOn : .toggleOff)
+            Haptics.play(.tick)
+        case .soundsEnabled:
+            config.soundsEnabled.toggle()
+            SoundFX.isEnabled = config.soundsEnabled
+            if config.soundsEnabled {
+                SoundFX.play(.toggleOn)
+            }
+            Haptics.play(.tick)
+        case .hapticsEnabled:
+            config.hapticsEnabled.toggle()
+            Haptics.isEnabled = config.hapticsEnabled
+            SoundFX.play(config.hapticsEnabled ? .toggleOn : .toggleOff)
+            if config.hapticsEnabled {
+                Haptics.play(.tick)
+            }
+        }
+        onConfigChanged?(config, false)
+        experienceView.update(config: config, selectedIndex: selectedIndex, animated: true)
+    }
+
+    private func setBackgroundStyle(_ style: LauncherBackgroundStyle) {
+        guard config.backgroundStyle != style else { return }
+        config.backgroundStyle = style
+        SoundFX.play(.check)
+        Haptics.play(.tick)
+        onConfigChanged?(config, false)
+        experienceView.update(config: config, selectedIndex: selectedIndex, animated: true)
     }
 
     private func finishOnboarding() {
@@ -310,7 +436,7 @@ final class OnboardingView: NSView {
         config.onlyNxnative.toggle()
         SoundFX.play(config.onlyNxnative ? .toggleOn : .toggleOff)
         Haptics.play(.tick)
-        onConfigChanged?(config, true)
+        onConfigChanged?(config, false)
         startFolderCountScan()
         rebuildStep()
     }
@@ -321,25 +447,19 @@ final class OnboardingView: NSView {
         let presets = GameScanner.folderPresets(currentDir: config.gamesDir.first)
         let onlyNxnative = config.onlyNxnative
         scanTask = Task {
-            let counts = await GameScanner.scanCounts(presets: presets, onlyNxnative: onlyNxnative)
+            let summaries = await GameScanner.scanSummaries(presets: presets, onlyNxnative: onlyNxnative)
             guard !Task.isCancelled else { return }
-            self.folderCounts = counts
+            self.folderSummaries = summaries
             self.isScanningCounts = false
             if !self.hasUserPickedFolder,
                let current = self.config.gamesDir.first,
-               (counts[current] ?? 0) == 0,
-               let best = presets.first(where: { (counts[$0] ?? 0) > 0 })
+               (summaries[current]?.count ?? 0) == 0,
+               let best = presets.first(where: { (summaries[$0]?.count ?? 0) > 0 })
             {
                 self.config.gamesDir = [best]
-                self.onConfigChanged?(self.config, true)
+                self.onConfigChanged?(self.config, false)
             }
-            if self.step == .welcome {
-                self.welcomeView.updateGamesSummary(
-                    isScanning: false,
-                    activeDir: self.config.gamesDir.first ?? "~/Applications/nxnative",
-                    folderCounts: self.folderCounts
-                )
-            } else if self.step == .folder {
+            if self.step == .folder {
                 self.rebuildStep()
             }
         }
@@ -363,112 +483,94 @@ final class OnboardingView: NSView {
         switch step {
         case .welcome:
             welcomeView.updateControllerStatus(controllerStatus.connected)
-            welcomeView.updateGamesSummary(
-                isScanning: isScanningCounts,
-                activeDir: config.gamesDir.first ?? "~/Applications/nxnative",
-                folderCounts: folderCounts
-            )
             contentStack.addArrangedSubview(welcomeView)
-            contentStack.setCustomSpacing(22, after: welcomeView)
+            contentStack.setCustomSpacing(24, after: welcomeView)
             let startRow = makeActionRow(title: "Get Started", badge: nil, isPrimary: true, index: 0)
             contentStack.addArrangedSubview(startRow)
             startRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
             rowViews.append(startRow)
         case .folder:
             buildFolderStep()
-        case .appearance:
-            buildAppearanceStep()
+        case .profile:
+            buildProfileStep()
+        case .experience:
+            buildExperienceStep()
+        case .complete:
+            buildCompleteStep()
         }
         refreshRowSelection()
     }
 
     private func buildFolderStep() {
         let presets = GameScanner.folderPresets(currentDir: config.gamesDir.first)
-        let allZero = !isScanningCounts && presets.allSatisfy { (folderCounts[$0] ?? 0) == 0 }
-        let subtitleText = if allZero, config.onlyNxnative {
-            "No nxnative games found — try another folder or turn off 'Scan only nxnative Games'."
-        } else {
-            "Select where nxLaunch should look for your installed games."
-        }
-
-        let title = makeTitle("Choose Your Games Folder")
-        let subtitle = makeSubtitle(subtitleText)
-        contentStack.addArrangedSubview(title)
-        contentStack.setCustomSpacing(6, after: title)
-        contentStack.addArrangedSubview(subtitle)
-        contentStack.setCustomSpacing(16, after: subtitle)
-
-        let activeDir = config.gamesDir.first
-        for (idx, preset) in presets.enumerated() {
-            let countText: String
-            if isScanningCounts, folderCounts[preset] == nil {
-                countText = "Scanning…"
-            } else {
-                let count = folderCounts[preset] ?? 0
-                countText = count == 1 ? "1 game" : "\(count) games"
+        rowViews = folderView.rebuild(
+            config: config,
+            presets: presets,
+            summaries: folderSummaries,
+            isScanning: isScanningCounts,
+            makeRow: { [weak self] title, badge, highlighted, checkmark, toggle, primary, idx in
+                guard let self else {
+                    return OnboardingRowView(
+                        title: title,
+                        badge: badge,
+                        badgeHighlighted: highlighted,
+                        checkmark: checkmark,
+                        toggleState: toggle,
+                        isPrimary: primary
+                    )
+                }
+                return makeActionRow(
+                    title: title,
+                    badge: badge,
+                    badgeHighlighted: highlighted,
+                    checkmark: checkmark,
+                    toggleState: toggle,
+                    isPrimary: primary,
+                    index: idx
+                )
             }
-            let hasGames = (folderCounts[preset] ?? 0) > 0
-            let isActive = (preset == activeDir)
-            let row = makeActionRow(
-                title: SettingsConfigController.displayLabel(for: preset),
-                badge: isActive ? "Selected · \(countText)" : countText,
-                badgeHighlighted: hasGames,
-                checkmark: hasGames,
-                isPrimary: false,
-                index: idx
-            )
-            contentStack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-            rowViews.append(row)
-        }
-
-        let customRow = makeActionRow(
-            title: "Choose Custom Folder…", badge: "Browse", isPrimary: false, index: presets.count
         )
-        contentStack.addArrangedSubview(customRow)
-        customRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-        rowViews.append(customRow)
+        contentStack.addArrangedSubview(folderView)
+        folderView.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+    }
 
-        let filterRow = makeActionRow(
-            title: "Scan only nxnative Games",
-            badge: nil,
-            toggleState: config.onlyNxnative,
-            isPrimary: false,
-            index: presets.count + 1
+    private func buildProfileStep() {
+        profileView.updateProfile(activeProfile)
+        contentStack.addArrangedSubview(profileView)
+        contentStack.setCustomSpacing(22, after: profileView)
+
+        let customizeRow = makeActionRow(
+            title: "Customize Profile", badge: "Optional", isPrimary: false, index: 0
         )
-        contentStack.addArrangedSubview(filterRow)
-        filterRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-        contentStack.setCustomSpacing(16, after: filterRow)
-        rowViews.append(filterRow)
+        contentStack.addArrangedSubview(customizeRow)
+        customizeRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        rowViews.append(customizeRow)
+
+        let continueRow = makeActionRow(title: "Continue", badge: nil, isPrimary: true, index: 1)
+        contentStack.addArrangedSubview(continueRow)
+        continueRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        rowViews.append(continueRow)
+    }
+
+    private func buildExperienceStep() {
+        experienceView.update(config: config, selectedIndex: selectedIndex, animated: false)
+        contentStack.addArrangedSubview(experienceView)
+        experienceView.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        contentStack.setCustomSpacing(18, after: experienceView)
 
         let continueRow = makeActionRow(
-            title: "Continue", badge: nil, isPrimary: true, index: presets.count + 2
+            title: "Continue", badge: nil, isPrimary: true, index: OnboardingExperienceView.Row.allCases.count
         )
         contentStack.addArrangedSubview(continueRow)
         continueRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
         rowViews.append(continueRow)
     }
 
-    private func buildAppearanceStep() {
-        if let checkSym = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil) {
-            let iconView = NSImageView(image: checkSym)
-            iconView.contentTintColor = NSColor.systemGreen
-            iconView.symbolConfiguration = .init(pointSize: 52, weight: .medium)
-            iconView.translatesAutoresizingMaskIntoConstraints = false
-            contentStack.addArrangedSubview(iconView)
-            contentStack.setCustomSpacing(16, after: iconView)
-        }
-
-        let title = makeTitle("Setup Complete")
-        let subtitle = makeSubtitle(
-            "You're all set! Open Settings anytime (Menu + or ,) to customize display, themes, or your games folder."
-        )
-        subtitle.maximumNumberOfLines = 2
-        subtitle.preferredMaxLayoutWidth = 560
-        contentStack.addArrangedSubview(title)
-        contentStack.setCustomSpacing(8, after: title)
-        contentStack.addArrangedSubview(subtitle)
-        contentStack.setCustomSpacing(24, after: subtitle)
+    private func buildCompleteStep() {
+        updateCompleteSummary()
+        contentStack.addArrangedSubview(completeView)
+        completeView.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        contentStack.setCustomSpacing(22, after: completeView)
 
         let finishRow = makeActionRow(title: "Start Playing", badge: nil, isPrimary: true, index: 0)
         contentStack.addArrangedSubview(finishRow)
@@ -476,22 +578,16 @@ final class OnboardingView: NSView {
         rowViews.append(finishRow)
     }
 
-    private func makeTitle(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 28, weight: .semibold)
-        label.textColor = .white
-        label.alignment = .center
-        return label
-    }
-
-    private func makeSubtitle(_ text: String) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: 16, weight: .regular)
-        label.textColor = NSColor(white: 1.0, alpha: 0.65)
-        label.isSelectable = false
-        label.alignment = .center
-        label.preferredMaxLayoutWidth = 580
-        return label
+    private func updateCompleteSummary() {
+        let activeDir = config.gamesDir.first
+        let count = activeDir.flatMap { folderSummaries[$0]?.count } ?? 0
+        let label = activeDir.map { SettingsConfigController.displayLabel(for: $0) }
+        completeView.updateSummary(
+            folderLabel: label,
+            gameCount: count,
+            profile: activeProfile,
+            config: config
+        )
     }
 
     private func makeActionRow(
@@ -512,15 +608,7 @@ final class OnboardingView: NSView {
             isPrimary: isPrimary
         )
         row.onSelect = { [weak self] in
-            guard let self else { return }
-            let currentMouse = NSEvent.mouseLocation
-            if let last = lastMouseLocation,
-               hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
-            {
-                return
-            }
-            lastMouseLocation = currentMouse
-            guard selectedIndex != index else { return }
+            guard let self, shouldAcceptMouseHover(), selectedIndex != index else { return }
             selectedIndex = index
             SoundFX.play(.focus)
             refreshRowSelection()
@@ -533,7 +621,30 @@ final class OnboardingView: NSView {
         return row
     }
 
+    private var selectableRowCount: Int {
+        step == .experience ? OnboardingExperienceView.Row.allCases.count + rowViews.count : rowViews.count
+    }
+
+    private func shouldAcceptMouseHover() -> Bool {
+        let currentMouse = NSEvent.mouseLocation
+        if let last = lastMouseLocation,
+           hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
+        {
+            return false
+        }
+        lastMouseLocation = currentMouse
+        return true
+    }
+
     private func refreshRowSelection() {
+        if step == .experience {
+            experienceView.update(config: config, selectedIndex: selectedIndex, animated: false)
+            let continueIndex = OnboardingExperienceView.Row.allCases.count
+            for (idx, row) in rowViews.enumerated() {
+                row.setSelected(idx + continueIndex == selectedIndex)
+            }
+            return
+        }
         for (idx, row) in rowViews.enumerated() {
             row.setSelected(idx == selectedIndex)
         }
@@ -542,8 +653,11 @@ final class OnboardingView: NSView {
     private func updateHints() {
         let backLabel = step == .welcome ? "Skip" : "Back"
         var hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = []
-        if step == .folder {
+        if step != .welcome {
             hints.append(HintStackBuilder.item(symbol: "dpad", label: "Navigate", key: "Arrows"))
+        }
+        if step == .experience {
+            hints.append(HintStackBuilder.item(symbol: "dpad", label: "Adjust", key: "← →"))
         }
         hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.a, label: "Select", key: "Return"))
         hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.b, label: backLabel, key: "Esc"))

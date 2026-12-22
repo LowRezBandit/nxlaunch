@@ -144,17 +144,35 @@ enum GameScanner {
         return list
     }
 
-    static func scanCounts(presets: [String], onlyNxnative: Bool) async -> [String: Int] {
-        await Task.detached(priority: .userInitiated) { () -> [String: Int] in
-            var result: [String: Int] = [:]
+    struct FolderScanSummary: Sendable {
+        let count: Int
+        let sampleGames: [GameEntry]
+    }
+
+    static func scanSummaries(
+        presets: [String],
+        onlyNxnative: Bool,
+        sampleLimit: Int = 6
+    ) async -> [String: FolderScanSummary] {
+        await Task.detached(priority: .userInitiated) { () -> [String: FolderScanSummary] in
+            var result: [String: FolderScanSummary] = [:]
             for preset in presets {
                 if Task.isCancelled {
                     return result
                 }
                 let probeConfig = LauncherConfig(gamesDir: [preset], onlyNxnative: onlyNxnative)
-                result[preset] = scan(config: probeConfig).count
+                let games = scan(config: probeConfig)
+                result[preset] = FolderScanSummary(
+                    count: games.count,
+                    sampleGames: Array(games.prefix(max(0, sampleLimit)))
+                )
             }
             return result
         }.value
+    }
+
+    static func scanCounts(presets: [String], onlyNxnative: Bool) async -> [String: Int] {
+        let summaries = await scanSummaries(presets: presets, onlyNxnative: onlyNxnative, sampleLimit: 0)
+        return summaries.mapValues(\.count)
     }
 }

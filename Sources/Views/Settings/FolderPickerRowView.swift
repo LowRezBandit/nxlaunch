@@ -7,6 +7,7 @@ final class ShortcutChipButton: NSView, HoverResettable {
     private let onTap: () -> Void
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
+    private var isFocused = false
 
     init(title: String, symbol: String, onTap: @escaping () -> Void) {
         self.onTap = onTap
@@ -83,11 +84,19 @@ final class ShortcutChipButton: NSView, HoverResettable {
         onTap()
     }
 
+    func setFocused(_ focused: Bool) {
+        guard isFocused != focused else { return }
+        isFocused = focused
+        applyStyle()
+    }
+
     private func applyStyle() {
-        layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.14 : 0.06).cgColor
-        layer?.borderColor = NSColor(white: 1.0, alpha: isHovered ? 0.30 : 0.12).cgColor
-        iconView.contentTintColor = isHovered ? .white : NSColor(white: 1.0, alpha: 0.72)
-        label.textColor = isHovered ? .white : NSColor(white: 1.0, alpha: 0.80)
+        let highlighted = isHovered || isFocused
+        layer?.borderWidth = isFocused ? 2 : 1
+        layer?.backgroundColor = NSColor(white: 1.0, alpha: isFocused ? 0.18 : (isHovered ? 0.14 : 0.06)).cgColor
+        layer?.borderColor = NSColor(white: 1.0, alpha: isFocused ? 0.85 : (isHovered ? 0.30 : 0.12)).cgColor
+        iconView.contentTintColor = highlighted ? .white : NSColor(white: 1.0, alpha: 0.72)
+        label.textColor = highlighted ? .white : NSColor(white: 1.0, alpha: 0.80)
     }
 }
 
@@ -98,6 +107,7 @@ final class FolderPickerRowView: NSView, HoverResettable {
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let isPrimary: Bool
     private var isHovered = false
+    private var isFocused = false
     private var isRowSelected = false
     private var trackingAreaRef: NSTrackingArea?
 

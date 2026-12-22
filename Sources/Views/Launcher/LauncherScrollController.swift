@@ -145,7 +145,7 @@ final class LauncherScrollController: NSObject {
         guard event.momentumPhase.isEmpty else { return 0 }
 
         shelfScrollAccumulator += rawDelta
-        let threshold: CGFloat = 48
+        let threshold: CGFloat = 30
         if shelfScrollAccumulator <= -threshold {
             shelfScrollAccumulator += threshold
             return 1

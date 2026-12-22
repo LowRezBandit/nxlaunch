@@ -7,6 +7,7 @@ final class HeroBackdropView: NSView {
     private let backdropB = CALayer()
     private let scrimLayer = CAGradientLayer()
     private let leftScrimLayer = CAGradientLayer()
+    private let cgImageCache = NSCache<NSImage, CGImage>()
     private var activeIndex = 0
 
     var isBackdropVisibleAndLoaded: Bool {
@@ -31,7 +32,7 @@ final class HeroBackdropView: NSView {
         autoresizingMask = [.width, .height]
 
         containerLayer.masksToBounds = true
-        containerLayer.allowsGroupOpacity = true
+        containerLayer.allowsGroupOpacity = false
         containerLayer.opacity = 0
         layer?.addSublayer(containerLayer)
 
@@ -99,9 +100,19 @@ final class HeroBackdropView: NSView {
 
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            nextLayer.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil) ?? image
+            let resolvedCGImage: CGImage?
+            if let cached = cgImageCache.object(forKey: image) {
+                resolvedCGImage = cached
+            } else if let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                cgImageCache.setObject(cg, forKey: image)
+                resolvedCGImage = cg
+            } else {
+                resolvedCGImage = nil
+            }
+            nextLayer.contents = resolvedCGImage ?? image
             if containerWasHidden {
                 // Fade the container as a single group so the scrims are already at full strength
+                containerLayer.allowsGroupOpacity = animated
                 nextLayer.opacity = 1.0
                 prevLayer.opacity = 0.0
                 prevLayer.removeAnimation(forKey: "heroDrift")
@@ -154,7 +165,9 @@ final class HeroBackdropView: NSView {
                 CATransaction.setAnimationDuration(duration)
                 CATransaction.setAnimationTimingFunction(timing)
                 CATransaction.setCompletionBlock { [weak self, weak prevLayer] in
-                    guard let self, let prevLayer else { return }
+                    guard let self else { return }
+                    containerLayer.allowsGroupOpacity = false
+                    guard let prevLayer else { return }
                     let activeLayer = activeIndex == 0 ? backdropA : backdropB
                     if prevLayer !== activeLayer, prevLayer.opacity == 0 {
                         prevLayer.removeAnimation(forKey: "heroDrift")
@@ -179,8 +192,10 @@ final class HeroBackdropView: NSView {
                 self.backdropB.contents = nil
                 self.backdropA.removeAnimation(forKey: "heroDrift")
                 self.backdropB.removeAnimation(forKey: "heroDrift")
+                self.containerLayer.allowsGroupOpacity = false
             }
             if animated {
+                containerLayer.allowsGroupOpacity = true
                 CATransaction.begin()
                 CATransaction.setAnimationDuration(0.26)
                 CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0))

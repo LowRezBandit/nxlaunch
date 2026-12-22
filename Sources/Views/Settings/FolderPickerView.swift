@@ -20,6 +20,10 @@ final class FolderPickerView: NSView {
 
     private var currentURL: URL = FileManager.default.homeDirectoryForCurrentUser
     private var entries: [FolderPickerEntry] = []
+    private var shortcutButtons: [ShortcutChipButton] = []
+    private var shortcutURLs: [URL] = []
+    private var isShortcutRowFocused = false
+    private var focusedShortcutIndex = 0
     private var rowViews: [FolderPickerRowView] = []
     private var selectedIndex = 0
     private var controllerStatus = ControllerStatus(connected: false, batteryText: nil, glyphs: ControllerGlyphs())
@@ -105,6 +109,8 @@ final class FolderPickerView: NSView {
                 self?.navigateTo(url)
             }
             shortcutsStack.addArrangedSubview(btn)
+            shortcutButtons.append(btn)
+            shortcutURLs.append(url)
         }
 
         scrollView.drawsBackground = false
@@ -245,9 +251,33 @@ final class FolderPickerView: NSView {
     }
 
     func moveSelection(_ delta: Int) {
+        if isShortcutRowFocused {
+            if delta > 0 {
+                isShortcutRowFocused = false
+                SoundFX.play(.hover)
+                Haptics.play(.tick)
+                refreshRowSelection(scrollToVisible: true)
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+            return
+        }
         guard !rowViews.isEmpty else { return }
         let next = selectedIndex + delta
-        guard next >= 0, next < rowViews.count else {
+        if next < 0 {
+            if !shortcutButtons.isEmpty {
+                isShortcutRowFocused = true
+                SoundFX.play(.hover)
+                Haptics.play(.tick)
+                refreshRowSelection(scrollToVisible: false)
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+            }
+            return
+        }
+        guard next < rowViews.count else {
             SoundFX.play(.blocked)
             Haptics.play(.bump)
             return
@@ -258,11 +288,39 @@ final class FolderPickerView: NSView {
         refreshRowSelection(scrollToVisible: true)
     }
 
+    func moveHorizontal(_ delta: Int) {
+        if isShortcutRowFocused {
+            let next = focusedShortcutIndex + delta
+            guard shortcutButtons.indices.contains(next) else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+                return
+            }
+            focusedShortcutIndex = next
+            SoundFX.play(.hover)
+            Haptics.play(.tick)
+            refreshRowSelection(scrollToVisible: false)
+            return
+        }
+        if delta < 0 {
+            goUp()
+        } else {
+            confirmCurrentRow()
+        }
+    }
+
     func pageSelection(_ deltaPages: Int) {
         moveSelection(deltaPages * 5)
     }
 
     func confirmCurrentRow() {
+        if isShortcutRowFocused {
+            guard shortcutURLs.indices.contains(focusedShortcutIndex) else { return }
+            SoundFX.play(.select)
+            Haptics.play(.tick)
+            navigateTo(shortcutURLs[focusedShortcutIndex])
+            return
+        }
         guard entries.indices.contains(selectedIndex) else { return }
         switch entries[selectedIndex].kind {
         case .selectCurrent:
@@ -303,6 +361,7 @@ final class FolderPickerView: NSView {
         currentURL = url.standardizedFileURL
         pathLabel.stringValue = FolderBrowserLoader.displayPath(for: currentURL)
         entries = FolderBrowserLoader.initialEntries(for: currentURL)
+        isShortcutRowFocused = false
         selectedIndex = 0
         scrollView.contentView.setBoundsOrigin(.zero)
         scrollView.reflectScrolledClipView(scrollView.contentView)
@@ -383,8 +442,11 @@ final class FolderPickerView: NSView {
     }
 
     private func refreshRowSelection(scrollToVisible: Bool) {
+        for (idx, btn) in shortcutButtons.enumerated() {
+            btn.setFocused(isShortcutRowFocused && idx == focusedShortcutIndex)
+        }
         for (idx, row) in rowViews.enumerated() {
-            row.setSelected(idx == selectedIndex)
+            row.setSelected(!isShortcutRowFocused && idx == selectedIndex)
         }
         if scrollToVisible, rowViews.indices.contains(selectedIndex) {
             layoutSubtreeIfNeeded()

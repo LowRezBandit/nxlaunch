@@ -27,13 +27,14 @@ final class OverlayPresentationCoordinator {
         _ open: Bool,
         config: LauncherConfig,
         controllerStatus: ControllerStatus,
+        profile: PlayerProfile = .defaultProfile(),
         onboardingView: OnboardingView
     ) {
         guard open != isOnboardingOpen else { return }
         isOnboardingOpen = open
         if open {
             CursorActivity.clearAllHoverStates()
-            onboardingView.present(with: config, controllerStatus: controllerStatus)
+            onboardingView.present(with: config, controllerStatus: controllerStatus, profile: profile)
         } else {
             onboardingView.dismiss()
         }
@@ -122,6 +123,7 @@ final class OverlayPresentationCoordinator {
         controllerStatus: ControllerStatus,
         isGameRunning: Bool = false,
         createNew: Bool = false,
+        editSlot: Int? = nil,
         profileModalView: ProfileModalView,
         launcherView: LauncherView
     ) {
@@ -131,7 +133,11 @@ final class OverlayPresentationCoordinator {
         Haptics.play(.tick)
         if open {
             CursorActivity.clearAllHoverStates()
-            if createNew {
+            if let editSlot {
+                profileModalView.presentEditProfile(
+                    slot: editSlot, store: store, controllerStatus: controllerStatus
+                )
+            } else if createNew {
                 profileModalView.presentNewProfile(store: store, controllerStatus: controllerStatus)
             } else {
                 profileModalView.present(

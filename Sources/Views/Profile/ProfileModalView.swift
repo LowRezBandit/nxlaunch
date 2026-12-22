@@ -35,6 +35,7 @@ final class ProfileModalView: NSView {
     private var isOpen = false
     private var isGameRunning = false
     private var isCreatingFromStartup = false
+    private var isEditingFromOnboarding = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -183,6 +184,7 @@ final class ProfileModalView: NSView {
         self.controllerStatus = controllerStatus
         self.isGameRunning = isGameRunning
         isCreatingFromStartup = false
+        isEditingFromOnboarding = false
         isOpen = true
         enterSwitcherMode(animated: false)
 
@@ -200,8 +202,27 @@ final class ProfileModalView: NSView {
         self.controllerStatus = controllerStatus
         isGameRunning = false
         isCreatingFromStartup = true
+        isEditingFromOnboarding = false
         isOpen = true
         enterEditorMode(slot: nil)
+
+        isHidden = false
+        alphaValue = 0
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 1
+        }
+    }
+
+    func presentEditProfile(slot: Int, store: ProfileStore, controllerStatus: ControllerStatus) {
+        self.store = store
+        self.controllerStatus = controllerStatus
+        isGameRunning = false
+        isCreatingFromStartup = false
+        isEditingFromOnboarding = true
+        isOpen = true
+        enterEditorMode(slot: slot)
 
         isHidden = false
         alphaValue = 0
@@ -215,6 +236,7 @@ final class ProfileModalView: NSView {
     func dismiss() {
         isOpen = false
         isCreatingFromStartup = false
+        isEditingFromOnboarding = false
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.14
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
@@ -342,7 +364,7 @@ final class ProfileModalView: NSView {
             if editorView.cancelDeleteConfirmation() {
                 return true
             }
-            if isCreatingFromStartup {
+            if isCreatingFromStartup || isEditingFromOnboarding {
                 return false
             }
             SoundFX.play(.back)
@@ -491,6 +513,10 @@ final class ProfileModalView: NSView {
         }
         SoundFX.play(.reward)
         Haptics.play(.tick)
+        if isEditingFromOnboarding {
+            onClose?()
+            return
+        }
         enterSwitcherMode()
     }
 
@@ -613,7 +639,9 @@ final class ProfileModalView: NSView {
                     })
                 }
                 items.append(HintStackBuilder.item(symbol: glyphs.b, label: "Cancel", key: "Esc") { [weak self] in
-                    _ = self?.handleBack()
+                    if self?.handleBack() == false {
+                        self?.onClose?()
+                    }
                 })
             }
             hints = items

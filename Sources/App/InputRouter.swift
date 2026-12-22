@@ -178,9 +178,11 @@ final class InputRouter {
             switch dir {
             case .up: d.folderPickerView.moveSelection(-1)
             case .down: d.folderPickerView.moveSelection(1)
-            case .left: d.folderPickerView.goUp()
-            case .right: d.folderPickerView.confirmCurrentRow()
+            case .left: d.folderPickerView.moveHorizontal(-1)
+            case .right: d.folderPickerView.moveHorizontal(1)
             }
+        } else if d.isProfileOpen {
+            d.profileModalView.moveSelection(dir)
         } else if d.isOnboardingOpen {
             switch dir {
             case .up: d.onboardingView.moveSelection(-1)
@@ -195,8 +197,6 @@ final class InputRouter {
             case .left: d.settingsView.cycleCurrentRow(step: -1, isRepeat: isRepeat)
             case .right: d.settingsView.cycleCurrentRow(step: 1, isRepeat: isRepeat)
             }
-        } else if d.isProfileOpen {
-            d.profileModalView.moveSelection(dir)
         } else if d.isGameOptionsOpen {
             switch dir {
             case .up: d.gameOptionsView.moveSelection(-1)
@@ -218,12 +218,12 @@ final class InputRouter {
             d.profileStartupView.confirmCurrent()
         } else if d.isFolderPickerOpen {
             d.folderPickerView.confirmCurrentRow()
+        } else if d.isProfileOpen {
+            d.profileModalView.confirmCurrent()
         } else if d.isOnboardingOpen {
             d.onboardingView.confirmCurrentRow()
         } else if d.isSettingsOpen {
             d.settingsView.confirmCurrentRow()
-        } else if d.isProfileOpen {
-            d.profileModalView.confirmCurrent()
         } else if d.isGameOptionsOpen {
             d.gameOptionsView.confirmCurrentRow()
         } else if d.isQuitPromptOpen {
@@ -246,15 +246,15 @@ final class InputRouter {
             d.cancelActiveLaunch()
         } else if d.isFolderPickerOpen {
             d.folderPickerView.handleCancel()
+        } else if d.isProfileOpen {
+            if !d.profileModalView.handleBack() {
+                d.setProfileOpen(false)
+            }
         } else if d.isOnboardingOpen {
             d.onboardingView.goBackOrSkip()
         } else if d.isSettingsOpen {
             if !d.settingsView.handleBack() {
                 d.setSettingsOpen(false)
-            }
-        } else if d.isProfileOpen {
-            if !d.profileModalView.handleBack() {
-                d.setProfileOpen(false)
             }
         } else if d.isGameOptionsOpen {
             d.setGameOptionsOpen(false)
@@ -335,13 +335,49 @@ final class InputRouter {
             switch keyCode {
             case 126: d.folderPickerView.moveSelection(-1)
             case 125: d.folderPickerView.moveSelection(1)
-            case 123, 51: d.folderPickerView.goUp()
-            case 124, 36, 76: d.folderPickerView.confirmCurrentRow()
+            case 123: d.folderPickerView.moveHorizontal(-1)
+            case 124: d.folderPickerView.moveHorizontal(1)
+            case 51: d.folderPickerView.goUp()
+            case 36, 76: d.folderPickerView.confirmCurrentRow()
             case 49: d.folderPickerView.selectCurrentFolder()
             case 53: d.folderPickerView.handleCancel()
             case 116: d.folderPickerView.pageSelection(-1)
             case 121: d.folderPickerView.pageSelection(1)
             default: break
+            }
+            return
+        }
+        if d.isProfileOpen {
+            switch keyCode {
+            case 126: d.profileModalView.moveSelection(.up)
+            case 125: d.profileModalView.moveSelection(.down)
+            case 123: d.profileModalView.moveSelection(.left)
+            case 124: d.profileModalView.moveSelection(.right)
+            case 36, 76: d.profileModalView.confirmCurrent()
+            case 48:
+                if !isRepeat {
+                    d.profileModalView.switchTab(1)
+                }
+            case 51:
+                if !isRepeat {
+                    d.profileModalView.triggerDelete()
+                }
+            case 53:
+                if !d.profileModalView.handleBack() {
+                    d.setProfileOpen(false)
+                }
+            default:
+                if chars == "e" {
+                    d.profileModalView.triggerEditSelected()
+                } else if chars == "r" {
+                    d.profileModalView.triggerShuffle()
+                } else if chars == "s", NSEvent.modifierFlags.contains(.command) {
+                    d.profileModalView.triggerQuickSave()
+                } else if chars == "[", !isRepeat {
+                    d.profileModalView.switchTab(-1)
+                } else if chars == "]", !isRepeat {
+                    d.profileModalView.switchTab(1)
+                }
             }
             return
         }
@@ -379,40 +415,6 @@ final class InputRouter {
                     d.settingsView.switchTab(-1)
                 } else if chars == "]", !isRepeat {
                     d.settingsView.switchTab(1)
-                }
-            }
-            return
-        }
-        if d.isProfileOpen {
-            switch keyCode {
-            case 126: d.profileModalView.moveSelection(.up)
-            case 125: d.profileModalView.moveSelection(.down)
-            case 123: d.profileModalView.moveSelection(.left)
-            case 124: d.profileModalView.moveSelection(.right)
-            case 36, 76: d.profileModalView.confirmCurrent()
-            case 48:
-                if !isRepeat {
-                    d.profileModalView.switchTab(1)
-                }
-            case 51:
-                if !isRepeat {
-                    d.profileModalView.triggerDelete()
-                }
-            case 53:
-                if !d.profileModalView.handleBack() {
-                    d.setProfileOpen(false)
-                }
-            default:
-                if chars == "e" {
-                    d.profileModalView.triggerEditSelected()
-                } else if chars == "r" {
-                    d.profileModalView.triggerShuffle()
-                } else if chars == "s", NSEvent.modifierFlags.contains(.command) {
-                    d.profileModalView.triggerQuickSave()
-                } else if chars == "[", !isRepeat {
-                    d.profileModalView.switchTab(-1)
-                } else if chars == "]", !isRepeat {
-                    d.profileModalView.switchTab(1)
                 }
             }
             return

@@ -227,9 +227,6 @@ final class GameCardView: NSView, HoverResettable {
         self.shelfLift = shelfLift
         self.heroZoom = heroZoom
         layer?.zPosition = selected ? 10 : 0
-        if selected, let parent = superview {
-            parent.addSubview(self, positioned: .above, relativeTo: nil)
-        }
         if shelfChanged {
             titleClipView.isHidden = heroZoom
             needsLayout = true
@@ -347,7 +344,8 @@ final class GameCardView: NSView, HoverResettable {
             targets: GameCardAnimator.SelectionTargets(
                 cardLayer: layer,
                 cardBoxLayer: cardBox.layer,
-                cardBoxSize: cardBox.bounds.size,
+                cardBoxFrame: cardBox.frame,
+                cornerRadius: cardBox.layer?.cornerRadius ?? 0,
                 borderContainerLayer: borderContainerLayer,
                 borderGradientLayer: borderGradientLayer,
                 titleLayer: titleClipView.layer,

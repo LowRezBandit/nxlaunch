@@ -33,7 +33,7 @@ final class OnboardingRowView: NSView, HoverResettable {
 
         titleLabel.stringValue = title
         titleLabel.font = .systemFont(
-            ofSize: isPrimary ? 19 : 18, weight: isPrimary ? .semibold : .medium
+            ofSize: isPrimary ? 19 : 20, weight: isPrimary ? .semibold : .medium
         )
         titleLabel.alignment = isPrimary ? .center : .left
         titleLabel.lineBreakMode = .byTruncatingMiddle
@@ -68,7 +68,7 @@ final class OnboardingRowView: NSView, HoverResettable {
         addSubview(toggleSwitch)
 
         var constraints: [NSLayoutConstraint] = [
-            heightAnchor.constraint(equalToConstant: 48),
+            heightAnchor.constraint(equalToConstant: 50),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ]
 
@@ -156,7 +156,7 @@ final class OnboardingRowView: NSView, HoverResettable {
             return
         }
         if isRowSelected {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.11).cgColor
+            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
             layer?.borderColor = NSColor(white: 1.0, alpha: 0.65).cgColor
             titleLabel.textColor = .white
             badgeLabel.textColor =

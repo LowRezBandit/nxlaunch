@@ -68,8 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         bindCoordinators()
         setupDisplayAndAudio()
         controller.start()
-        rescanGames(playFeedback: false)
-        if !libraryStore.state.hasCompletedOnboarding {
+        if libraryStore.state.hasCompletedOnboarding {
+            rescanGames(playFeedback: false)
+        } else {
             setOnboardingOpen(true)
         }
         idleCoordinator.updateSleepAssertion(keepScreenAwake: config.keepScreenAwake)
@@ -366,7 +367,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 onSetGameOptionsOpen: { [weak self] open in self?.setGameOptionsOpen(open) },
                 onSetOnboardingOpen: { [weak self] open in self?.setOnboardingOpen(open) },
                 onSetFolderPickerOpen: { [weak self] open in self?.setFolderPickerOpen(open) },
-                onSetProfileOpen: { [weak self] open in self?.setProfileOpen(open) },
+                onSetProfileOpen: { [weak self] open, editSlot in
+                    self?.setProfileOpen(open, editSlot: editSlot)
+                },
+                onSaveProfileStore: { [weak self] in
+                    self?.profileStore.save()
+                },
                 onSetQuitPrompt: { [weak self] open in self?.setQuitPrompt(open) },
                 onPresentScreensaver: { [weak self] in self?.presentScreensaver() },
                 onDismissScreensaver: { [weak self] in self?.dismissScreensaver() },
@@ -431,7 +437,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
 
     private func setOnboardingOpen(_ open: Bool) {
         overlayPresentation.setOnboardingOpen(
-            open, config: config, controllerStatus: controller.currentStatus(), onboardingView: onboardingView
+            open,
+            config: config,
+            controllerStatus: controller.currentStatus(),
+            profile: profileStore.activeProfile,
+            onboardingView: onboardingView
         )
     }
 
@@ -468,16 +478,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func setProfileOpen(_ open: Bool) {
-        setProfileOpen(open, createNew: false)
+        setProfileOpen(open, createNew: false, editSlot: nil)
     }
 
-    func setProfileOpen(_ open: Bool, createNew: Bool) {
+    func setProfileOpen(_ open: Bool, createNew: Bool = false, editSlot: Int? = nil) {
         overlayPresentation.setProfileOpen(
             open,
             store: profileStore,
             controllerStatus: controller.currentStatus(),
             isGameRunning: isGameRunning,
             createNew: createNew,
+            editSlot: editSlot,
             profileModalView: profileModalView,
             launcherView: launcherView
         )

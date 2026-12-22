@@ -6,7 +6,8 @@ enum GameCardAnimator {
     struct SelectionTargets {
         let cardLayer: CALayer?
         let cardBoxLayer: CALayer?
-        let cardBoxSize: CGSize
+        let cardBoxFrame: CGRect
+        let cornerRadius: CGFloat
         let borderContainerLayer: CALayer
         let borderGradientLayer: CAGradientLayer
         let titleLayer: CALayer?
@@ -51,7 +52,23 @@ enum GameCardAnimator {
         let deepStep = highlight.withBrightnessFactor(0.48)
         let selectedBorder = highlight.cgColor
         targets.titleLabel.textColor = Theme.nxWhite
-        let size = targets.cardBoxSize
+        let size = targets.cardBoxFrame.size
+        let origin = targets.cardBoxFrame.origin
+        let scaledW = size.width * scale
+        let scaledH = size.height * scale
+        let shadowRect = CGRect(
+            x: origin.x + (size.width - scaledW) / 2,
+            y: origin.y + (size.height - scaledH) / 2 + liftY,
+            width: scaledW,
+            height: scaledH
+        )
+        let scaledRadius = min(targets.cornerRadius * scale, min(scaledW, scaledH) / 2)
+        let shadowPath = CGPath(
+            roundedRect: shadowRect,
+            cornerWidth: scaledRadius,
+            cornerHeight: scaledRadius,
+            transform: nil
+        )
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -78,6 +95,7 @@ enum GameCardAnimator {
                 )
                 .scaledBy(x: scale, y: scale)
             )
+            targets.cardLayer?.shadowPath = shadowPath
             targets.cardLayer?.shadowColor = state.isSelected ? selectedBorder : NSColor.black.cgColor
             targets.cardLayer?.shadowRadius = state.isSelected ? 22 : (state.isHovered ? 13 : 10)
             targets.cardLayer?.shadowOffset = CGSize(width: 0, height: -4)
