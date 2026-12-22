@@ -10,6 +10,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Per-Player & Global Game Backups & Restore:** Enabled game save file backups and restore via a local directory or network volume. This is done per-player per-game from the Game Options menu, or globally per-player or all players from Settings > Library > Saves. 5 rolling backups are kept per save per player. Kept same nxnative save naming structure for easy manual restore through Finder. Lays the foundation for integrating nxnative Cloud Save features next.
 
+### Changed
+
+- **Home Shelf Scrolling Offloaded to GPU:** Home scroll controller moved to CABasicAnimation, eliminating CPU spikes when navigating through the Home shelf. Navigation is now buttery smooth.
+- **Cached Footer Hints:** Prevented footer hints being rebuilt on every selection change even if the hints themselves don't change.
+- **Mouse Cursor Display Supression:** Hardened the CursorActivity supression to greatly reduce the instance of the cursor being shown when controller input is primary.
+- **Unified Shell & Overlay Components:** Built shared Modal components for all 9 modals, stripping all hand-rolled garbage from the UI.
+- **Smooth In-Place Transitions on Modals:** Modal inner transitions basically look not-shit now.
+- **Massive Screensaver Optimizations:** Moved animation calculations to GPU CAAnimationGroup(s) to eliminate CPU stutters for Pixel Dust, Starfield, Fireworks, Constellation, and Icon Bounce.
+
 ## [1.8.1] - 2026-12-22
 
 ### Added
