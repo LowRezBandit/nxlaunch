@@ -109,7 +109,7 @@ final class ProfileStartupView: NSView {
 
         NSLayoutConstraint.activate([
             centerStack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            centerStack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -16),
+            centerStack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -56),
             cardsRow.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 48),
             cardsRow.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -48),
 

@@ -26,9 +26,7 @@ final class IdleScreensaverCoordinator {
         guard activityMonitor == nil else { return }
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown]
         activityMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
-            if event.type == .mouseMoved || event.type == .leftMouseDown || event.type == .rightMouseDown {
-                CursorActivity.markMouseActive()
-            }
+            CursorActivity.handleMouseEvent(event)
             self?.recordUserActivity()
             return event
         }

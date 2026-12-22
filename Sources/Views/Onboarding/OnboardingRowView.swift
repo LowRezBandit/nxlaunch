@@ -1,18 +1,22 @@
 import AppKit
 
-final class OnboardingRowView: NSView, HoverResettable {
+final class OnboardingRowView: ModalRowView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let badgeLabel = NSTextField(labelWithString: "")
     private let checkIcon = NSImageView()
     private let toggleSwitch = ToggleSwitchView()
-    private let isPrimary: Bool
     private let badgeHighlighted: Bool
-    private var isHovered = false
-    private var isRowSelected = false
-    private var trackingAreaRef: NSTrackingArea?
 
-    var onSelect: (() -> Void)?
-    var onActivate: (() -> Void)?
+    var onSelect: (() -> Void)? {
+        didSet {
+            onHoverGate = onSelect.map { handler in
+                {
+                    handler()
+                    return true
+                }
+            }
+        }
+    }
 
     init(
         title: String,
@@ -22,14 +26,8 @@ final class OnboardingRowView: NSView, HoverResettable {
         toggleState: Bool? = nil,
         isPrimary: Bool
     ) {
-        self.isPrimary = isPrimary
         self.badgeHighlighted = badgeHighlighted
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.cornerCurve = .circular
-        layer?.borderWidth = 2
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(cornerRadius: 12, isPrimary: isPrimary)
 
         titleLabel.stringValue = title
         titleLabel.font = .systemFont(
@@ -98,79 +96,26 @@ final class OnboardingRowView: NSView, HoverResettable {
         }
 
         NSLayoutConstraint.activate(constraints)
-        applyStyle()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event) else { return }
-        isHovered = true
-        applyStyle()
-        onSelect?()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        clearHoverState()
-    }
-
-    func clearHoverState() {
-        guard isHovered else { return }
-        isHovered = false
-        applyStyle()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onActivate?()
+        applyRowChrome()
     }
 
     func setSelected(_ selected: Bool) {
-        isRowSelected = selected
-        applyStyle()
+        setRowSelected(selected)
     }
 
-    private func applyStyle() {
-        if isPrimary {
-            layer?.backgroundColor =
-                NSColor(white: 1.0, alpha: isRowSelected ? 0.22 : (isHovered ? 0.14 : 0.10)).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: isRowSelected ? 0.85 : 0.25).cgColor
+    override func updateContentStyle() {
+        if isPrimaryStyle {
             titleLabel.textColor = .white
             return
         }
         if isRowSelected {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.65).cgColor
             titleLabel.textColor = .white
-            badgeLabel.textColor =
-                badgeHighlighted
-                    ? Theme.nxWhite
-                    : NSColor(white: 1.0, alpha: 0.75)
+            badgeLabel.textColor = badgeHighlighted ? Theme.nxWhite : NSColor(white: 1.0, alpha: 0.75)
         } else {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.06 : 0.03).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.07).cgColor
             titleLabel.textColor = NSColor(white: 1.0, alpha: 0.80)
-            badgeLabel.textColor =
-                badgeHighlighted
-                    ? NSColor(white: 1.0, alpha: 0.75)
-                    : NSColor(white: 1.0, alpha: 0.45)
+            badgeLabel.textColor = badgeHighlighted
+                ? NSColor(white: 1.0, alpha: 0.75)
+                : NSColor(white: 1.0, alpha: 0.45)
         }
     }
 }

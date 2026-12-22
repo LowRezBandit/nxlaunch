@@ -101,27 +101,24 @@ final class ShortcutChipButton: NSView, HoverResettable {
 }
 
 /// Interactive row view representing a folder, shortcut, or action inside `FolderPickerView`.
-final class FolderPickerRowView: NSView, HoverResettable {
+final class FolderPickerRowView: ModalRowView {
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
-    private let isPrimary: Bool
-    private var isHovered = false
-    private var isFocused = false
-    private var isRowSelected = false
-    private var trackingAreaRef: NSTrackingArea?
 
-    var onSelect: (() -> Void)?
-    var onActivate: (() -> Void)?
+    var onSelect: (() -> Void)? {
+        didSet {
+            onHoverGate = onSelect.map { handler in
+                {
+                    handler()
+                    return true
+                }
+            }
+        }
+    }
 
     init(title: String, subtitle: String?, symbol: String, isPrimary: Bool) {
-        self.isPrimary = isPrimary
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 10
-        layer?.cornerCurve = .circular
-        layer?.borderWidth = 2
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(cornerRadius: 10, isPrimary: isPrimary)
 
         iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         iconView.symbolConfiguration = .init(pointSize: 15, weight: .medium)
@@ -156,73 +153,25 @@ final class FolderPickerRowView: NSView, HoverResettable {
             subtitleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             subtitleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 220),
         ])
-        applyStyle()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event) else { return }
-        isHovered = true
-        applyStyle()
-        onSelect?()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        clearHoverState()
-    }
-
-    func clearHoverState() {
-        guard isHovered else { return }
-        isHovered = false
-        applyStyle()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onActivate?()
+        applyRowChrome()
     }
 
     func setSelected(_ selected: Bool) {
-        isRowSelected = selected
-        applyStyle()
+        setRowSelected(selected)
     }
 
-    private func applyStyle() {
-        if isPrimary {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: isRowSelected ? 0.22 : (isHovered ? 0.14 : 0.09)).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: isRowSelected ? 0.85 : 0.25).cgColor
+    override func updateContentStyle() {
+        if isPrimaryStyle {
             iconView.contentTintColor = .white
             titleLabel.textColor = .white
             subtitleLabel.textColor = NSColor(white: 1.0, alpha: 0.75)
             return
         }
         if isRowSelected {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.11).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.65).cgColor
             iconView.contentTintColor = .white
             titleLabel.textColor = .white
             subtitleLabel.textColor = NSColor(white: 1.0, alpha: 0.72)
         } else {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.06 : 0.03).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.07).cgColor
             iconView.contentTintColor = NSColor(white: 1.0, alpha: 0.68)
             titleLabel.textColor = NSColor(white: 1.0, alpha: 0.82)
             subtitleLabel.textColor = NSColor(white: 1.0, alpha: 0.50)

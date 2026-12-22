@@ -6,9 +6,14 @@ final class FolderPickerView: NSView {
     var onSelectFolder: ((URL) -> Void)?
     var onCancel: (() -> Void)?
 
-    private let card = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.78, dismissOnBackdropClick: true)
+
+    private var card: NSView {
+        modalShell.card
+    }
+
     private let titleLabel = NSTextField(labelWithString: "Choose Games Folder")
-    private let closeButton = NSButton()
+    private let closeButton = ModalCloseButton(accessibilityDescription: "Cancel")
     private let pathPill = NSView()
     private let pathLabel = NSTextField(labelWithString: "")
     private let shortcutsStack = NSStackView()
@@ -28,7 +33,7 @@ final class FolderPickerView: NSView {
     private var selectedIndex = 0
     private var controllerStatus = ControllerStatus(connected: false, batteryText: nil, glyphs: ControllerGlyphs())
     private var loadTask: Task<Void, Never>?
-    private var lastMouseLocation: NSPoint?
+    private var mouseGuard = MouseJitterGuard()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -46,37 +51,25 @@ final class FolderPickerView: NSView {
 
     override func layout() {
         super.layout()
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
     }
 
     private func setup() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.78).cgColor
         isHidden = true
 
-        card.wantsLayer = true
-        card.layer?.backgroundColor = NSColor(srgbRed: 0.105, green: 0.105, blue: 0.118, alpha: 1.0).cgColor
-        card.layer?.cornerRadius = 24
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
+        modalShell.onBackdropClick = { [weak self] in
+            self?.handleCancel()
+        }
+        modalShell.install(in: self)
 
         titleLabel.font = .systemFont(ofSize: 24, weight: .semibold)
         titleLabel.textColor = .white
         titleLabel.alignment = .center
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        closeButton.bezelStyle = .regularSquare
-        closeButton.isBordered = false
-        closeButton.title = ""
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Cancel")
-        closeButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
-        closeButton.symbolConfiguration = .init(pointSize: 20, weight: .medium)
-        closeButton.target = self
-        closeButton.action = #selector(handleCancel)
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.onClose = { [weak self] in
+            self?.handleCancel()
+        }
 
         pathPill.wantsLayer = true
         pathPill.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
@@ -113,6 +106,7 @@ final class FolderPickerView: NSView {
             shortcutURLs.append(url)
         }
 
+        scrollView.wantsLayer = true
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -120,6 +114,7 @@ final class FolderPickerView: NSView {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         listContainer.translatesAutoresizingMaskIntoConstraints = false
+        listStack.wantsLayer = true
         listStack.orientation = .vertical
         listStack.spacing = 6
         listStack.alignment = .leading
@@ -147,8 +142,6 @@ final class FolderPickerView: NSView {
         card.addSubview(hintsStack)
 
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.widthAnchor.constraint(equalToConstant: 720),
 
             titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 22),
@@ -156,8 +149,6 @@ final class FolderPickerView: NSView {
 
             closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            closeButton.widthAnchor.constraint(equalToConstant: 28),
-            closeButton.heightAnchor.constraint(equalToConstant: 28),
 
             pathPill.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 14),
             pathPill.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28),
@@ -193,7 +184,7 @@ final class FolderPickerView: NSView {
 
     func present(initialURL: URL?, controllerStatus: ControllerStatus) {
         self.controllerStatus = controllerStatus
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         let fm = FileManager.default
         var start = initialURL ?? fm.homeDirectoryForCurrentUser
         var isDir: ObjCBool = false
@@ -203,46 +194,12 @@ final class FolderPickerView: NSView {
 
         updateHints()
         navigateTo(start)
-
-        alphaValue = 0
-        isHidden = false
-        layoutSubtreeIfNeeded()
-
-        let size = card.bounds.size
-        let startScale: CGFloat = 0.94
-        let startTransform = CGAffineTransform(
-            translationX: size.width * (1 - startScale) / 2,
-            y: size.height * (1 - startScale) / 2
-        ).scaledBy(x: startScale, y: startScale)
-        if let cardLayer = card.layer {
-            cardLayer.setAffineTransform(.identity)
-            let anim = CABasicAnimation(keyPath: "transform")
-            anim.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(startTransform))
-            anim.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-            anim.duration = 0.20
-            anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            anim.fillMode = .backwards
-            cardLayer.add(anim, forKey: "transform")
-        }
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
-        }
+        modalShell.present(in: self)
     }
 
     func dismiss() {
         loadTask?.cancel()
-        guard !isHidden else { return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            guard let self, alphaValue == 0 else { return }
-            isHidden = true
-        }
+        modalShell.dismiss(from: self)
     }
 
     func updateControllerStatus(_ status: ControllerStatus) {
@@ -356,9 +313,21 @@ final class FolderPickerView: NSView {
         onCancel?()
     }
 
-    private func navigateTo(_ url: URL) {
+    private func navigateTo(_ url: URL, transition: ModalTransitionDirection? = nil) {
         loadTask?.cancel()
+        let previousURL = currentURL
         currentURL = url.standardizedFileURL
+        let resolvedTransition: ModalTransitionDirection = if let transition {
+            transition
+        } else if currentURL.path == previousURL.path {
+            .crossfade
+        } else if currentURL.path.hasPrefix(previousURL.path) {
+            .forward
+        } else if previousURL.path.hasPrefix(currentURL.path) {
+            .back
+        } else {
+            .crossfade
+        }
         pathLabel.stringValue = FolderBrowserLoader.displayPath(for: currentURL)
         entries = FolderBrowserLoader.initialEntries(for: currentURL)
         isShortcutRowFocused = false
@@ -367,7 +336,6 @@ final class FolderPickerView: NSView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
         statusLabel.stringValue = "Loading folders…"
         statusLabel.isHidden = false
-        rebuildRows()
 
         let targetURL = currentURL
         loadTask = Task { [weak self] in
@@ -396,6 +364,9 @@ final class FolderPickerView: NSView {
                 statusLabel.stringValue = "Cannot read folder"
                 statusLabel.isHidden = false
             }
+            if window != nil, !isHidden {
+                listStack.layer?.animateContentTransition(direction: resolvedTransition, duration: 0.16)
+            }
             rebuildRows()
         }
     }
@@ -415,15 +386,7 @@ final class FolderPickerView: NSView {
                 isPrimary: entry.isPrimary
             )
             row.onSelect = { [weak self] in
-                guard let self else { return }
-                let currentMouse = NSEvent.mouseLocation
-                if let last = lastMouseLocation,
-                   hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
-                {
-                    return
-                }
-                lastMouseLocation = currentMouse
-                guard selectedIndex != idx else { return }
+                guard let self, mouseGuard.shouldAcceptHover(), selectedIndex != idx else { return }
                 selectedIndex = idx
                 SoundFX.play(.hover)
                 refreshRowSelection(scrollToVisible: false)
@@ -450,22 +413,7 @@ final class FolderPickerView: NSView {
         }
         if scrollToVisible, rowViews.indices.contains(selectedIndex) {
             layoutSubtreeIfNeeded()
-            let row = rowViews[selectedIndex]
-            let rowFrame = row.convert(row.bounds, to: listContainer)
-            let viewH = scrollView.contentView.bounds.height
-            let totalH = listContainer.frame.height
-            let maxScrollY = max(0, totalH - viewH)
-            let curY = scrollView.contentView.bounds.origin.y
-            var nextY = curY
-            if rowFrame.minY - 6 < curY {
-                nextY = max(0, rowFrame.minY - 6)
-            } else if rowFrame.maxY + 6 > curY + viewH {
-                nextY = min(maxScrollY, rowFrame.maxY + 6 - viewH)
-            }
-            if abs(nextY - curY) > 0.5 {
-                scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: nextY))
-                scrollView.reflectScrolledClipView(scrollView.contentView)
-            }
+            scrollView.scrollSubviewIntoView(rowViews[selectedIndex], in: listContainer, padding: 6)
         }
     }
 

@@ -76,6 +76,12 @@ final class SpotlightStageLayer {
         }
         glowLayer.frame = container.bounds
         glowLayer.cornerRadius = side * 0.225
+        glowLayer.shadowPath = CGPath(
+            roundedRect: glowLayer.bounds,
+            cornerWidth: glowLayer.cornerRadius,
+            cornerHeight: glowLayer.cornerRadius,
+            transform: nil
+        )
         iconLayer.frame = container.bounds
         iconLayer.cornerRadius = side * 0.225
     }

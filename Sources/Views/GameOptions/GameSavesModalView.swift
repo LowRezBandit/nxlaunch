@@ -26,7 +26,12 @@ final class GameSavesModalView: NSView {
     var onRevealInFinder: ((URL) -> Void)?
     var onToast: ((_ message: String, _ symbol: String) -> Void)?
 
-    private let card = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.70, dismissOnBackdropClick: false)
+
+    private var card: NSView {
+        modalShell.card
+    }
+
     private let titleLabel = NSTextField(labelWithString: "Save Data")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let closeButton = ModalCloseButton(accessibilityDescription: "Close Save Data")
@@ -52,7 +57,8 @@ final class GameSavesModalView: NSView {
     private var controllerStatus = ControllerStatus(connected: false, glyphs: ControllerGlyphs())
     private var loadTask: Task<Void, Never>?
     private var actionTask: Task<Void, Never>?
-    private var lastMouseLocation: NSPoint?
+    private var mouseGuard = MouseJitterGuard()
+    private var pendingTransition: ModalTransitionDirection = .crossfade
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -70,22 +76,8 @@ final class GameSavesModalView: NSView {
     }
 
     private func setup() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.70).cgColor
         isHidden = true
-
-        card.wantsLayer = true
-        card.layer?.backgroundColor = Theme.surface.cgColor
-        card.layer?.cornerRadius = 24
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        card.layer?.shadowColor = NSColor.black.cgColor
-        card.layer?.shadowOpacity = 0.65
-        card.layer?.shadowRadius = 28
-        card.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
+        modalShell.install(in: self)
 
         titleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
         titleLabel.textColor = Theme.nxWhite
@@ -105,6 +97,7 @@ final class GameSavesModalView: NSView {
         statusLabel.isHidden = true
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
 
+        scrollView.wantsLayer = true
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -112,6 +105,7 @@ final class GameSavesModalView: NSView {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         documentView.translatesAutoresizingMaskIntoConstraints = false
+        rowsStack.wantsLayer = true
         rowsStack.orientation = .vertical
         rowsStack.spacing = 8
         rowsStack.alignment = .leading
@@ -139,8 +133,6 @@ final class GameSavesModalView: NSView {
             .forEach { card.addSubview($0) }
 
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.widthAnchor.constraint(equalToConstant: 780),
             card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -64),
 
@@ -239,14 +231,10 @@ final class GameSavesModalView: NSView {
         progressBanner.hide()
         screen = .overview
         selectedIndex = 0
-        lastMouseLocation = NSEvent.mouseLocation
-        alphaValue = 0
-        isHidden = false
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
-        }
+        pendingTransition = .crossfade
+        mouseGuard.reset()
+        clearRowsImmediate()
+        modalShell.present(in: self)
         updateHints()
         reloadOverview()
     }
@@ -268,17 +256,7 @@ final class GameSavesModalView: NSView {
         actionTask?.cancel()
         isBusy = false
         progressBanner.hide()
-        guard !isHidden else { return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.14
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, alphaValue == 0 else { return }
-                isHidden = true
-            }
-        }
+        modalShell.dismiss(from: self)
     }
 
     func moveSelection(_ delta: Int) {
@@ -315,6 +293,7 @@ final class GameSavesModalView: NSView {
                 cameFromAllPlayers = false
                 scope = .allPlayers(profiles, games)
                 selectedIndex = 0
+                pendingTransition = .back
                 SoundFX.play(.back)
                 Haptics.play(.tick)
                 reloadOverview()
@@ -324,6 +303,7 @@ final class GameSavesModalView: NSView {
         case .slotActions:
             screen = .overview
             selectedIndex = 0
+            pendingTransition = .back
             SoundFX.play(.back)
             Haptics.play(.tick)
             reloadOverview()
@@ -331,16 +311,19 @@ final class GameSavesModalView: NSView {
         case let .backups(context, _), let .copyTarget(context, _):
             SoundFX.play(.back)
             Haptics.play(.tick)
+            pendingTransition = .back
             showSlotActions(context)
             return true
         case let .confirmRestore(context, _):
             SoundFX.play(.back)
             Haptics.play(.tick)
+            pendingTransition = .back
             showBackups(context)
             return true
         case let .confirmCopy(context, _):
             SoundFX.play(.back)
             Haptics.play(.tick)
+            pendingTransition = .back
             showCopyTargets(context)
             return true
         }
@@ -393,6 +376,7 @@ final class GameSavesModalView: NSView {
                             cameFromAllPlayers = true
                             self.scope = .profile(profile, games, profiles)
                             selectedIndex = 0
+                            pendingTransition = .forward
                             reloadOverview()
                         }
                     )
@@ -463,6 +447,9 @@ final class GameSavesModalView: NSView {
     }
 
     private func showSlotActions(_ context: SlotContext) {
+        if pendingTransition == .crossfade {
+            pendingTransition = .forward
+        }
         screen = .slotActions(context)
         let who = context.profile?.name ?? "Slot \(context.summary.slot)"
         titleLabel.stringValue = context.game.title
@@ -486,6 +473,9 @@ final class GameSavesModalView: NSView {
     }
 
     private func showBackups(_ context: SlotContext) {
+        if pendingTransition == .crossfade {
+            pendingTransition = .forward
+        }
         loadTask?.cancel()
         titleLabel.stringValue = "Restore Backup"
         subtitleLabel.stringValue = "\(context.game.title) · \(context.profile?.name ?? "Slot \(context.summary.slot)")"
@@ -516,6 +506,9 @@ final class GameSavesModalView: NSView {
     }
 
     private func showConfirmRestore(_ context: SlotContext, entry: SaveBackupEntry) {
+        if pendingTransition == .crossfade {
+            pendingTransition = .forward
+        }
         screen = .confirmRestore(context, entry)
         titleLabel.stringValue = "Confirm Restore"
         subtitleLabel.stringValue = "\(entry.displayType) from \(GameSaveService.formattedRelativeDate(entry.createdAt))"
@@ -541,6 +534,9 @@ final class GameSavesModalView: NSView {
     }
 
     private func showCopyTargets(_ context: SlotContext) {
+        if pendingTransition == .crossfade {
+            pendingTransition = .forward
+        }
         loadTask?.cancel()
         titleLabel.stringValue = "Copy to Another Player"
         subtitleLabel.stringValue = "Choose a destination for \(context.game.title)'s save."
@@ -582,6 +578,9 @@ final class GameSavesModalView: NSView {
     }
 
     private func showConfirmCopy(_ context: SlotContext, target: SlotSaveSummary) {
+        if pendingTransition == .crossfade {
+            pendingTransition = .forward
+        }
         screen = .confirmCopy(context, target)
         let targetName = target.profileName.map { "\($0) (Slot \(target.slot))" } ?? "Slot \(target.slot)"
         titleLabel.stringValue = "Confirm Copy"
@@ -781,7 +780,15 @@ final class GameSavesModalView: NSView {
         } else {
             showStatus(text, isError: false)
         }
-        applySections([], emptyMessage: nil)
+    }
+
+    private func clearRowsImmediate() {
+        items = []
+        rowViews = []
+        for view in rowsStack.arrangedSubviews {
+            rowsStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
     }
 
     private func showStatus(_ text: String, isError: Bool) {
@@ -791,12 +798,15 @@ final class GameSavesModalView: NSView {
     }
 
     private func applySections(_ sections: [SaveDataSectionBuilder.Section], emptyMessage: String?) {
-        items = []
-        rowViews = []
-        for view in rowsStack.arrangedSubviews {
-            rowsStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
+        let transition = pendingTransition
+        pendingTransition = .crossfade
+        let shouldAnimate = window != nil && !isHidden && (!rowViews.isEmpty || !sections.isEmpty)
+        if shouldAnimate {
+            rowsStack.layer?.animateContentTransition(direction: transition)
         }
+        clearRowsImmediate()
+        scrollView.contentView.setBoundsOrigin(.zero)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
         if let emptyMessage {
             showStatus(emptyMessage, isError: false)
         }
@@ -807,9 +817,7 @@ final class GameSavesModalView: NSView {
                 spacer.heightAnchor.constraint(equalToConstant: 8).isActive = true
                 rowsStack.addArrangedSubview(spacer)
             }
-            let header = NSTextField(labelWithString: section.title)
-            header.font = .systemFont(ofSize: 12, weight: .semibold)
-            header.textColor = NSColor(white: 1.0, alpha: 0.48)
+            let header = ModalSectionHeaderLabel(section.title)
             rowsStack.addArrangedSubview(header)
             for item in section.items {
                 let index = items.count
@@ -819,13 +827,7 @@ final class GameSavesModalView: NSView {
                     artwork: item.artwork, showChevron: item.showChevron, accent: item.accent
                 )
                 row.onSelect = { [weak self] in
-                    guard let self else { return }
-                    let currentMouse = NSEvent.mouseLocation
-                    if let last = lastMouseLocation, hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0 {
-                        return
-                    }
-                    lastMouseLocation = currentMouse
-                    guard selectedIndex != index else { return }
+                    guard let self, mouseGuard.shouldAcceptHover(), selectedIndex != index else { return }
                     selectedIndex = index
                     SoundFX.play(.focus)
                     refreshSelection()
@@ -856,25 +858,7 @@ final class GameSavesModalView: NSView {
     private func scrollSelectedRowIntoView() {
         guard rowViews.indices.contains(selectedIndex) else { return }
         layoutSubtreeIfNeeded()
-        let row = rowViews[selectedIndex]
-        let rowFrame = row.convert(row.bounds, to: documentView)
-        let viewH = scrollView.contentView.bounds.height
-        let maxScrollY = max(0, documentView.frame.height - viewH)
-        let curY = scrollView.contentView.bounds.origin.y
-        var nextY = curY
-        if rowFrame.minY - 8 < curY {
-            nextY = max(0, rowFrame.minY - 8)
-        } else if rowFrame.maxY + 8 > curY + viewH {
-            nextY = min(maxScrollY, rowFrame.maxY + 8 - viewH)
-        }
-        if abs(nextY - curY) > 0.5 {
-            scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: nextY))
-            scrollView.reflectScrolledClipView(scrollView.contentView)
-        }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        // Swallow scrim clicks so input never leaks to views behind Save Data.
+        scrollView.scrollSubviewIntoView(rowViews[selectedIndex], in: documentView, padding: 8)
     }
 
     private func updateHints() {

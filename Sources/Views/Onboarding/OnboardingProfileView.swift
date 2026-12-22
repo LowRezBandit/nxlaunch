@@ -18,6 +18,11 @@ final class OnboardingProfileView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layout() {
+        super.layout()
+        avatarContainer.layer?.updateRoundedShadowPath()
+    }
+
     func updateProfile(_ profile: PlayerProfile) {
         let accent = profile.accentColor.nsColor
         nameLabel.stringValue = profile.name

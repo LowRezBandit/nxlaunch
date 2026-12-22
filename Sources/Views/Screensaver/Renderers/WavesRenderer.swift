@@ -18,6 +18,7 @@ final class WavesRenderer: ScreensaverRenderer {
 
     let rootLayer = CALayer()
     private var waveNodes: [WaveNode] = []
+    private var pointBuffer: [CGPoint] = []
 
     func build(in context: ScreensaverRenderContext) {
         build(bounds: context.bounds, palette: context.palette)
@@ -32,13 +33,13 @@ final class WavesRenderer: ScreensaverRenderer {
         CATransaction.setDisableActions(true)
         clear()
 
-        // 5 parallax depth layers tucked into the lower half of the viewport.
+        // 5 parallax depth layers lifted above the bottom HUD (clock, title, icon).
         let specs: [(yRatio: CGFloat, amp: CGFloat, freq: CGFloat, speed: CGFloat, phase: CGFloat)] = [
-            (0.50, 22, 0.0040, 0.14, 0.4),
-            (0.405, 34, 0.0034, -0.21, 1.8),
-            (0.31, 46, 0.0029, 0.28, 3.1),
-            (0.215, 58, 0.0024, -0.37, 4.3),
-            (0.12, 70, 0.0019, 0.48, 5.5),
+            (0.62, 22, 0.0040, 0.14, 0.4),
+            (0.535, 32, 0.0034, -0.21, 1.8),
+            (0.45, 40, 0.0029, 0.28, 3.1),
+            (0.365, 48, 0.0024, -0.37, 4.3),
+            (0.28, 56, 0.0019, 0.48, 5.5),
         ]
 
         let denom = CGFloat(max(1, specs.count - 1))
@@ -101,14 +102,17 @@ final class WavesRenderer: ScreensaverRenderer {
 
     func step(now: CFTimeInterval, width: CGFloat, height: CGFloat) {
         let t = CGFloat(now)
-        let stepX: CGFloat = max(width / 44, 18)
+        let stepX: CGFloat = max(width / 64, 24)
+        let capacity = Int(width / stepX) + 4
+        if pointBuffer.capacity < capacity {
+            pointBuffer.reserveCapacity(capacity)
+        }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for wave in waveNodes {
             let baseY = height * wave.baseYRatio
-            var points: [CGPoint] = []
-            points.reserveCapacity(Int(width / stepX) + 4)
+            pointBuffer.removeAll(keepingCapacity: true)
 
             var x: CGFloat = 0
             while x <= width + stepX {
@@ -117,11 +121,11 @@ final class WavesRenderer: ScreensaverRenderer {
                 let harmonic =
                     0.42 * sin(sampleX * wave.frequency * 1.85 - t * wave.speed * 0.68 + wave.phase * 1.6)
                 let y = baseY + (primary + harmonic) * wave.amplitude
-                points.append(CGPoint(x: sampleX, y: y))
+                pointBuffer.append(CGPoint(x: sampleX, y: y))
                 x += stepX
             }
 
-            let crestPath = Self.smoothPath(through: points)
+            let crestPath = Self.smoothPath(through: pointBuffer)
             let fillPath = crestPath.mutableCopy() ?? CGMutablePath()
             fillPath.addLine(to: CGPoint(x: width, y: 0))
             fillPath.addLine(to: CGPoint(x: 0, y: 0))
@@ -157,11 +161,11 @@ final class WavesRenderer: ScreensaverRenderer {
     }
 
     func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
-        let resolved = palette.resolvedColors(minSaturation: 0.65, minBrightness: 0.60)
+        let resolved = palette.resolvedColors(minSaturation: 0.45, minBrightness: 0.50)
         let baseColors = [resolved.primary, resolved.secondary, resolved.tertiary]
         let colors = (0 ..< max(waveNodes.count, 1)).map { idx -> NSColor in
             let base = baseColors[idx % baseColors.count]
-            let (h, s, b) = base.screensaverHSB(minSaturation: 0.65, minBrightness: 0.60)
+            let (h, s, b) = base.screensaverHSB(minSaturation: 0.45, minBrightness: 0.50)
             let depthNorm = CGFloat(idx) / CGFloat(max(1, waveNodes.count - 1))
             return NSColor(
                 hue: h,
@@ -174,7 +178,7 @@ final class WavesRenderer: ScreensaverRenderer {
     }
 
     func updatePalette(accent: NSColor, animated: Bool) {
-        let (h, s, b) = accent.screensaverHSB(minSaturation: 0.65, minBrightness: 0.60)
+        let (h, s, b) = accent.screensaverHSB(minSaturation: 0.45, minBrightness: 0.50)
         let offsets: [CGFloat] = [-0.06, -0.03, 0.0, 0.04, 0.08]
         let colors = offsets.enumerated().map { idx, offset -> NSColor in
             let depthNorm = CGFloat(idx) / CGFloat(max(1, offsets.count - 1))
@@ -192,9 +196,9 @@ final class WavesRenderer: ScreensaverRenderer {
         for (idx, wave) in waveNodes.enumerated() {
             let color = colors[idx % colors.count]
             let d = wave.depthNorm
-            let fillCG = color.withAlphaComponent(0.08 + d * 0.16).cgColor
-            let haloCG = color.withAlphaComponent(0.05 + d * 0.10).cgColor
-            let crestCG = color.withAlphaComponent(0.22 + d * 0.36).cgColor
+            let fillCG = color.withAlphaComponent(0.05 + d * 0.09).cgColor
+            let haloCG = color.withAlphaComponent(0.03 + d * 0.06).cgColor
+            let crestCG = color.withAlphaComponent(0.16 + d * 0.24).cgColor
 
             if animated {
                 animateColor(layer: wave.fillLayer, keyPath: "fillColor", to: fillCG)

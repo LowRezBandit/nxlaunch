@@ -94,9 +94,15 @@ final class LauncherScrollController: NSObject {
         scrollSelectedCardEdge = request.selectedCardEdge
 
         if request.animated {
-            startScrollDisplayLink()
+            if request.isShelf {
+                animateShelfScroll(to: request.targetOrigin)
+            } else {
+                removeShelfScrollAnimation()
+                startScrollDisplayLink()
+            }
         } else {
             stopScrollDisplayLink()
+            removeShelfScrollAnimation()
             scrollView.contentView.setBoundsOrigin(request.targetOrigin)
             if request.isShelf {
                 scrollView.layer?.mask = nil
@@ -269,6 +275,43 @@ final class LauncherScrollController: NSObject {
         scrollThumb.frame = NSRect(x: 0, y: thumbY, width: scrollTrack.bounds.width, height: thumbH)
     }
 
+    private func animateShelfScroll(to targetOrigin: NSPoint) {
+        stopScrollDisplayLink()
+        scrollView.layer?.mask = nil
+        let clipView = scrollView.contentView
+        guard let clipLayer = clipView.layer else {
+            clipView.setBoundsOrigin(targetOrigin)
+            return
+        }
+        let fromBounds = clipLayer.presentation()?.bounds ?? clipLayer.bounds
+        let targetBounds = NSRect(origin: targetOrigin, size: clipLayer.bounds.size)
+        if abs(targetBounds.origin.x - fromBounds.origin.x) < 0.5,
+           abs(targetBounds.origin.y - fromBounds.origin.y) < 0.5
+        {
+            removeShelfScrollAnimation()
+            clipView.setBoundsOrigin(targetOrigin)
+            return
+        }
+
+        clipLayer.removeAnimation(forKey: "nxShelfScrollBounds")
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        clipView.setBoundsOrigin(targetOrigin)
+        CATransaction.commit()
+
+        let anim = CABasicAnimation(keyPath: "bounds.origin")
+        anim.fromValue = NSValue(point: fromBounds.origin)
+        anim.toValue = NSValue(point: targetOrigin)
+        anim.duration = 0.28
+        anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+        anim.fillMode = .backwards
+        clipLayer.add(anim, forKey: "nxShelfScrollBounds")
+    }
+
+    private func removeShelfScrollAnimation() {
+        scrollView.contentView.layer?.removeAnimation(forKey: "nxShelfScrollBounds")
+    }
+
     private func startScrollDisplayLink() {
         guard scrollDisplayLink == nil else { return }
         let link = scrollView.displayLink(target: self, selector: #selector(stepScroll(_:)))
@@ -279,6 +322,7 @@ final class LauncherScrollController: NSObject {
     private func stopScrollDisplayLink() {
         scrollDisplayLink?.invalidate()
         scrollDisplayLink = nil
+        removeShelfScrollAnimation()
     }
 
     @objc private func stepScroll(_ link: CADisplayLink) {
@@ -302,7 +346,7 @@ final class LauncherScrollController: NSObject {
         }
 
         let dt = min(1.0 / 30.0, max(1.0 / 240.0, link.targetTimestamp - link.timestamp))
-        let alpha = CGFloat(1.0 - exp(-18.0 * dt))
+        let alpha = CGFloat(1.0 - exp(-24.0 * dt))
         let nextOrigin = NSPoint(x: cur.x + dx * alpha, y: cur.y + dy * alpha)
         scrollView.contentView.setBoundsOrigin(nextOrigin)
 

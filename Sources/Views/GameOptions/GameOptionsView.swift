@@ -15,7 +15,12 @@ final class GameOptionsView: NSView {
     var onRevealInFinder: ((URL) -> Void)?
     var onManageSaves: ((GameEntry) -> Void)?
 
-    private let card = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.70, dismissOnBackdropClick: true)
+
+    private var card: NSView {
+        modalShell.card
+    }
+
     private let headerView = GameOptionsHeaderView()
     private let scrollView = NSScrollView()
     private let documentView = FlippedView()
@@ -31,7 +36,7 @@ final class GameOptionsView: NSView {
     private var isAdvancedExpanded = false
     private var isControllerConnected = false
     private var currentGlyphs = ControllerGlyphs()
-    private var lastMouseLocation: NSPoint?
+    private var mouseGuard = MouseJitterGuard()
     private var loadToken = UUID()
     private var activeProfileSlot = 1
     private var saveDataBadgeText = "Inspect & Back Up"
@@ -52,18 +57,12 @@ final class GameOptionsView: NSView {
     }
 
     private func setup() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.70).cgColor
         isHidden = true
 
-        card.wantsLayer = true
-        card.layer?.backgroundColor = Theme.surface.cgColor
-        card.layer?.cornerRadius = 24
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
+        modalShell.onBackdropClick = { [weak self] in
+            self?.onClose?()
+        }
+        modalShell.install(in: self)
 
         headerView.onClose = { [weak self] in self?.onClose?() }
 
@@ -111,8 +110,6 @@ final class GameOptionsView: NSView {
         preferredHeight.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
             maxCardWidth,
             preferredWidth,
             maxCardHeight,
@@ -165,7 +162,7 @@ final class GameOptionsView: NSView {
         isAdvancedExpanded = false
         isControllerConnected = controllerStatus.connected
         currentGlyphs = controllerStatus.glyphs
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         store = nil
         navItems = []
         selectedIndex = 0
@@ -178,19 +175,7 @@ final class GameOptionsView: NSView {
         )
         showLoadingState()
         updateHints()
-
-        isHidden = false
-        alphaValue = 0
-        card.wantsLayer = true
-        card.layer?.setAffineTransform(CGAffineTransform(scaleX: 0.96, y: 0.96))
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.20
-            ctx.allowsImplicitAnimation = true
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
-            card.layer?.setAffineTransform(.identity)
-        }
+        modalShell.present(in: self)
 
         Task { [weak self] in
             let loaded = await Task.detached(priority: .userInitiated) {
@@ -239,17 +224,8 @@ final class GameOptionsView: NSView {
         loadToken = UUID()
         saveSummaryTask?.cancel()
         saveSummaryTask = nil
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.16
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                isHidden = true
-                alphaValue = 1
-                store = nil
-            }
+        modalShell.dismiss(from: self) { [weak self] in
+            self?.store = nil
         }
     }
 
@@ -264,7 +240,7 @@ final class GameOptionsView: NSView {
         let next = (selectedIndex + delta + navItems.count) % navItems.count
         guard next != selectedIndex else { return }
         selectedIndex = next
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         clearAllHover()
         SoundFX.play(.hover)
         Haptics.play(.tick)
@@ -450,7 +426,7 @@ final class GameOptionsView: NSView {
             }
         }
 
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         clearAllHover()
         restoreSelection(preserveSelectionEnv: preserveSelectionEnv)
         refreshSelectionStates()
@@ -510,9 +486,7 @@ final class GameOptionsView: NSView {
         if topSpacing, let last = rowsStack.arrangedSubviews.last {
             rowsStack.setCustomSpacing(20, after: last)
         }
-        let header = NSTextField(labelWithString: title.uppercased())
-        header.font = .systemFont(ofSize: 13, weight: .semibold)
-        header.textColor = NSColor(white: 1.0, alpha: 0.48)
+        let header = ModalSectionHeaderLabel(title)
         rowsStack.addArrangedSubview(header)
         rowsStack.setCustomSpacing(6, after: header)
     }
@@ -587,14 +561,7 @@ final class GameOptionsView: NSView {
 
     private func wireRowCallbacks(_ row: OptionRowView, navIndex: Int) {
         row.onHover = { [weak self] in
-            guard let self else { return false }
-            let currentMouse = NSEvent.mouseLocation
-            if let last = lastMouseLocation,
-               hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
-            {
-                return false
-            }
-            lastMouseLocation = currentMouse
+            guard let self, mouseGuard.shouldAcceptHover() else { return false }
             selectNavIndex(navIndex, playSound: true)
             return true
         }
@@ -657,22 +624,9 @@ final class GameOptionsView: NSView {
     private func scrollSelectedRowIntoView() {
         layoutSubtreeIfNeeded()
         guard let row = rowViewsByNavIndex[selectedIndex] else { return }
-        let rowFrame = row.convert(row.bounds, to: documentView)
-        let viewH = scrollView.contentView.bounds.height
-        let maxScrollY = max(0, documentView.frame.height - viewH)
-        let curY = scrollView.contentView.bounds.origin.y
-        var nextY = curY
-        if rowFrame.minY - 8 < curY {
-            nextY = max(0, rowFrame.minY - 8)
-        } else if rowFrame.maxY + 8 > curY + viewH {
-            nextY = min(maxScrollY, rowFrame.maxY + 8 - viewH)
-        }
-        nextY = min(maxScrollY, max(0, nextY))
-        if abs(nextY - curY) > 0.5 {
-            lastMouseLocation = NSEvent.mouseLocation
+        if scrollView.scrollSubviewIntoView(row, in: documentView, padding: 8) {
+            mouseGuard.reset()
             clearAllHover()
-            scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: nextY))
-            scrollView.reflectScrolledClipView(scrollView.contentView)
         }
     }
 
@@ -689,7 +643,7 @@ final class GameOptionsView: NSView {
         let targetY = min(maxScrollY, min(lastFrame.maxY + 8 - viewH, max(0, toggleFrame.minY - 8)))
         guard targetY > curY + 0.5 else { return }
 
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         clearAllHover()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.22
@@ -698,7 +652,7 @@ final class GameOptionsView: NSView {
         } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                lastMouseLocation = NSEvent.mouseLocation
+                mouseGuard.reset()
                 scrollView.reflectScrolledClipView(scrollView.contentView)
             }
         }

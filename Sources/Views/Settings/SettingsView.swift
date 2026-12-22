@@ -51,7 +51,12 @@ final class SettingsView: NSView {
     var onPreviewScreensaver: (() -> Void)?
     var onClose: (() -> Void)?
 
-    private let card = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.70, dismissOnBackdropClick: true)
+
+    private var card: NSView {
+        modalShell.card
+    }
+
     private let titleLabel = NSTextField(labelWithString: "nxLaunch Settings")
     private let closeButton = ModalCloseButton(accessibilityDescription: "Close Settings")
     private let scrollView = NSScrollView()
@@ -73,7 +78,7 @@ final class SettingsView: NSView {
     private var maxCardWidthConstraint: NSLayoutConstraint?
     private var maxCardHeightConstraint: NSLayoutConstraint?
     private var selectedRow = 0
-    private var lastMouseLocation: NSPoint?
+    private var mouseGuard = MouseJitterGuard()
     var isBackupFolderRowSelected: Bool {
         selectedRow == Row.saveBackupDir.rawValue
     }
@@ -94,18 +99,15 @@ final class SettingsView: NSView {
     }
 
     private func setup() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.70).cgColor
         isHidden = true
 
-        card.wantsLayer = true
-        card.layer?.backgroundColor = Theme.surface.cgColor
-        card.layer?.cornerRadius = 24
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
+        modalShell.canDismissOnBackdropClick = { [weak self] in
+            self?.confirmView.isActive == false
+        }
+        modalShell.onBackdropClick = { [weak self] in
+            self?.onClose?()
+        }
+        modalShell.install(in: self)
 
         titleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
         titleLabel.textColor = .white
@@ -124,6 +126,7 @@ final class SettingsView: NSView {
         let clipView = FlippedClipView()
         clipView.drawsBackground = false
         scrollView.contentView = clipView
+        scrollView.wantsLayer = true
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
@@ -133,6 +136,7 @@ final class SettingsView: NSView {
         scrollView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
+        scrollContent.wantsLayer = true
         scrollContent.translatesAutoresizingMaskIntoConstraints = false
         scrollView.documentView = scrollContent
 
@@ -197,7 +201,7 @@ final class SettingsView: NSView {
     private func buildSectionRows() {
         for section in SettingsConfigController.sections {
             let targetStack = stack(for: section.tab)
-            let header = makeSectionHeader(section.header)
+            let header = ModalSectionHeaderLabel(section.header)
             if !targetStack.arrangedSubviews.isEmpty, let prev = targetStack.arrangedSubviews.last {
                 targetStack.setCustomSpacing(18, after: prev)
             }
@@ -208,14 +212,7 @@ final class SettingsView: NSView {
                 let rowIndex = rowViews.count
                 let row = SettingsRowView(title: title)
                 row.onSelect = { [weak self] in
-                    guard let self else { return false }
-                    let currentMouse = NSEvent.mouseLocation
-                    if let last = lastMouseLocation,
-                       hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
-                    {
-                        return false
-                    }
-                    lastMouseLocation = currentMouse
+                    guard let self, mouseGuard.shouldAcceptHover() else { return false }
                     if selectedRow != rowIndex {
                         selectedRow = rowIndex
                         SoundFX.play(.hover)
@@ -249,8 +246,6 @@ final class SettingsView: NSView {
         minScrollContentHeight.priority = .defaultLow
 
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
             maxCardWidth,
             preferredWidth,
             maxCardHeight,
@@ -339,8 +334,13 @@ final class SettingsView: NSView {
     }
 
     private func applyTab(_ tab: Tab) {
+        let previousTab = activeTab
+        if window != nil, !isHidden, tab != previousTab {
+            let direction: ModalTransitionDirection = tab.rawValue > previousTab.rawValue ? .forward : .back
+            scrollContent.layer?.animateContentTransition(direction: direction, duration: 0.16)
+        }
         activeTab = tab
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         rowViews.forEach { $0.clearHover() }
 
         libraryStack.isHidden = tab != .library
@@ -393,36 +393,15 @@ final class SettingsView: NSView {
         onConfigChanged?(config, false)
     }
 
-    private func makeSectionHeader(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: "")
-        label.attributedStringValue = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-                .foregroundColor: NSColor(white: 1.0, alpha: 0.62),
-                .kern: 1.2,
-            ]
-        )
-        return label
-    }
-
     private func handleCloseButton() {
         onClose?()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        guard !confirmView.isActive else { return }
-        let pointInSelf = convert(event.locationInWindow, from: nil)
-        if !card.frame.contains(pointInSelf) {
-            onClose?()
-        }
     }
 
     override func layout() {
         maxCardWidthConstraint?.constant = max(320, bounds.width - 64)
         maxCardHeightConstraint?.constant = max(200, bounds.height - 48)
         super.layout()
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
     }
 
     func present(
@@ -433,7 +412,7 @@ final class SettingsView: NSView {
     ) {
         self.config = config
         selectedRow = initialRow.rawValue
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         rowViews.forEach { $0.clearHover() }
         refreshRows(animated: false)
         videoOptionsView.restoreOnQuit = config.restoreDisplayOnQuit
@@ -441,34 +420,9 @@ final class SettingsView: NSView {
         applyTab(tab ?? initialRow.tab)
         updateHints(controllerStatus: controllerStatus)
 
-        alphaValue = 0
-        isHidden = false
-        layoutSubtreeIfNeeded()
+        modalShell.present(in: self)
         if activeTab != .video, rowViews.indices.contains(selectedRow) {
             rowViews[selectedRow].scrollToVisible(rowViews[selectedRow].bounds.insetBy(dx: 0, dy: -8))
-        }
-
-        let size = card.bounds.size
-        let startScale: CGFloat = 0.94
-        let startTransform = CGAffineTransform(
-            translationX: size.width * (1 - startScale) / 2,
-            y: size.height * (1 - startScale) / 2
-        ).scaledBy(x: startScale, y: startScale)
-        if let cardLayer = card.layer {
-            cardLayer.setAffineTransform(.identity)
-            cardLayer.animateKeyPath(
-                "transform",
-                from: NSValue(caTransform3D: CATransform3DMakeAffineTransform(startTransform)),
-                to: NSValue(caTransform3D: CATransform3DIdentity),
-                duration: 0.20,
-                timing: CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            )
-        }
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
         }
     }
 
@@ -479,14 +433,7 @@ final class SettingsView: NSView {
             confirmView.cancel()
         }
         videoOptionsView.deactivate()
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            guard let self, alphaValue == 0 else { return }
-            isHidden = true
-        }
+        modalShell.dismiss(from: self)
     }
 
     func moveSelection(_ delta: Int) {
@@ -509,7 +456,7 @@ final class SettingsView: NSView {
             return
         }
         selectedRow = tabRows[nextIdx].rawValue
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         rowViews.forEach { $0.clearHover() }
         SoundFX.play(.hover)
         Haptics.play(.tick)
@@ -729,7 +676,10 @@ final class SettingsView: NSView {
             }
         )
         rowViews[Row.manageSaveData.rawValue].configure(
-            text: "Inspect & Back Up", steppable: false, selected: selectedRow == Row.manageSaveData.rawValue
+            text: "",
+            steppable: false,
+            showChevron: true,
+            selected: selectedRow == Row.manageSaveData.rawValue
         )
         rowViews[Row.showStartupProfilePicker.rawValue].configure(
             isOn: config.showStartupProfilePicker,

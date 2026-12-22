@@ -11,6 +11,7 @@ final class ToastOverlayView: NSView {
     private var dismissTask: Task<Void, Never>?
     private var isShowingScanToast = false
     private var isDismissing = false
+    private var animationGeneration = 0
     private var currentScale: CGFloat = 1.0
     private var leadingConstraint: NSLayoutConstraint?
     private var trailingConstraint: NSLayoutConstraint?
@@ -124,6 +125,11 @@ final class ToastOverlayView: NSView {
             avatarW, avatarH,
             imgLead, imgTrail, imgTop, imgBot,
         ])
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.updateRoundedShadowPath()
     }
 
     func updateLayout(for viewportSize: CGSize) {
@@ -255,62 +261,91 @@ final class ToastOverlayView: NSView {
         dismissTask = nil
         guard !isHidden, !isDismissing else { return }
         isDismissing = true
-        let timing = CAMediaTimingFunction(name: .easeIn)
-        let targetTransform = CATransform3DMakeTranslation(0, -8 * currentScale, 0)
-        layer?.removeAnimation(forKey: "transform")
+        animationGeneration += 1
+        let token = animationGeneration
+        let timing = CAMediaTimingFunction(name: .easeOut)
+        let targetTransform = CATransform3DMakeTranslation(0, -6 * currentScale, 0)
+        let duration: CFTimeInterval = 0.18
+
+        let fromTransform = layer?.presentation()?.transform ?? layer?.transform ?? CATransform3DIdentity
+        let fromOpacity = layer?.presentation()?.opacity ?? layer?.opacity ?? Float(alphaValue)
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, animationGeneration == token else { return }
+            isDismissing = false
+            isHidden = true
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.transform = CATransform3DIdentity
+            layer?.opacity = 1
+            alphaValue = 1
+            CATransaction.commit()
+        }
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        layer?.removeAnimation(forKey: "transform")
+        layer?.removeAnimation(forKey: "opacity")
         layer?.transform = targetTransform
+        layer?.opacity = 0
         CATransaction.commit()
+
         layer?.animateKeyPath(
             "transform",
-            from: NSValue(caTransform3D: CATransform3DIdentity),
+            from: NSValue(caTransform3D: fromTransform),
             to: NSValue(caTransform3D: targetTransform),
-            duration: 0.20,
+            duration: duration,
             timing: timing
         )
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.20
-            ctx.timingFunction = timing
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isDismissing else { return }
-                self.isDismissing = false
-                self.isHidden = true
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                self.layer?.transform = CATransform3DIdentity
-                CATransaction.commit()
-            }
-        }
+        layer?.animateKeyPath(
+            "opacity",
+            from: fromOpacity,
+            to: Float(0),
+            duration: duration,
+            timing: timing
+        )
+        CATransaction.commit()
     }
 
     private func present() {
-        let wasHidden = isHidden || isDismissing || alphaValue < 0.05
+        let wasHidden = isHidden || (layer?.presentation()?.opacity ?? layer?.opacity ?? Float(alphaValue)) < 0.05
         isDismissing = false
+        animationGeneration += 1
         isHidden = false
         layoutSubtreeIfNeeded()
+
         let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-        layer?.removeAnimation(forKey: "transform")
+        let duration: CFTimeInterval = 0.20
+        let fromTransform = wasHidden
+            ? CATransform3DMakeTranslation(0, -8 * currentScale, 0)
+            : (layer?.presentation()?.transform ?? layer?.transform ?? CATransform3DIdentity)
+        let fromOpacity: Float = wasHidden
+            ? 0
+            : (layer?.presentation()?.opacity ?? layer?.opacity ?? Float(alphaValue))
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        layer?.removeAnimation(forKey: "transform")
+        layer?.removeAnimation(forKey: "opacity")
+        alphaValue = 1
         layer?.transform = CATransform3DIdentity
+        layer?.opacity = 1
         CATransaction.commit()
-        if wasHidden {
-            alphaValue = 0
-            layer?.animateKeyPath(
-                "transform",
-                from: NSValue(caTransform3D: CATransform3DMakeTranslation(0, -8 * currentScale, 0)),
-                to: NSValue(caTransform3D: CATransform3DIdentity),
-                duration: 0.20,
-                timing: timing
-            )
-        }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.20
-            ctx.timingFunction = timing
-            animator().alphaValue = 1
-        }
+
+        layer?.animateKeyPath(
+            "transform",
+            from: NSValue(caTransform3D: fromTransform),
+            to: NSValue(caTransform3D: CATransform3DIdentity),
+            duration: duration,
+            timing: timing
+        )
+        layer?.animateKeyPath(
+            "opacity",
+            from: fromOpacity,
+            to: Float(1),
+            duration: duration,
+            timing: timing
+        )
     }
 }

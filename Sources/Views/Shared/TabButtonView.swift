@@ -1,18 +1,30 @@
 import AppKit
 
-/// Shared capsule tab button used across Settings and Profile picker modals.
+/// Shared capsule button used for tabs (Settings, Profile picker) and modal actions (Display confirmation).
 final class TabButtonView: NSView, HoverResettable {
+    enum Style {
+        case tab
+        case action
+    }
+
     var onHover: (() -> Void)?
     var onClick: (() -> Void)?
 
     private let label = NSTextField(labelWithString: "")
+    private let style: Style
     private var isSelected = false
     private var isHovered = false
     private var accentColor: NSColor
     private var trackingAreaRef: NSTrackingArea?
 
-    init(title: String, minWidth: CGFloat? = nil, accentColor: NSColor = Theme.nxWhite) {
+    init(
+        title: String,
+        minWidth: CGFloat? = nil,
+        accentColor: NSColor = Theme.nxWhite,
+        style: Style = .tab
+    ) {
         self.accentColor = accentColor
+        self.style = style
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 18
@@ -20,7 +32,7 @@ final class TabButtonView: NSView, HoverResettable {
         layer?.borderWidth = 2
         translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(true)
-        setAccessibilityRole(.radioButton)
+        setAccessibilityRole(style == .tab ? .radioButton : .button)
         setAccessibilityLabel(title)
 
         label.stringValue = title
@@ -99,18 +111,37 @@ final class TabButtonView: NSView, HoverResettable {
     }
 
     private func applyVisualState() {
-        if isSelected {
-            layer?.backgroundColor = accentColor.withAlphaComponent(0.18).cgColor
-            layer?.borderColor = accentColor.withAlphaComponent(0.80).cgColor
+        let bgColor: CGColor
+        let borderColor: CGColor
+        switch (style, isSelected) {
+        case (.tab, true):
+            bgColor = accentColor.withAlphaComponent(0.18).cgColor
+            borderColor = accentColor.withAlphaComponent(0.80).cgColor
             label.textColor = .white
-        } else if isHovered {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.24).cgColor
-            label.textColor = .white
-        } else {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.04).cgColor
-            layer?.borderColor = NSColor.clear.cgColor
-            label.textColor = Theme.mutedText
+        case (.tab, false):
+            if isHovered {
+                bgColor = NSColor(white: 1.0, alpha: 0.10).cgColor
+                borderColor = NSColor(white: 1.0, alpha: 0.24).cgColor
+                label.textColor = .white
+            } else {
+                bgColor = NSColor(white: 1.0, alpha: 0.04).cgColor
+                borderColor = NSColor.clear.cgColor
+                label.textColor = Theme.mutedText
+            }
+        case (.action, true):
+            bgColor = Theme.nxWhite.cgColor
+            borderColor = Theme.nxWhite.cgColor
+            label.textColor = Theme.background
+        case (.action, false):
+            bgColor = NSColor(white: 1.0, alpha: isHovered ? 0.12 : 0.06).cgColor
+            borderColor = NSColor(white: 1.0, alpha: 0.18).cgColor
+            label.textColor = NSColor(white: 1.0, alpha: 0.85)
         }
+        layer?.transitionAppearance(
+            backgroundColor: bgColor,
+            borderColor: borderColor,
+            duration: 0.12,
+            animated: window != nil
+        )
     }
 }

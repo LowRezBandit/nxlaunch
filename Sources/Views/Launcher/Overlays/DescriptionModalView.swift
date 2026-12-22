@@ -2,7 +2,12 @@ import AppKit
 import QuartzCore
 
 final class DescriptionModalView: NSView {
-    private let card = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.75, dismissOnBackdropClick: true)
+
+    private var card: NSView {
+        modalShell.card
+    }
+
     private let titleLabel = NSTextField(wrappingLabelWithString: "")
     private let closeButton = ModalIconButton(
         symbol: "xmark.circle.fill",
@@ -30,19 +35,13 @@ final class DescriptionModalView: NSView {
     }
 
     private func setup() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.75).cgColor
         translatesAutoresizingMaskIntoConstraints = false
         isHidden = true
 
-        card.wantsLayer = true
-        card.layer?.backgroundColor = Theme.surface.cgColor
-        card.layer?.cornerRadius = 24
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = Theme.subtleBorder.cgColor
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
+        modalShell.onBackdropClick = { [weak self] in
+            self?.onClose?()
+        }
+        modalShell.install(in: self)
 
         titleLabel.font = .systemFont(ofSize: 28, weight: .bold)
         titleLabel.textColor = Theme.nxWhite
@@ -84,8 +83,6 @@ final class DescriptionModalView: NSView {
         prefH.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -96),
             card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -96),
             prefW,
@@ -135,24 +132,11 @@ final class DescriptionModalView: NSView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
         updateHints(status: status)
 
-        alphaValue = 0
-        isHidden = false
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            animator().alphaValue = 1
-        }
+        modalShell.present(in: self)
     }
 
     func dismiss() {
-        guard !isHidden else { return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor in
-                self?.isHidden = true
-            }
-        }
+        modalShell.dismiss(from: self)
     }
 
     func scrollBy(_ deltaY: CGFloat) {
@@ -174,12 +158,5 @@ final class DescriptionModalView: NSView {
             },
         ]
         HintStackBuilder.populateHintStack(hintsStack, hints: hints, isControllerConnected: isController)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        let pt = convert(event.locationInWindow, from: nil)
-        if !card.frame.contains(pt) {
-            onClose?()
-        }
     }
 }

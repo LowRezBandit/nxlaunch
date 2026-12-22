@@ -192,6 +192,11 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
         layer?.shadowRadius = isFocused ? 14 : (isHovered ? 10 : 8)
     }
 
+    override func layout() {
+        super.layout()
+        layer?.updateRoundedShadowPath()
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let existing = trackingAreaRef {

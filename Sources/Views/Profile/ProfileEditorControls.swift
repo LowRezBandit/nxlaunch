@@ -2,22 +2,18 @@ import AppKit
 import QuartzCore
 
 /// Shared row chrome matching `SettingsRowView` (`50pt` height, `12pt` continuous radius, `20pt` Title Case label).
-class EditorRowContainer: NSView, HoverResettable {
-    var onClick: (() -> Void)?
+class EditorRowContainer: ModalRowView {
+    var onClick: (() -> Void)? {
+        didSet { onActivate = onClick }
+    }
 
     let titleLabel = NSTextField(labelWithString: "")
-    private var trackingAreaRef: NSTrackingArea?
-    private(set) var isHovered = false
-    private(set) var isFocused = false
-    private var accentColor: NSColor = ProfileAccentColor.cyan.nsColor
+    var isFocused: Bool {
+        isRowSelected
+    }
 
     init(title: String) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.cornerCurve = .circular
-        layer?.borderWidth = 2
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(cornerRadius: 12, showPointingHandCursor: true)
 
         titleLabel.stringValue = title
         titleLabel.font = .systemFont(ofSize: 20, weight: .medium)
@@ -33,68 +29,17 @@ class EditorRowContainer: NSView, HoverResettable {
         ])
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    func setRowState(focused: Bool, accent: NSColor) {
+        focusBorderColor = accent
+        setRowSelected(focused)
     }
 
-    func setRowState(focused: Bool, accent: NSColor) {
-        isFocused = focused
-        accentColor = accent
+    override func updateContentStyle() {
         applyVisualState()
     }
 
     func applyVisualState() {
-        let alpha: CGFloat = isFocused ? 0.12 : (isHovered ? 0.08 : 0.04)
-        layer?.backgroundColor = NSColor(white: 1.0, alpha: alpha).cgColor
-        layer?.borderColor = if isFocused {
-            accentColor.cgColor
-        } else if isHovered {
-            Theme.nxWhite.withAlphaComponent(0.30).cgColor
-        } else {
-            Theme.subtleBorder.cgColor
-        }
         titleLabel.textColor = (isFocused || isHovered) ? .white : Theme.nxWhite.withAlphaComponent(0.92)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event) else { return }
-        isHovered = true
-        applyVisualState()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        clearHoverState()
-    }
-
-    func clearHoverState() {
-        guard isHovered else { return }
-        isHovered = false
-        applyVisualState()
-    }
-
-    override func cursorUpdate(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event) else { return }
-        NSCursor.pointingHand.set()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onClick?()
     }
 }
 

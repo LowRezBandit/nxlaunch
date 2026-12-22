@@ -17,6 +17,8 @@ enum AppCallbackBinder {
         let setConfig: (LauncherConfig) -> Void
         let libraryStore: LibraryStore
         let activeProfileSlot: () -> Int
+        let activeProfile: () -> PlayerProfile
+        let profileForSlot: (Int) -> PlayerProfile?
         let controller: ControllerInput
         let returnHotKey: GlobalReturnHotKey
         let launchCoordinator: GameLaunchCoordinator
@@ -82,8 +84,8 @@ enum AppCallbackBinder {
                 isGamePaused: {
                     hooks.launchCoordinator.isGamePaused || hooks.config().pauseGameInBackground
                 },
-                lastPlayed: { hooks.libraryStore.state.lastPlayed(for: hooks.activeProfileSlot()) },
-                playTime: { hooks.libraryStore.state.playTimeSeconds(for: hooks.activeProfileSlot()) },
+                lastPlayed: { hooks.libraryStore.state.lastPlayed(for: hooks.activeProfile()) },
+                playTime: { hooks.libraryStore.state.playTimeSeconds(for: hooks.activeProfile()) },
                 screensaverTimeoutSeconds: { hooks.config().screensaverTimeout.seconds },
                 isQuitPromptOpen: { hooks.overlayPresentation.isQuitPromptOpen },
                 setQuitPromptOpen: { open in hooks.overlayPresentation.isQuitPromptOpen = open },
@@ -324,16 +326,17 @@ enum AppCallbackBinder {
             },
             onExited: { key, profileSlot, elapsed in
                 if let key, elapsed > 0 {
-                    hooks.libraryStore.recordPlayTime(key: key, profileSlot: profileSlot, elapsed: elapsed)
+                    let profile = hooks.profileForSlot(profileSlot) ?? hooks.activeProfile()
+                    hooks.libraryStore.recordPlayTime(key: key, profile: profile, elapsed: elapsed)
                 }
                 let wasQuittingFromLauncher = hooks.midGameSession.isQuittingActiveGame
                 hooks.midGameSession.reset()
                 let launcherView = hooks.launcherView()
                 launcherView.setActiveGameBar(nil)
-                let currentSlot = hooks.activeProfileSlot()
+                let currentProfile = hooks.activeProfile()
                 launcherView.updateLastPlayed(
-                    hooks.libraryStore.state.lastPlayed(for: currentSlot),
-                    playTime: hooks.libraryStore.state.playTimeSeconds(for: currentSlot),
+                    hooks.libraryStore.state.lastPlayed(for: currentProfile),
+                    playTime: hooks.libraryStore.state.playTimeSeconds(for: currentProfile),
                     reorderShelf: true
                 )
                 hooks.returnHotKey.unregister()

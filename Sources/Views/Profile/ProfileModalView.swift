@@ -18,10 +18,15 @@ final class ProfileModalView: NSView {
     var onDeletedActiveProfile: ((_ deletedName: String) -> Void)?
     var onOpenSaves: ((PlayerProfile) -> Void)?
 
-    private let scrimView = NSView()
-    private let cardView = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.70, dismissOnBackdropClick: true)
+
+    private var cardView: NSView {
+        modalShell.card
+    }
+
     private let titleLabel = NSTextField(labelWithString: "Player Profiles")
-    private let closeButton = NSButton()
+    private let closeButton = ModalCloseButton(accessibilityDescription: "Close")
+    private let contentContainer = NSView()
     private let cardsRow = NSStackView()
     private let editorView = ProfileEditorView()
     private let pickerView = ProfilePickerView()
@@ -62,23 +67,10 @@ final class ProfileModalView: NSView {
         isHidden = true
         alphaValue = 0
 
-        scrimView.wantsLayer = true
-        scrimView.layer?.backgroundColor = NSColor(white: 0, alpha: 0.70).cgColor
-        scrimView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(scrimView)
-
-        cardView.wantsLayer = true
-        cardView.layer?.backgroundColor = Theme.surface.cgColor
-        cardView.layer?.cornerRadius = 24
-        cardView.layer?.cornerCurve = .continuous
-        cardView.layer?.borderWidth = 1
-        cardView.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        cardView.layer?.shadowColor = NSColor.black.cgColor
-        cardView.layer?.shadowOpacity = 0.65
-        cardView.layer?.shadowRadius = 28
-        cardView.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        cardView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(cardView)
+        modalShell.onBackdropClick = { [weak self] in
+            self?.onClose?()
+        }
+        modalShell.install(in: self)
 
         titleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
         titleLabel.textColor = Theme.nxWhite
@@ -88,20 +80,20 @@ final class ProfileModalView: NSView {
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         cardView.addSubview(titleLabel)
 
-        closeButton.isBordered = false
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")
-        closeButton.symbolConfiguration = .init(pointSize: 22, weight: .medium)
-        closeButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
-        closeButton.target = self
-        closeButton.action = #selector(handleCloseButton)
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.onClose = { [weak self] in
+            self?.handleCloseButton()
+        }
         cardView.addSubview(closeButton)
 
         cardsRow.orientation = .horizontal
         cardsRow.spacing = 16
         cardsRow.alignment = .centerY
+        contentContainer.wantsLayer = true
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        cardView.addSubview(contentContainer)
+
         cardsRow.translatesAutoresizingMaskIntoConstraints = false
-        cardView.addSubview(cardsRow)
+        contentContainer.addSubview(cardsRow)
 
         editorView.isHidden = true
         editorView.onSave = { [weak self] name, avatarId, colorToken, maxAge, selectedSlot in
@@ -125,7 +117,7 @@ final class ProfileModalView: NSView {
         editorView.onStateChanged = { [weak self] in
             self?.rebuildHints()
         }
-        cardView.addSubview(editorView)
+        contentContainer.addSubview(editorView)
 
         pickerView.isHidden = true
         pickerView.onSelectName = { [weak self] name in
@@ -134,7 +126,7 @@ final class ProfileModalView: NSView {
         pickerView.onSelectAvatar = { [weak self] avatarId in
             self?.handlePickerSelectAvatar(avatarId)
         }
-        cardView.addSubview(pickerView)
+        contentContainer.addSubview(pickerView)
 
         hintBar.orientation = .horizontal
         hintBar.spacing = 20
@@ -142,17 +134,7 @@ final class ProfileModalView: NSView {
         hintBar.translatesAutoresizingMaskIntoConstraints = false
         cardView.addSubview(hintBar)
 
-        let contentGuide = NSLayoutGuide()
-        cardView.addLayoutGuide(contentGuide)
-
         NSLayoutConstraint.activate([
-            scrimView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scrimView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrimView.topAnchor.constraint(equalTo: topAnchor),
-            scrimView.bottomAnchor.constraint(equalTo: bottomAnchor),
-
-            cardView.centerXAnchor.constraint(equalTo: centerXAnchor),
-            cardView.centerYAnchor.constraint(equalTo: centerYAnchor),
             cardView.widthAnchor.constraint(equalToConstant: 760),
             cardView.heightAnchor.constraint(equalToConstant: 600),
 
@@ -161,29 +143,27 @@ final class ProfileModalView: NSView {
 
             closeButton.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 22),
             closeButton.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -22),
-            closeButton.widthAnchor.constraint(equalToConstant: 32),
-            closeButton.heightAnchor.constraint(equalToConstant: 32),
 
-            contentGuide.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 16),
-            contentGuide.bottomAnchor.constraint(equalTo: hintBar.topAnchor, constant: -16),
-            contentGuide.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 32),
-            contentGuide.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -32),
+            contentContainer.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 16),
+            contentContainer.bottomAnchor.constraint(equalTo: hintBar.topAnchor, constant: -16),
+            contentContainer.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 32),
+            contentContainer.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -32),
 
-            cardsRow.centerXAnchor.constraint(equalTo: contentGuide.centerXAnchor),
-            cardsRow.centerYAnchor.constraint(equalTo: contentGuide.centerYAnchor),
-            cardsRow.leadingAnchor.constraint(greaterThanOrEqualTo: contentGuide.leadingAnchor),
-            cardsRow.trailingAnchor.constraint(lessThanOrEqualTo: contentGuide.trailingAnchor),
+            cardsRow.centerXAnchor.constraint(equalTo: contentContainer.centerXAnchor),
+            cardsRow.centerYAnchor.constraint(equalTo: contentContainer.centerYAnchor),
+            cardsRow.leadingAnchor.constraint(greaterThanOrEqualTo: contentContainer.leadingAnchor),
+            cardsRow.trailingAnchor.constraint(lessThanOrEqualTo: contentContainer.trailingAnchor),
 
-            editorView.centerXAnchor.constraint(equalTo: contentGuide.centerXAnchor),
-            editorView.topAnchor.constraint(equalTo: contentGuide.topAnchor, constant: 12),
-            editorView.bottomAnchor.constraint(lessThanOrEqualTo: contentGuide.bottomAnchor),
-            editorView.leadingAnchor.constraint(greaterThanOrEqualTo: contentGuide.leadingAnchor),
-            editorView.trailingAnchor.constraint(lessThanOrEqualTo: contentGuide.trailingAnchor),
+            editorView.centerXAnchor.constraint(equalTo: contentContainer.centerXAnchor),
+            editorView.topAnchor.constraint(equalTo: contentContainer.topAnchor, constant: 12),
+            editorView.bottomAnchor.constraint(lessThanOrEqualTo: contentContainer.bottomAnchor),
+            editorView.leadingAnchor.constraint(greaterThanOrEqualTo: contentContainer.leadingAnchor),
+            editorView.trailingAnchor.constraint(lessThanOrEqualTo: contentContainer.trailingAnchor),
 
-            pickerView.topAnchor.constraint(equalTo: contentGuide.topAnchor),
-            pickerView.bottomAnchor.constraint(equalTo: contentGuide.bottomAnchor),
-            pickerView.leadingAnchor.constraint(equalTo: contentGuide.leadingAnchor),
-            pickerView.trailingAnchor.constraint(equalTo: contentGuide.trailingAnchor),
+            pickerView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            pickerView.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+            pickerView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            pickerView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
 
             hintBar.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -24),
             hintBar.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
@@ -204,14 +184,7 @@ final class ProfileModalView: NSView {
         isEditingFromOnboarding = false
         isOpen = true
         enterSwitcherMode(animated: false)
-
-        isHidden = false
-        alphaValue = 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
-        }
+        modalShell.present(in: self)
     }
 
     func presentNewProfile(store: ProfileStore, controllerStatus: ControllerStatus) {
@@ -222,14 +195,7 @@ final class ProfileModalView: NSView {
         isEditingFromOnboarding = false
         isOpen = true
         enterEditorMode(slot: nil)
-
-        isHidden = false
-        alphaValue = 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
-        }
+        modalShell.present(in: self)
     }
 
     func presentEditProfile(slot: Int, store: ProfileStore, controllerStatus: ControllerStatus) {
@@ -240,14 +206,7 @@ final class ProfileModalView: NSView {
         isEditingFromOnboarding = true
         isOpen = true
         enterEditorMode(slot: slot)
-
-        isHidden = false
-        alphaValue = 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
-        }
+        modalShell.present(in: self)
     }
 
     func dismiss() {
@@ -256,16 +215,9 @@ final class ProfileModalView: NSView {
         isOpen = false
         isCreatingFromStartup = false
         isEditingFromOnboarding = false
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.14
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, !isOpen else { return }
-                isHidden = true
-                releaseCachedImages()
-            }
+        modalShell.dismiss(from: self) { [weak self] in
+            guard let self, !isOpen else { return }
+            releaseCachedImages()
         }
     }
 
@@ -400,7 +352,7 @@ final class ProfileModalView: NSView {
         titleLabel.stringValue = "Player Profiles"
         pickerView.releaseCachedImages()
         rebuildSwitcherCards()
-        transitionContent(showing: cardsRow, hiding: [editorView, pickerView], animated: animated)
+        transitionContent(showing: cardsRow, hiding: [editorView, pickerView], direction: .back, animated: animated)
         rebuildHints()
     }
 
@@ -419,7 +371,12 @@ final class ProfileModalView: NSView {
         }
         mode = .editor(slot: slot)
         let occupiedSlots = Set(store.profiles.map(\.slot)).subtracting(slot.map { [$0] } ?? [])
-        editorView.configure(profile: draft, canDelete: canDelete, occupiedSlots: occupiedSlots)
+        editorView.configure(
+            profile: draft,
+            canDelete: canDelete,
+            occupiedSlots: occupiedSlots,
+            originalSlot: slot
+        )
         slotDiscoveryTask?.cancel()
         if let games = gamesProvider?(), !games.isEmpty {
             slotDiscoveryTask = Task { [weak self] in
@@ -430,7 +387,7 @@ final class ProfileModalView: NSView {
                 }
             }
         }
-        transitionContent(showing: editorView, hiding: [cardsRow, pickerView], animated: true)
+        transitionContent(showing: editorView, hiding: [cardsRow, pickerView], direction: .forward, animated: true)
         SoundFX.play(.open)
         Haptics.play(.tick)
         rebuildHints()
@@ -439,7 +396,7 @@ final class ProfileModalView: NSView {
     private func returnToEditor(slot: Int?, playBackFeedback: Bool) {
         mode = .editor(slot: slot)
         titleLabel.stringValue = slot == nil ? "New Profile" : "Edit Profile"
-        transitionContent(showing: editorView, hiding: [cardsRow, pickerView], animated: true)
+        transitionContent(showing: editorView, hiding: [cardsRow, pickerView], direction: .back, animated: true)
         if playBackFeedback {
             SoundFX.play(.back)
             Haptics.play(.tick)
@@ -452,7 +409,7 @@ final class ProfileModalView: NSView {
         mode = .namePicker(slot: slot)
         titleLabel.stringValue = "Choose Name"
         pickerView.configureNamePicker(selectedName: selectedName, accent: accent)
-        transitionContent(showing: pickerView, hiding: [cardsRow, editorView], animated: true)
+        transitionContent(showing: pickerView, hiding: [cardsRow, editorView], direction: .forward, animated: true)
         SoundFX.play(.open)
         Haptics.play(.tick)
         rebuildHints()
@@ -463,7 +420,7 @@ final class ProfileModalView: NSView {
         mode = .avatarPicker(slot: slot)
         titleLabel.stringValue = "Choose Avatar"
         pickerView.configureAvatarPicker(selectedAvatarId: selectedAvatarId, accent: accent)
-        transitionContent(showing: pickerView, hiding: [cardsRow, editorView], animated: true)
+        transitionContent(showing: pickerView, hiding: [cardsRow, editorView], direction: .forward, animated: true)
         SoundFX.play(.open)
         Haptics.play(.tick)
         rebuildHints()
@@ -486,22 +443,22 @@ final class ProfileModalView: NSView {
         returnToEditor(slot: slot, playBackFeedback: false)
     }
 
-    private func transitionContent(showing: NSView, hiding: [NSView], animated: Bool) {
+    private func transitionContent(
+        showing: NSView,
+        hiding: [NSView],
+        direction: ModalTransitionDirection,
+        animated: Bool
+    ) {
+        let shouldAnimate = animated && window != nil && !isHidden
+        if shouldAnimate {
+            contentContainer.layer?.animateContentTransition(direction: direction)
+        }
         for view in hiding {
             view.isHidden = true
             view.alphaValue = 1
         }
         showing.isHidden = false
-        guard animated else {
-            showing.alphaValue = 1
-            return
-        }
-        showing.alphaValue = 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.16
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            showing.animator().alphaValue = 1
-        }
+        showing.alphaValue = 1
     }
 
     private func handleEditorSave(
@@ -704,12 +661,5 @@ final class ProfileModalView: NSView {
             ]
         }
         HintStackBuilder.populateHintStack(hintBar, hints: hints, isControllerConnected: isController)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        let loc = convert(event.locationInWindow, from: nil)
-        if !cardView.frame.contains(loc) {
-            onClose?()
-        }
     }
 }

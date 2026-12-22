@@ -64,13 +64,13 @@ final class ColorAuraRenderer: ScreensaverRenderer {
 
         vignetteLayer.type = .radial
         vignetteLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
-        vignetteLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
-        vignetteLayer.locations = [0.0, 0.52, 0.82, 1.0]
+        vignetteLayer.endPoint = CGPoint(x: 1.25, y: 1.25)
+        vignetteLayer.locations = [0.0, 0.42, 0.76, 1.0]
         vignetteLayer.colors = [
             Theme.background.withAlphaComponent(0.0).cgColor,
             Theme.background.withAlphaComponent(0.0).cgColor,
-            Theme.background.withAlphaComponent(0.32).cgColor,
-            Theme.background.withAlphaComponent(0.68).cgColor,
+            Theme.background.withAlphaComponent(0.24).cgColor,
+            Theme.background.withAlphaComponent(0.56).cgColor,
         ]
         rootLayer.addSublayer(vignetteLayer)
 
@@ -89,7 +89,10 @@ final class ColorAuraRenderer: ScreensaverRenderer {
             let side = baseSide * specs[idx].sizeFactor
             blob.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         }
+        let scale = NSScreen.main?.backingScaleFactor ?? 2.0
         vignetteLayer.frame = bounds
+        vignetteLayer.shouldRasterize = true
+        vignetteLayer.rasterizationScale = scale
         CATransaction.commit()
     }
 

@@ -232,6 +232,11 @@ final class ActiveGameBarView: NSView {
         }
     }
 
+    override func layout() {
+        super.layout()
+        layer?.updateRoundedShadowPath()
+    }
+
     func setActiveGame(_ game: GameEntry?, icon: NSImage? = nil, isPaused: Bool = false) {
         iconLoadTask?.cancel()
         iconLoadTask = nil

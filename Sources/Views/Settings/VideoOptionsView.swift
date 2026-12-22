@@ -67,7 +67,7 @@ final class VideoOptionsView: NSView {
     private let stack = NSStackView()
     private var rowViews: [SettingsRowView] = []
     private var selectedRow = 0
-    private var lastMouseLocation: NSPoint?
+    private var mouseGuard = MouseJitterGuard()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -115,7 +115,7 @@ final class VideoOptionsView: NSView {
         ]
 
         for (sectionIndex, section) in sections.enumerated() {
-            let header = Self.makeSectionHeader(section.header)
+            let header = ModalSectionHeaderLabel(section.header)
             if sectionIndex > 0, let prev = rowViews.last {
                 stack.setCustomSpacing(18, after: prev)
             }
@@ -151,14 +151,7 @@ final class VideoOptionsView: NSView {
         let rowView = SettingsRowView(title: title)
         let rowIndex = row.rawValue
         rowView.onSelect = { [weak self] in
-            guard let self else { return false }
-            let currentMouse = NSEvent.mouseLocation
-            if let last = lastMouseLocation,
-               hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
-            {
-                return false
-            }
-            lastMouseLocation = currentMouse
+            guard let self, mouseGuard.shouldAcceptHover() else { return false }
             if selectedRow != rowIndex {
                 selectedRow = rowIndex
                 SoundFX.play(.hover)
@@ -175,24 +168,11 @@ final class VideoOptionsView: NSView {
         return rowView
     }
 
-    private static func makeSectionHeader(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: "")
-        label.attributedStringValue = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-                .foregroundColor: NSColor(white: 1.0, alpha: 0.62),
-                .kern: 1.2,
-            ]
-        )
-        return label
-    }
-
     // MARK: - Lifecycle
 
     /// Called when the tab becomes visible.
     func activate() {
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         rowViews.forEach { $0.clearHover() }
         controller.resetForActivation()
     }
@@ -225,7 +205,7 @@ final class VideoOptionsView: NSView {
             return
         }
         selectedRow = next
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
         rowViews.forEach { $0.clearHover() }
         SoundFX.play(.hover)
         Haptics.play(.tick)

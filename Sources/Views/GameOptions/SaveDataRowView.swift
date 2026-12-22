@@ -1,7 +1,7 @@
 import AppKit
 
 /// Console-style row for Save Data menus supporting an optional game icon or player avatar.
-final class SaveDataRowView: NSView, HoverResettable {
+final class SaveDataRowView: ModalRowView {
     enum Artwork {
         case none
         case game(appURL: URL, iconURL: URL?)
@@ -9,8 +9,16 @@ final class SaveDataRowView: NSView, HoverResettable {
         case symbol(String, tint: NSColor)
     }
 
-    var onSelect: (() -> Void)?
-    var onActivate: (() -> Void)?
+    var onSelect: (() -> Void)? {
+        didSet {
+            onHoverGate = onSelect.map { handler in
+                {
+                    handler()
+                    return true
+                }
+            }
+        }
+    }
 
     private let iconContainer = NSView()
     private let iconView = NSImageView()
@@ -19,11 +27,8 @@ final class SaveDataRowView: NSView, HoverResettable {
     private let badgeLabel = NSTextField(labelWithString: "")
     private let chevronView = NSImageView()
     private var iconLoadTask: Task<Void, Never>?
-    private var isHovered = false
-    private var isRowSelected = false
     private var isDestructive = false
     private var isAccent = false
-    private var trackingAreaRef: NSTrackingArea?
 
     init(
         title: String,
@@ -36,12 +41,7 @@ final class SaveDataRowView: NSView, HoverResettable {
     ) {
         isAccent = accent
         isDestructive = destructive
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.cornerCurve = .circular
-        layer?.borderWidth = 2
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(cornerRadius: 12)
 
         titleLabel.stringValue = title
         titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
@@ -124,12 +124,7 @@ final class SaveDataRowView: NSView, HoverResettable {
         }
 
         NSLayoutConstraint.activate(constraints)
-        applyStyle()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        applyRowChrome()
     }
 
     deinit {
@@ -138,44 +133,7 @@ final class SaveDataRowView: NSView, HoverResettable {
 
     func setSelected(_ selected: Bool) {
         guard isRowSelected != selected else { return }
-        isRowSelected = selected
-        applyStyle()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event) else { return }
-        isHovered = true
-        applyStyle()
-        onSelect?()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        clearHoverState()
-    }
-
-    func clearHoverState() {
-        guard isHovered else { return }
-        isHovered = false
-        applyStyle()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onActivate?()
+        setRowSelected(selected)
     }
 
     private func configureArtworkSlot(size: CGFloat, radius: CGFloat, borderColor: NSColor, borderWidth: CGFloat) {
@@ -207,15 +165,11 @@ final class SaveDataRowView: NSView, HoverResettable {
         ]
     }
 
-    private func applyStyle() {
+    override func updateContentStyle() {
         if isRowSelected {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.65).cgColor
             titleLabel.textColor = isDestructive ? NSColor.systemRed : .white
             badgeLabel.textColor = isAccent ? Theme.nxWhite : NSColor(white: 1.0, alpha: 0.85)
         } else {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.06 : 0.03).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.07).cgColor
             titleLabel.textColor = isDestructive ? NSColor.systemRed.withAlphaComponent(0.9) : NSColor(white: 1.0, alpha: 0.86)
             badgeLabel.textColor = isAccent ? NSColor(white: 1.0, alpha: 0.82) : NSColor(white: 1.0, alpha: 0.50)
         }

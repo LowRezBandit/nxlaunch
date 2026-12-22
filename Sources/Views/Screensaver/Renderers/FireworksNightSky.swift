@@ -9,9 +9,6 @@ final class FireworksNightSky {
         var x: CGFloat
         let y: CGFloat
         let driftSpeed: CGFloat
-        let baseOpacity: Float
-        let phase: Double
-        let speed: Double
     }
 
     let container = CALayer()
@@ -39,16 +36,25 @@ final class FireworksNightSky {
             let posY = CGFloat.random(in: height * minYFraction ... height * 0.98)
             layer.position = CGPoint(x: posX, y: posY)
             layer.opacity = baseOpacity
+
+            // GPU-driven repeating twinkle eliminates per-frame CPU sin() updates across all sky styles.
+            let twinkle = CABasicAnimation(keyPath: "opacity")
+            twinkle.fromValue = baseOpacity * 0.16
+            twinkle.toValue = baseOpacity
+            twinkle.duration = Double.random(in: 1.4 ... 3.8)
+            twinkle.autoreverses = true
+            twinkle.repeatCount = .infinity
+            twinkle.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            twinkle.beginTime = CACurrentMediaTime() - Double.random(in: 0 ... 4.0)
+            layer.add(twinkle, forKey: "starTwinkle")
+
             container.addSublayer(layer)
             stars.append(
                 Star(
                     layer: layer,
                     x: posX,
                     y: posY,
-                    driftSpeed: CGFloat.random(in: 1.2 ... 2.4),
-                    baseOpacity: baseOpacity,
-                    phase: Double.random(in: 0 ... (.pi * 2)),
-                    speed: Double.random(in: 0.8 ... 2.2)
+                    driftSpeed: CGFloat.random(in: 1.2 ... 2.4)
                 )
             )
         }
@@ -68,8 +74,6 @@ final class FireworksNightSky {
                 star.x = -4
             }
             star.layer.position = CGPoint(x: star.x, y: star.y)
-            let twinkle = 0.58 + 0.42 * sin(now * star.speed + star.phase)
-            star.layer.opacity = star.baseOpacity * Float(twinkle)
             stars[idx] = star
         }
     }

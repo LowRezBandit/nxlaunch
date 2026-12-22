@@ -102,31 +102,57 @@ final class SpotlightTransitionAnimator {
         token: UUID,
         isActive: @escaping () -> Bool
     ) {
-        let fadeOut = CABasicAnimation(keyPath: "opacity")
-        fadeOut.fromValue = stage.container.opacity
-        fadeOut.toValue = 0.0
-        fadeOut.duration = 0.35
-        fadeOut.fillMode = .forwards
-        fadeOut.isRemovedOnCompletion = false
+        let outgoing = makeOutgoingLayer(from: stage.iconLayer)
+        outgoingLayer = outgoing
+
+        let fromBorderColor = stage.iconLayer.presentation()?.borderColor ?? stage.iconLayer.borderColor
+        let fromGlowBG = stage.glowLayer.presentation()?.backgroundColor ?? stage.glowLayer.backgroundColor
+        let fromGlowShadow = stage.glowLayer.presentation()?.shadowColor ?? stage.glowLayer.shadowColor
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        stage.container.opacity = 1.0
+        stage.container.insertSublayer(outgoing, below: stage.iconLayer)
+        stage.setContents(icon: icon, accent: accent)
+        stage.iconLayer.opacity = 0.0
+        CATransaction.commit()
+
+        let duration: CFTimeInterval = 0.65
+        let timing = CAMediaTimingFunction(name: .easeInEaseOut)
+
+        if let fromBorderColor, let toBorderColor = stage.iconLayer.borderColor {
+            stage.iconLayer.animateKeyPath("borderColor", from: fromBorderColor, to: toBorderColor, duration: duration, timing: timing)
+        }
+        if let fromGlowBG, let toGlowBG = stage.glowLayer.backgroundColor {
+            stage.glowLayer.animateKeyPath("backgroundColor", from: fromGlowBG, to: toGlowBG, duration: duration, timing: timing)
+        }
+        if let fromGlowShadow, let toGlowShadow = stage.glowLayer.shadowColor {
+            stage.glowLayer.animateKeyPath("shadowColor", from: fromGlowShadow, to: toGlowShadow, duration: duration, timing: timing)
+        }
+
+        let fadeOut = CABasicAnimation(keyPath: "opacity")
+        fadeOut.fromValue = Float(1.0)
+        fadeOut.toValue = Float(0.0)
+        fadeOut.duration = duration
+        fadeOut.timingFunction = timing
+        fadeOut.fillMode = .forwards
+        fadeOut.isRemovedOnCompletion = false
+
+        let fadeIn = CABasicAnimation(keyPath: "opacity")
+        fadeIn.fromValue = Float(0.0)
+        fadeIn.toValue = Float(1.0)
+        fadeIn.duration = duration
+        fadeIn.timingFunction = timing
+        fadeIn.fillMode = .forwards
+        fadeIn.isRemovedOnCompletion = false
+
+        CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self, weak stage] in
             guard let self, let stage, isActive(), transitionToken == token else { return }
-            let fadeIn = CABasicAnimation(keyPath: "opacity")
-            fadeIn.fromValue = 0.0
-            fadeIn.toValue = 1.0
-            fadeIn.duration = 0.55
-
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            stage.setContents(icon: icon, accent: accent)
-            stage.container.opacity = 1.0
-            stage.container.add(fadeIn, forKey: "spotlightFade")
-            CATransaction.commit()
+            cleanup(stage: stage)
         }
-        stage.container.opacity = 0.0
-        stage.container.add(fadeOut, forKey: "spotlightFade")
+        outgoing.add(fadeOut, forKey: "spotlightCrossfadeOut")
+        stage.iconLayer.add(fadeIn, forKey: "spotlightCrossfadeIn")
         CATransaction.commit()
     }
 

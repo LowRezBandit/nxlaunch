@@ -137,6 +137,7 @@ final class ProfileCardTileView: NSView, HoverResettable {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.transform = centeredScaleTransform(targetScale)
+        layer?.updateRoundedShadowPath()
         CATransaction.commit()
     }
 
@@ -157,23 +158,24 @@ final class ProfileCardTileView: NSView, HoverResettable {
 
     private func applyVisualState() {
         let highlighted = isFocused || isHovered
-        CATransaction.begin()
-        CATransaction.setAnimationDuration(0.14)
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
-        layer?.backgroundColor = Theme.surface.withAlphaComponent(isFocused ? 1.0 : (isHovered ? 0.96 : 0.92)).cgColor
-        layer?.borderWidth = isFocused ? 2.5 : 1.5
-        layer?.borderColor = if isFocused {
+        let borderColor: CGColor = if isFocused {
             accentColor.withAlphaComponent(0.98).cgColor
         } else if isHovered {
             Theme.nxWhite.withAlphaComponent(0.35).cgColor
         } else {
             NSColor(white: 1.0, alpha: 0.14).cgColor
         }
-        layer?.shadowColor = isFocused ? accentColor.cgColor : NSColor.black.cgColor
-        layer?.shadowOpacity = isFocused ? 0.55 : (isHovered ? 0.50 : 0.45)
-        layer?.shadowRadius = isFocused ? 24 : (isHovered ? 16 : 14)
-        layer?.transform = centeredScaleTransform(targetScale)
-        CATransaction.commit()
+        layer?.transitionAppearance(
+            backgroundColor: Theme.surface.withAlphaComponent(isFocused ? 1.0 : (isHovered ? 0.96 : 0.92)).cgColor,
+            borderColor: borderColor,
+            borderWidth: isFocused ? 2.5 : 1.5,
+            shadowColor: isFocused ? accentColor.cgColor : NSColor.black.cgColor,
+            shadowOpacity: isFocused ? 0.55 : (isHovered ? 0.50 : 0.45),
+            shadowRadius: isFocused ? 24 : (isHovered ? 16 : 14),
+            transform: centeredScaleTransform(targetScale),
+            duration: 0.16,
+            animated: bounds.width > 0
+        )
         if isAddCard {
             avatarView.contentTintColor = highlighted ? .white : Theme.nxWhite.withAlphaComponent(0.75)
         }

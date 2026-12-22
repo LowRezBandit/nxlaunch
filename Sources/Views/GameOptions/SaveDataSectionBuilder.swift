@@ -245,7 +245,13 @@ enum SaveDataSectionBuilder {
     ) -> [Section] {
         let rows = targets.map { target in
             let profile = profileBySlot[target.slot]
-            let title = profile.map { "\($0.name) (Slot \(target.slot))" } ?? "Slot \(target.slot)"
+            let title = if let profile {
+                "\(profile.name) (Slot \(target.slot))"
+            } else if target.exists {
+                "Slot \(target.slot) · Unlinked"
+            } else {
+                "Slot \(target.slot) · Empty"
+            }
             let subtitle = target.exists
                 ? "Has save (\(GameSaveService.formattedByteCount(target.byteSize))) — will back up first"
                 : "Empty slot"

@@ -17,7 +17,7 @@ enum SettingsConfigController {
                 "Online Game Info",
                 "Rescan Library",
                 "Save Backup Location",
-                "Manage Save Data…",
+                "Manage Save Data",
             ]
         ),
         SectionSpec(

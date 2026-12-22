@@ -157,6 +157,11 @@ final class HeroActionButton: NSView, HoverResettable {
         }
     }
 
+    override func layout() {
+        super.layout()
+        layer?.updateRoundedShadowPath()
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let existing = trackingAreaRef {

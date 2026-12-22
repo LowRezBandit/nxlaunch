@@ -136,8 +136,8 @@ final class HeroBackdropView: NSView {
                 nextLayer.add(drift, forKey: "heroDrift")
             }
 
-            let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            let duration: CFTimeInterval = 0.26
+            let timing = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+            let duration: CFTimeInterval = 0.32
 
             if animated, direction != 0 {
                 let parallax = CABasicAnimation(keyPath: "transform.translation.x")
@@ -153,6 +153,11 @@ final class HeroBackdropView: NSView {
                 scrimLayer.opacity = scrimOpacity
                 leftScrimLayer.opacity = scrimOpacity
             }
+            let fromContainerOpacity = containerLayer.presentation()?.opacity ?? containerLayer.opacity
+            let fromNextOpacity = nextLayer.presentation()?.opacity ?? nextLayer.opacity
+            let fromPrevOpacity = prevLayer.presentation()?.opacity ?? prevLayer.opacity
+            let fromScrimOpacity = scrimLayer.presentation()?.opacity ?? scrimLayer.opacity
+            let fromLeftScrimOpacity = leftScrimLayer.presentation()?.opacity ?? leftScrimLayer.opacity
             let apply = {
                 self.containerLayer.opacity = 1.0
                 nextLayer.opacity = 1.0
@@ -161,6 +166,17 @@ final class HeroBackdropView: NSView {
                 self.leftScrimLayer.opacity = scrimOpacity
             }
             if animated {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                apply()
+                CATransaction.commit()
+
+                containerLayer.animateKeyPath("opacity", from: fromContainerOpacity, to: Float(1.0), duration: duration, timing: timing)
+                nextLayer.animateKeyPath("opacity", from: fromNextOpacity, to: Float(1.0), duration: duration, timing: timing)
+                prevLayer.animateKeyPath("opacity", from: fromPrevOpacity, to: Float(0.0), duration: duration, timing: timing)
+                scrimLayer.animateKeyPath("opacity", from: fromScrimOpacity, to: scrimOpacity, duration: duration, timing: timing)
+                leftScrimLayer.animateKeyPath("opacity", from: fromLeftScrimOpacity, to: scrimOpacity, duration: duration, timing: timing)
+
                 CATransaction.begin()
                 CATransaction.setAnimationDuration(duration)
                 CATransaction.setAnimationTimingFunction(timing)
@@ -174,7 +190,6 @@ final class HeroBackdropView: NSView {
                         prevLayer.contents = nil
                     }
                 }
-                apply()
                 CATransaction.commit()
             } else {
                 CATransaction.begin()

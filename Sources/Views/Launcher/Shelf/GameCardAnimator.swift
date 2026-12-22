@@ -85,28 +85,80 @@ enum GameCardAnimator {
         ]
         CATransaction.commit()
 
+        let targetTransform = CGAffineTransform(
+            translationX: size.width * (1 - scale) / 2,
+            y: size.height * (1 - scale) / 2 + liftY
+        ).scaledBy(x: scale, y: scale)
+        let targetShadowColor = state.isSelected ? selectedBorder : NSColor.black.cgColor
+        let targetShadowRadius: CGFloat = state.isSelected ? 22 : (state.isHovered ? 13 : 10)
+        let targetShadowOpacity: Float = state.isSelected ? 0.55 : (state.isHovered ? 0.55 : 0.45)
+
         let apply = {
             targets.borderContainerLayer.opacity = state.isSelected ? 1.0 : 0.0
             targets.titleLayer?.opacity = state.isSelected ? 1.0 : 0.0
-            targets.cardBoxLayer?.setAffineTransform(
-                CGAffineTransform(
-                    translationX: size.width * (1 - scale) / 2,
-                    y: size.height * (1 - scale) / 2 + liftY
-                )
-                .scaledBy(x: scale, y: scale)
-            )
+            targets.cardBoxLayer?.setAffineTransform(targetTransform)
             targets.cardLayer?.shadowPath = shadowPath
-            targets.cardLayer?.shadowColor = state.isSelected ? selectedBorder : NSColor.black.cgColor
-            targets.cardLayer?.shadowRadius = state.isSelected ? 22 : (state.isHovered ? 13 : 10)
+            targets.cardLayer?.shadowColor = targetShadowColor
+            targets.cardLayer?.shadowRadius = targetShadowRadius
             targets.cardLayer?.shadowOffset = CGSize(width: 0, height: -4)
-            targets.cardLayer?.shadowOpacity = state.isSelected ? 0.55 : (state.isHovered ? 0.55 : 0.45)
+            targets.cardLayer?.shadowOpacity = targetShadowOpacity
         }
 
         if state.animated {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.14
-                ctx.allowsImplicitAnimation = true
-                apply()
+            let duration: CFTimeInterval = 0.24
+            let timing = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+            let fromShadowPath = targets.cardLayer?.presentation()?.shadowPath ?? targets.cardLayer?.shadowPath
+            let fromShadowRadius = targets.cardLayer?.presentation()?.shadowRadius ?? targets.cardLayer?.shadowRadius
+            let fromShadowColor = targets.cardLayer?.presentation()?.shadowColor ?? targets.cardLayer?.shadowColor
+            let fromShadowOpacity = targets.cardLayer?.presentation()?.shadowOpacity ?? targets.cardLayer?.shadowOpacity
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            apply()
+            CATransaction.commit()
+
+            if let cardBoxLayer = targets.cardBoxLayer {
+                let fromTransform = cardBoxLayer.presentation()?.transform ?? cardBoxLayer.transform
+                cardBoxLayer.animateKeyPath(
+                    "transform",
+                    from: NSValue(caTransform3D: fromTransform),
+                    to: NSValue(caTransform3D: CATransform3DMakeAffineTransform(targetTransform)),
+                    duration: duration,
+                    timing: timing
+                )
+            }
+            let fromBorderOpacity = targets.borderContainerLayer.presentation()?.opacity
+                ?? targets.borderContainerLayer.opacity
+            targets.borderContainerLayer.animateKeyPath(
+                "opacity",
+                from: fromBorderOpacity,
+                to: state.isSelected ? Float(1.0) : Float(0.0),
+                duration: state.isSelected ? duration : 0.10,
+                timing: timing
+            )
+            if let titleLayer = targets.titleLayer {
+                let fromTitleOpacity = titleLayer.presentation()?.opacity ?? titleLayer.opacity
+                titleLayer.animateKeyPath(
+                    "opacity",
+                    from: fromTitleOpacity,
+                    to: state.isSelected ? Float(1.0) : Float(0.0),
+                    duration: state.isSelected ? 0.14 : 0.06,
+                    timing: timing
+                )
+            }
+            if let cardLayer = targets.cardLayer {
+                if let fromShadowPath {
+                    cardLayer.animateKeyPath("shadowPath", from: fromShadowPath, to: shadowPath, duration: duration, timing: timing)
+                }
+                if let fromShadowColor {
+                    cardLayer.animateKeyPath("shadowColor", from: fromShadowColor, to: targetShadowColor, duration: duration, timing: timing)
+                }
+                if let fromShadowRadius {
+                    cardLayer.animateKeyPath("shadowRadius", from: fromShadowRadius, to: targetShadowRadius, duration: duration, timing: timing)
+                }
+                if let fromShadowOpacity {
+                    cardLayer.animateKeyPath("shadowOpacity", from: fromShadowOpacity, to: targetShadowOpacity, duration: duration, timing: timing)
+                }
             }
         } else {
             CATransaction.begin()

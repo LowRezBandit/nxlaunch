@@ -1,31 +1,25 @@
 import AppKit
 
-final class SettingsRowView: NSView, HoverResettable {
+final class SettingsRowView: ModalRowView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let valueStack = NSStackView()
     private let prevButton = NSButton()
     private let valueLabel = NSTextField(labelWithString: "")
     private let nextButton = NSButton()
     private let browseButton = NSButton()
+    private let chevronView = NSImageView()
     private let toggleSwitch = ToggleSwitchView()
     private let backgroundPicker = BackgroundPickerView()
-    private var isHovered = false
-    private var isRowSelected = false
-    private var isRowEnabled = true
-    private var trackingAreaRef: NSTrackingArea?
 
-    var onSelect: (() -> Bool)?
-    var onActivate: (() -> Void)?
+    var onSelect: (() -> Bool)? {
+        didSet { onHoverGate = onSelect }
+    }
+
     private var onStep: ((Int) -> Void)?
     private var onBrowse: (() -> Void)?
 
     init(title: String) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.cornerCurve = .circular
-        layer?.borderWidth = 2
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(cornerRadius: 12)
 
         titleLabel.stringValue = title
         titleLabel.font = .systemFont(ofSize: 20, weight: .medium)
@@ -56,6 +50,10 @@ final class SettingsRowView: NSView, HoverResettable {
         browseButton.action = #selector(handleBrowse)
         browseButton.isHidden = true
 
+        chevronView.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+        chevronView.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
+        chevronView.isHidden = true
+
         valueLabel.font = .systemFont(ofSize: 18, weight: .medium)
         valueLabel.alignment = .right
         valueLabel.lineBreakMode = .byTruncatingMiddle
@@ -69,6 +67,7 @@ final class SettingsRowView: NSView, HoverResettable {
         valueStack.addArrangedSubview(valueLabel)
         valueStack.addArrangedSubview(nextButton)
         valueStack.addArrangedSubview(browseButton)
+        valueStack.addArrangedSubview(chevronView)
 
         toggleSwitch.isHidden = true
         toggleSwitch.onToggle = { [weak self] in
@@ -105,45 +104,8 @@ final class SettingsRowView: NSView, HoverResettable {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event), onSelect?() == true else { return }
-        isHovered = true
-        applySelectionStyle(isRowSelected)
-    }
-
-    func clearHoverState() {
-        clearHover()
-    }
-
     func clearHover() {
-        guard isHovered else { return }
-        isHovered = false
-        applySelectionStyle(isRowSelected)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        applySelectionStyle(isRowSelected)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        guard isRowEnabled else { return }
-        onActivate?()
+        clearHoverState()
     }
 
     @objc private func handlePrev() {
@@ -161,6 +123,7 @@ final class SettingsRowView: NSView, HoverResettable {
     func configure(
         text: String,
         steppable: Bool = false,
+        showChevron: Bool = false,
         selected: Bool,
         onStep: ((Int) -> Void)? = nil,
         onBrowse: (() -> Void)? = nil
@@ -171,6 +134,7 @@ final class SettingsRowView: NSView, HoverResettable {
         prevButton.isHidden = !steppable
         nextButton.isHidden = !steppable
         browseButton.isHidden = (onBrowse == nil)
+        chevronView.isHidden = !showChevron
         self.onStep = onStep
         self.onBrowse = onBrowse
         valueLabel.stringValue = text
@@ -200,28 +164,28 @@ final class SettingsRowView: NSView, HoverResettable {
 
     /// Dims the row and blocks pointer activation for unavailable settings without changing its size.
     func setEnabled(_ enabled: Bool) {
-        isRowEnabled = enabled
-        alphaValue = enabled ? 1.0 : 0.45
+        setRowEnabled(enabled)
     }
 
     private func applySelectionStyle(_ selected: Bool) {
-        isRowSelected = selected
-        if selected {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.65).cgColor
+        setRowSelected(selected)
+    }
+
+    override func updateContentStyle() {
+        if isRowSelected {
             titleLabel.textColor = .white
             valueLabel.textColor = Theme.nxWhite.withAlphaComponent(0.95)
             prevButton.contentTintColor = NSColor(white: 1.0, alpha: 0.75)
             nextButton.contentTintColor = NSColor(white: 1.0, alpha: 0.75)
             browseButton.contentTintColor = NSColor(white: 1.0, alpha: 0.75)
+            chevronView.contentTintColor = NSColor(white: 1.0, alpha: 0.80)
         } else {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.06 : 0.03).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.07).cgColor
             titleLabel.textColor = NSColor(white: 1.0, alpha: 0.78)
             valueLabel.textColor = NSColor(white: 1.0, alpha: 0.60)
             prevButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
             nextButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
             browseButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
+            chevronView.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
         }
     }
 }

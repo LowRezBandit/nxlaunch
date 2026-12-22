@@ -16,7 +16,12 @@ final class OnboardingView: NSView {
     var onCustomizeProfile: (() -> Void)?
     var onComplete: ((LauncherConfig) -> Void)?
 
-    private let card = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.70, dismissOnBackdropClick: false)
+
+    private var card: NSView {
+        modalShell.card
+    }
+
     private let stepLabel = NSTextField(labelWithString: "")
     private let stepDotsStack = NSStackView()
     private var stepDots: [NSView] = []
@@ -41,7 +46,7 @@ final class OnboardingView: NSView {
     private var isScanningCounts = false
     private var hasUserPickedFolder = false
     private var scanTask: Task<Void, Never>?
-    private var lastMouseLocation: NSPoint?
+    private var mouseGuard = MouseJitterGuard()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -59,26 +64,12 @@ final class OnboardingView: NSView {
 
     override func layout() {
         super.layout()
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
     }
 
     private func setup() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.70).cgColor
         isHidden = true
-
-        card.wantsLayer = true
-        card.layer?.backgroundColor = Theme.surface.cgColor
-        card.layer?.cornerRadius = 24
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = NSColor(white: 1.0, alpha: 0.12).cgColor
-        card.layer?.shadowColor = NSColor.black.cgColor
-        card.layer?.shadowOpacity = 0.65
-        card.layer?.shadowRadius = 28
-        card.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
+        modalShell.install(in: self)
 
         experienceView.onSelectRow = { [weak self] idx in
             guard let self, shouldAcceptMouseHover() else { return false }
@@ -125,6 +116,7 @@ final class OnboardingView: NSView {
         skipButton.action = #selector(handleSkip)
         skipButton.translatesAutoresizingMaskIntoConstraints = false
 
+        contentStack.wantsLayer = true
         contentStack.orientation = .vertical
         contentStack.spacing = 12
         contentStack.alignment = .centerX
@@ -142,8 +134,6 @@ final class OnboardingView: NSView {
         card.addSubview(hintsStack)
 
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
             card.widthAnchor.constraint(equalToConstant: 720),
 
             stepLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 24),
@@ -177,51 +167,17 @@ final class OnboardingView: NSView {
         step = .welcome
         selectedIndex = 0
         hasUserPickedFolder = false
-        lastMouseLocation = NSEvent.mouseLocation
+        mouseGuard.reset()
 
         rebuildStep()
         updateHints()
         startFolderCountScan()
-
-        alphaValue = 0
-        isHidden = false
-        layoutSubtreeIfNeeded()
-
-        let size = card.bounds.size
-        let startScale: CGFloat = 0.94
-        let startTransform = CGAffineTransform(
-            translationX: size.width * (1 - startScale) / 2,
-            y: size.height * (1 - startScale) / 2
-        ).scaledBy(x: startScale, y: startScale)
-        if let cardLayer = card.layer {
-            cardLayer.setAffineTransform(.identity)
-            cardLayer.animateKeyPath(
-                "transform",
-                from: NSValue(caTransform3D: CATransform3DMakeAffineTransform(startTransform)),
-                to: NSValue(caTransform3D: CATransform3DIdentity),
-                duration: 0.22,
-                timing: CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            )
-        }
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.20
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 1
-        }
+        modalShell.present(in: self)
     }
 
     func dismiss() {
         scanTask?.cancel()
-        guard !isHidden else { return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.16
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            guard let self, alphaValue == 0 else { return }
-            isHidden = true
-        }
+        modalShell.dismiss(from: self)
     }
 
     func updateControllerStatus(_ status: ControllerStatus) {
@@ -349,7 +305,7 @@ final class OnboardingView: NSView {
         Haptics.play(.tick)
         step = target
         selectedIndex = 0
-        rebuildStep()
+        rebuildStep(transition: .back)
         updateHints()
     }
 
@@ -375,7 +331,7 @@ final class OnboardingView: NSView {
         } else {
             selectedIndex = 0
         }
-        rebuildStep()
+        rebuildStep(transition: .forward)
         updateHints()
     }
 
@@ -465,7 +421,10 @@ final class OnboardingView: NSView {
         }
     }
 
-    private func rebuildStep() {
+    private func rebuildStep(transition: ModalTransitionDirection? = nil) {
+        if let transition, window != nil, !isHidden {
+            contentStack.layer?.animateContentTransition(direction: transition)
+        }
         stepLabel.stringValue = "STEP \(step.rawValue + 1) OF \(Step.allCases.count)"
         for (idx, dot) in stepDots.enumerated() {
             dot.layer?.backgroundColor =
@@ -626,14 +585,7 @@ final class OnboardingView: NSView {
     }
 
     private func shouldAcceptMouseHover() -> Bool {
-        let currentMouse = NSEvent.mouseLocation
-        if let last = lastMouseLocation,
-           hypot(currentMouse.x - last.x, currentMouse.y - last.y) <= 1.0
-        {
-            return false
-        }
-        lastMouseLocation = currentMouse
-        return true
+        mouseGuard.shouldAcceptHover()
     }
 
     private func refreshRowSelection() {

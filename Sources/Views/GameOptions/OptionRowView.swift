@@ -1,6 +1,6 @@
 import AppKit
 
-final class OptionRowView: NSView, HoverResettable {
+final class OptionRowView: ModalRowView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let modifiedDot = NSView()
     private let valueStack = NSStackView()
@@ -14,21 +14,14 @@ final class OptionRowView: NSView, HoverResettable {
     private let rangeBarFill = NSView()
     private var rangeFillWidthConstraint: NSLayoutConstraint?
 
-    private var isHovered = false
-    private var isRowSelected = false
-    private var trackingAreaRef: NSTrackingArea?
+    var onHover: (() -> Bool)? {
+        didSet { onHoverGate = onHover }
+    }
 
-    var onHover: (() -> Bool)?
-    var onActivate: (() -> Void)?
     private var onStep: ((Int) -> Void)?
 
     init(title: String) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.cornerCurve = .circular
-        layer?.borderWidth = 2
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(cornerRadius: 12, trackMouseMoved: true)
 
         titleLabel.stringValue = title
         titleLabel.font = .systemFont(ofSize: 19, weight: .medium)
@@ -149,51 +142,8 @@ final class OptionRowView: NSView, HoverResettable {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event), onHover?() == true else { return }
-        isHovered = true
-        setSelected(isRowSelected)
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        guard CursorActivity.canHover(self, with: event), onHover?() == true else { return }
-        if !isHovered {
-            isHovered = true
-            setSelected(isRowSelected)
-        }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        clearHover()
-    }
-
-    func clearHoverState() {
-        clearHover()
-    }
-
     func clearHover() {
-        guard isHovered else { return }
-        isHovered = false
-        setSelected(isRowSelected)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onActivate?()
+        clearHoverState()
     }
 
     @objc private func handlePrev() {
@@ -265,17 +215,16 @@ final class OptionRowView: NSView, HoverResettable {
     }
 
     func setSelected(_ selected: Bool) {
-        isRowSelected = selected
-        if selected {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.65).cgColor
+        setRowSelected(selected)
+    }
+
+    override func updateContentStyle() {
+        if isRowSelected {
             titleLabel.textColor = .white
             valueLabel.textColor = Theme.nxWhite
             prevButton.contentTintColor = NSColor(white: 1.0, alpha: 0.80)
             nextButton.contentTintColor = NSColor(white: 1.0, alpha: 0.80)
         } else {
-            layer?.backgroundColor = NSColor(white: 1.0, alpha: isHovered ? 0.06 : 0.03).cgColor
-            layer?.borderColor = NSColor(white: 1.0, alpha: 0.07).cgColor
             titleLabel.textColor = NSColor(white: 1.0, alpha: 0.82)
             valueLabel.textColor = NSColor(white: 1.0, alpha: 0.60)
             prevButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)

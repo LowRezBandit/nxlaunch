@@ -2,8 +2,12 @@ import AppKit
 import QuartzCore
 
 final class QuitPromptView: NSView {
-    private let scrim = BackdropDismissView()
-    private let card = NSView()
+    private let modalShell = ModalCardOverlayView(scrimAlpha: 0.65, dismissOnBackdropClick: true)
+
+    private var card: NSView {
+        modalShell.card
+    }
+
     private let titleLabel = NSTextField(labelWithString: "Quit nxLaunch?")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let hintStack = NSStackView()
@@ -27,23 +31,10 @@ final class QuitPromptView: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         isHidden = true
 
-        scrim.wantsLayer = true
-        scrim.layer?.backgroundColor = NSColor(white: 0, alpha: 0.65).cgColor
-        scrim.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(scrim)
-
-        card.wantsLayer = true
-        card.layer?.backgroundColor = Theme.surface.cgColor
-        card.layer?.cornerRadius = 24
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = Theme.subtleBorder.cgColor
-        card.translatesAutoresizingMaskIntoConstraints = false
-        scrim.addSubview(card)
-        scrim.contentCard = card
-        scrim.onBackdropClick = { [weak self] in
+        modalShell.onBackdropClick = { [weak self] in
             self?.onCancelQuit?()
         }
+        modalShell.install(in: self)
 
         titleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
         titleLabel.textColor = .white
@@ -75,13 +66,6 @@ final class QuitPromptView: NSView {
         card.addSubview(hintStack)
 
         NSLayoutConstraint.activate([
-            scrim.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scrim.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrim.topAnchor.constraint(equalTo: topAnchor),
-            scrim.bottomAnchor.constraint(equalTo: bottomAnchor),
-
-            card.centerXAnchor.constraint(equalTo: scrim.centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: scrim.centerYAnchor),
             card.widthAnchor.constraint(equalToConstant: 580),
 
             textStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 32),
@@ -128,42 +112,9 @@ final class QuitPromptView: NSView {
 
     func setVisible(_ visible: Bool) {
         if visible {
-            alphaValue = 0
-            isHidden = false
-            layoutSubtreeIfNeeded()
-
-            let size = card.bounds.size
-            let startScale: CGFloat = 0.94
-            let startTransform = CGAffineTransform(
-                translationX: size.width * (1 - startScale) / 2,
-                y: size.height * (1 - startScale) / 2
-            ).scaledBy(x: startScale, y: startScale)
-            card.layer?.setAffineTransform(.identity)
-            card.layer?.animateKeyPath(
-                "transform",
-                from: NSValue(caTransform3D: CATransform3DMakeAffineTransform(startTransform)),
-                to: NSValue(caTransform3D: CATransform3DIdentity),
-                duration: 0.20,
-                timing: CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            )
-
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.18
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                animator().alphaValue = 1
-            }
+            modalShell.present(in: self)
         } else {
-            guard !isHidden else { return }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.15
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-                animator().alphaValue = 0
-            } completionHandler: { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.alphaValue == 0 else { return }
-                    self.isHidden = true
-                }
-            }
+            modalShell.dismiss(from: self)
         }
     }
 }

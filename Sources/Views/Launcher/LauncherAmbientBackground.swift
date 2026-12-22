@@ -42,10 +42,18 @@ final class LauncherAmbientBackground: CAGradientLayer {
         }
         let apply = { self.colors = [topColor, bottomColor] }
         if animated {
+            let fromColors = presentation()?.colors ?? colors
             let anim = CABasicAnimation(keyPath: "colors")
-            anim.duration = 0.35
+            anim.fromValue = fromColors
+            anim.toValue = [topColor, bottomColor]
+            anim.duration = 0.32
+            anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+            anim.fillMode = .backwards
             add(anim, forKey: "colors")
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             apply()
+            CATransaction.commit()
         } else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)

@@ -49,6 +49,23 @@ extension CALayer {
             )
         }
     }
+
+    /// Assigns a rounded-rect `shadowPath` matching `bounds` so CoreAnimation caches the shadow
+    /// geometry instead of computing an offscreen alpha-channel blur pass.
+    func updateRoundedShadowPath(cornerRadius radius: CGFloat? = nil) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let rawRadius = radius ?? cornerRadius
+        let clamped = min(rawRadius, min(bounds.width, bounds.height) * 0.5)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shadowPath = CGPath(
+            roundedRect: bounds,
+            cornerWidth: clamped,
+            cornerHeight: clamped,
+            transform: nil
+        )
+        CATransaction.commit()
+    }
 }
 
 enum ToastStyle {
@@ -591,11 +608,39 @@ protocol HoverResettable: AnyObject {
 @MainActor
 enum CursorActivity {
     private(set) static var isHidden = false
+    private static var isSystemCursorHidden = false
+    private static var accumulatedMovement: CGFloat = 0
+    private static var hiddenAt: Date = .distantPast
+
+    /// Deliberate pointer distance (in points) required to reveal the cursor after suppression.
+    private static let revealDistanceThreshold: CGFloat = 28
+    /// Brief window after hiding during which macOS may emit synthetic activation/focus `mouseMoved` events.
+    private static let syntheticGracePeriod: TimeInterval = 0.20
 
     static func hideUntilMouseMoves() {
         isHidden = true
-        NSCursor.setHiddenUntilMouseMoves(true)
+        accumulatedMovement = 0
+        hiddenAt = Date()
         clearAllHoverStates()
+        if !isSystemCursorHidden {
+            NSCursor.hide()
+            isSystemCursorHidden = true
+        }
+    }
+
+    static func handleMouseEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown:
+            markMouseActive()
+        case .mouseMoved:
+            guard isHidden, Date().timeIntervalSince(hiddenAt) >= syntheticGracePeriod else { return }
+            accumulatedMovement += hypot(event.deltaX, event.deltaY)
+            if accumulatedMovement >= revealDistanceThreshold {
+                markMouseActive()
+            }
+        default:
+            break
+        }
     }
 
     static func clearAllHoverStates() {
@@ -612,7 +657,12 @@ enum CursorActivity {
     }
 
     static func markMouseActive() {
+        accumulatedMovement = 0
         isHidden = false
+        if isSystemCursorHidden {
+            NSCursor.unhide()
+            isSystemCursorHidden = false
+        }
     }
 }
 

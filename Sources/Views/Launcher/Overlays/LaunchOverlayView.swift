@@ -156,6 +156,7 @@ final class LaunchOverlayView: NSView {
         let glowRadiusY = 340.0 / h
         glowLayer.startPoint = CGPoint(x: 0.5, y: centerY)
         glowLayer.endPoint = CGPoint(x: 0.5 + glowRadiusX, y: centerY + glowRadiusY)
+        iconView.layer?.updateRoundedShadowPath()
         CATransaction.commit()
     }
 

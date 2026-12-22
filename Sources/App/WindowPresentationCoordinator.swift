@@ -29,7 +29,7 @@ final class WindowPresentationCoordinator {
         } else {
             window.level = .normal
             NSApp.presentationOptions = []
-            NSCursor.unhide()
+            CursorActivity.markMouseActive()
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.title = "nxLaunch"
             window.appearance = NSAppearance(named: .darkAqua)
@@ -58,9 +58,9 @@ final class WindowPresentationCoordinator {
                 CATransaction.commit()
                 window.displayIfNeeded()
             }
-            CursorActivity.hideUntilMouseMoves()
             window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
+            CursorActivity.hideUntilMouseMoves()
         } else {
             window.level = .normal
             if NSApp.presentationOptions != [] {

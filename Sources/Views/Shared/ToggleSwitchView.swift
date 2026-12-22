@@ -19,6 +19,7 @@ final class ToggleSwitchView: NSView {
         thumb.layer?.shadowOpacity = 0.25
         thumb.layer?.shadowRadius = 2
         thumb.layer?.shadowOffset = CGSize(width: 0, height: -1)
+        thumb.layer?.shadowPath = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 20, height: 20), transform: nil)
         addSubview(thumb)
 
         NSLayoutConstraint.activate([

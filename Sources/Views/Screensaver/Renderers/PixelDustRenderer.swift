@@ -12,6 +12,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
 
     private struct MoteNode {
         let layer: CALayer
+        let glowLayer: CALayer?
         var x: CGFloat
         var y: CGFloat
         var vx: CGFloat
@@ -28,6 +29,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
 
     let rootLayer = CALayer()
     private var nodes: [MoteNode] = []
+    private let glowCache = FireworksGlowCache()
     private var activeColors: (primary: NSColor, secondary: NSColor, tertiary: NSColor) = (
         Theme.nxWhite,
         Theme.nxWhite,
@@ -44,6 +46,12 @@ final class PixelDustRenderer: ScreensaverRenderer {
         clear()
 
         activeColors = palette.resolvedColors()
+        glowCache.rebuild(
+            primary: activeColors.primary,
+            secondary: activeColors.secondary,
+            tertiary: activeColors.tertiary,
+            white: Theme.nxWhite
+        )
 
         let w = max(bounds.width, 1280)
         let h = max(bounds.height, 800)
@@ -82,23 +90,21 @@ final class PixelDustRenderer: ScreensaverRenderer {
                 let cornerRadius = size * 0.225
                 moteLayer.cornerRadius = cornerRadius
                 moteLayer.cornerCurve = .continuous
-                if isColored {
-                    moteLayer.shadowPath = CGPath(
-                        roundedRect: boundsRect,
-                        cornerWidth: cornerRadius,
-                        cornerHeight: cornerRadius,
-                        transform: nil
-                    )
-                }
-            } else if isColored {
-                moteLayer.shadowPath = CGPath(rect: boundsRect, transform: nil)
             }
             moteLayer.backgroundColor = moteColor.cgColor
+
+            let glowLayer: CALayer?
             if isColored {
-                moteLayer.shadowColor = moteColor.cgColor
-                moteLayer.shadowOpacity = depthTier == 2 ? 0.85 : 0.55
-                moteLayer.shadowRadius = depthTier == 2 ? 10 : 5
-                moteLayer.shadowOffset = .zero
+                let haloPadding: CGFloat = depthTier == 2 ? 12 : 6
+                let haloSize = size + haloPadding * 2
+                let halo = CALayer()
+                halo.frame = CGRect(x: -haloPadding, y: -haloPadding, width: haloSize, height: haloSize)
+                halo.contents = glowCache.sprite(for: moteColor)
+                halo.opacity = depthTier == 2 ? 0.85 : 0.55
+                moteLayer.addSublayer(halo)
+                glowLayer = halo
+            } else {
+                glowLayer = nil
             }
             moteLayer.opacity = 0
 
@@ -112,6 +118,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
             nodes.append(
                 MoteNode(
                     layer: moteLayer,
+                    glowLayer: glowLayer,
                     x: startX,
                     y: startY,
                     vx: CGFloat.random(in: -8 ... 8),
@@ -133,9 +140,17 @@ final class PixelDustRenderer: ScreensaverRenderer {
 
     func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
         activeColors = palette.resolvedColors()
+        glowCache.rebuild(
+            primary: activeColors.primary,
+            secondary: activeColors.secondary,
+            tertiary: activeColors.tertiary,
+            white: Theme.nxWhite
+        )
 
         for node in nodes where node.colorRole != .neutral {
-            let targetCG = resolvedColor(for: node.colorRole).cgColor
+            let color = resolvedColor(for: node.colorRole)
+            let targetCG = color.cgColor
+            let targetGlow = glowCache.sprite(for: color)
             if animated {
                 let bgAnim = CABasicAnimation(keyPath: "backgroundColor")
                 bgAnim.fromValue = node.layer.backgroundColor
@@ -144,18 +159,20 @@ final class PixelDustRenderer: ScreensaverRenderer {
                 bgAnim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 node.layer.add(bgAnim, forKey: "moteBgColor")
 
-                let shadowAnim = CABasicAnimation(keyPath: "shadowColor")
-                shadowAnim.fromValue = node.layer.shadowColor
-                shadowAnim.toValue = targetCG
-                shadowAnim.duration = 1.6
-                shadowAnim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                node.layer.add(shadowAnim, forKey: "moteShadowColor")
+                if let glowLayer = node.glowLayer, let targetGlow {
+                    let glowAnim = CABasicAnimation(keyPath: "contents")
+                    glowAnim.fromValue = glowLayer.contents
+                    glowAnim.toValue = targetGlow
+                    glowAnim.duration = 1.6
+                    glowAnim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    glowLayer.add(glowAnim, forKey: "moteGlowContents")
+                }
             }
 
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             node.layer.backgroundColor = targetCG
-            node.layer.shadowColor = targetCG
+            node.glowLayer?.contents = targetGlow
             CATransaction.commit()
         }
     }
@@ -175,9 +192,9 @@ final class PixelDustRenderer: ScreensaverRenderer {
                 nodes[idx].y = CGFloat.random(in: 0 ... (height * 0.75))
                 let role = nodes[idx].colorRole
                 if role != .neutral {
-                    let color = resolvedColor(for: role).cgColor
-                    nodes[idx].layer.backgroundColor = color
-                    nodes[idx].layer.shadowColor = color
+                    let nsColor = resolvedColor(for: role)
+                    nodes[idx].layer.backgroundColor = nsColor.cgColor
+                    nodes[idx].glowLayer?.contents = glowCache.sprite(for: nsColor)
                 }
             }
 
@@ -207,6 +224,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
             mote.layer.removeFromSuperlayer()
         }
         nodes.removeAll()
+        glowCache.clear()
     }
 
     private func colorRole(for index: Int) -> ColorRole {

@@ -166,7 +166,7 @@ final class ScreensaverView: NSView {
         hudView.resetForStart()
 
         let renderer = activeStyle.makeRenderer { [weak self] in
-            self?.advanceSpotlight(animated: false)
+            self?.advanceSpotlight(animated: true)
         }
         activeRenderer = renderer
 
@@ -385,7 +385,7 @@ final class ScreensaverView: NSView {
         ]
         if animated {
             let anim = CABasicAnimation(keyPath: "colors")
-            anim.fromValue = auraLayer.colors
+            anim.fromValue = auraLayer.presentation()?.colors ?? auraLayer.colors
             anim.toValue = newColors
             anim.duration = 1.4
             anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

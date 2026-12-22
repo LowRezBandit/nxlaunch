@@ -149,6 +149,7 @@ final class InputRouter {
         controller.onConnectionEvent = { [weak self] connected in
             guard let d = self?.delegate else { return }
             if connected {
+                CursorActivity.hideUntilMouseMoves()
                 d.launcherView.showToast("Controller connected", symbol: "gamecontroller.fill", style: .success)
             } else {
                 d.launcherView.showToast("Controller disconnected", symbol: "gamecontroller", style: .info)
@@ -212,6 +213,7 @@ final class InputRouter {
     private func handleControllerPlay() {
         guard let d = delegate else { return }
         d.recordUserActivity()
+        CursorActivity.hideUntilMouseMoves()
         if d.screensaverView.isActive {
             d.screensaverView.handleConfirm()
         } else if d.isStartupProfileOpen, !d.isProfileOpen {
@@ -238,6 +240,7 @@ final class InputRouter {
     private func handleControllerBack() {
         guard let d = delegate else { return }
         d.recordUserActivity()
+        CursorActivity.hideUntilMouseMoves()
         if d.screensaverView.isActive {
             d.dismissScreensaver()
             return
@@ -325,6 +328,7 @@ final class InputRouter {
 
     private func handleControllerPage(_ delta: Int) {
         guard let d = delegate else { return }
+        CursorActivity.hideUntilMouseMoves()
         switch activeModal(for: d) {
         case .folderPicker:
             d.folderPickerView.pageSelection(delta)
@@ -335,7 +339,6 @@ final class InputRouter {
             d.recordUserActivity()
             d.profileModalView.switchTab(delta)
         case .launcher:
-            CursorActivity.hideUntilMouseMoves()
             d.launcherView.pageSelection(delta)
         default:
             break

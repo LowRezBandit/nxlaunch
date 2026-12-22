@@ -64,8 +64,7 @@ final class NameOptionTile: NSView, HoverResettable {
 
     private func applyVisualState() {
         let alpha: CGFloat = isFocused ? 0.16 : (isHovered ? 0.10 : (isSelected ? 0.08 : 0.04))
-        layer?.backgroundColor = NSColor(white: 1.0, alpha: alpha).cgColor
-        layer?.borderColor = if isFocused {
+        let borderColor: CGColor = if isFocused {
             accentColor.cgColor
         } else if isSelected {
             accentColor.withAlphaComponent(0.55).cgColor
@@ -74,6 +73,12 @@ final class NameOptionTile: NSView, HoverResettable {
         } else {
             Theme.subtleBorder.cgColor
         }
+        layer?.transitionAppearance(
+            backgroundColor: NSColor(white: 1.0, alpha: alpha).cgColor,
+            borderColor: borderColor,
+            duration: 0.10,
+            animated: window != nil
+        )
         label.textColor = (isFocused || isHovered || isSelected) ? .white : Theme.nxWhite.withAlphaComponent(0.86)
     }
 
@@ -205,8 +210,7 @@ final class AvatarOptionTile: NSView, HoverResettable {
 
     private func applyVisualState() {
         let alpha: CGFloat = isFocused ? 0.16 : (isHovered ? 0.10 : (isSelected ? 0.08 : 0.04))
-        layer?.backgroundColor = NSColor(white: 1.0, alpha: alpha).cgColor
-        layer?.borderColor = if isFocused {
+        let borderColor: CGColor = if isFocused {
             accentColor.cgColor
         } else if isSelected {
             accentColor.withAlphaComponent(0.55).cgColor
@@ -215,6 +219,12 @@ final class AvatarOptionTile: NSView, HoverResettable {
         } else {
             Theme.subtleBorder.cgColor
         }
+        layer?.transitionAppearance(
+            backgroundColor: NSColor(white: 1.0, alpha: alpha).cgColor,
+            borderColor: borderColor,
+            duration: 0.10,
+            animated: window != nil
+        )
         nameLabel.textColor = (isFocused || isHovered || isSelected) ? .white : Theme.nxWhite.withAlphaComponent(0.84)
     }
 

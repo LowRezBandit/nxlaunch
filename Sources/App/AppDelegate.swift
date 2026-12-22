@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        CursorActivity.markMouseActive()
         saveStateTask?.cancel()
         returnHotKey.unregister()
         launchCoordinator.unpauseActiveGame()
@@ -131,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
+        CursorActivity.markMouseActive()
         if launchCoordinator.isGameRunning {
             controller.setBackgroundChordOnly(true)
             launcherView.releaseIconCaches()
@@ -282,8 +284,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.setActiveProfile(activeProfile)
         applyConfigSideEffects()
         launcherView.updateLastPlayed(
-            state.lastPlayed(for: activeProfile.slot),
-            playTime: state.playTimeSeconds(for: activeProfile.slot),
+            state.lastPlayed(for: activeProfile),
+            playTime: state.playTimeSeconds(for: activeProfile),
             reorderShelf: true
         )
         launcherView.setGames(
@@ -349,6 +351,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 setConfig: { [weak self] updated in self?.config = updated },
                 libraryStore: libraryStore,
                 activeProfileSlot: { [weak self] in self?.profileStore.activeSlot ?? 1 },
+                activeProfile: { [weak self] in self?.profileStore.activeProfile ?? .defaultProfile() },
+                profileForSlot: { [weak self] slot in self?.profileStore.profile(for: slot) },
                 controller: controller,
                 returnHotKey: returnHotKey,
                 launchCoordinator: launchCoordinator,

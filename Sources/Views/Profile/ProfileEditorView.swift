@@ -52,6 +52,7 @@ final class ProfileEditorView: NSView {
     private var selectedAvatarId = ProfileAvatar.defaultAvatar.id
     private var selectedColorIndex = 0
     private var selectedSlot = 1
+    private var originalSlot: Int?
     private var availableSlots: [Int] = Array(ProfileStore.accountSlotRange)
     private var discoveredSlots: [Int: GameOptionsLoader.DiscoveredAccountSlot] = [:]
     private var selectedAgeLimitIndex = 0
@@ -174,7 +175,8 @@ final class ProfileEditorView: NSView {
         profile: PlayerProfile,
         canDelete: Bool,
         occupiedSlots: Set<Int> = [],
-        discoveredSlots: [Int: GameOptionsLoader.DiscoveredAccountSlot] = [:]
+        discoveredSlots: [Int: GameOptionsLoader.DiscoveredAccountSlot] = [:],
+        originalSlot: Int? = nil
     ) {
         self.canDelete = canDelete
         confirmingDelete = false
@@ -183,6 +185,7 @@ final class ProfileEditorView: NSView {
         selectedAvatarId = profile.avatarId
         selectedColorIndex = ProfileAccentColor.allCases.firstIndex { $0.rawValue == profile.colorToken } ?? 0
         selectedSlot = profile.slot
+        self.originalSlot = originalSlot
         let allowed = ProfileStore.accountSlotRange.filter { !occupiedSlots.contains($0) || $0 == profile.slot }
         availableSlots = allowed.isEmpty ? [profile.slot] : allowed
         self.discoveredSlots = discoveredSlots
@@ -340,14 +343,14 @@ final class ProfileEditorView: NSView {
     }
 
     private func slotDisplayLabel(for slot: Int) -> String {
-        guard let info = discoveredSlots[slot] else {
+        guard let info = discoveredSlots[slot], info.gameCount > 0 else {
             return "Slot \(slot) · Empty"
         }
         let noun = info.gameCount == 1 ? "game" : "games"
-        if let nick = info.nicknames.first, !nick.isEmpty {
-            return "Slot \(slot) · \(nick) (\(info.gameCount) \(noun))"
+        if slot == originalSlot {
+            return "Slot \(slot) · \(info.gameCount) \(noun)"
         }
-        return "Slot \(slot) (\(info.gameCount) \(noun))"
+        return "Slot \(slot) · Unlinked (\(info.gameCount) \(noun))"
     }
 
     private func stepAgeLimit(_ delta: Int) {

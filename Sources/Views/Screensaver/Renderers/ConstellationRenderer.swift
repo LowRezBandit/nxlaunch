@@ -131,7 +131,8 @@ final class ConstellationRenderer: ScreensaverRenderer {
 
             let fadeLayer = CALayer()
             fadeLayer.frame = nodeLayer.bounds
-            fadeLayer.backgroundColor = Theme.background.withAlphaComponent(depthFade).cgColor
+            fadeLayer.backgroundColor = Theme.background.cgColor
+            fadeLayer.opacity = Float(depthFade)
             nodeLayer.addSublayer(fadeLayer)
 
             let startX = CGFloat.random(in: -size ... (w + size))
@@ -220,7 +221,7 @@ final class ConstellationRenderer: ScreensaverRenderer {
                 0.5 + 0.5 * sin(nodes[idx].x * 0.0028 + t * 0.22 + nodes[idx].phase * 0.4)
                     * cos(nodes[idx].y * 0.0034 - t * 0.16)
             let mistFade = min(nodes[idx].baseDepthFade + cloudWave * 0.32, 0.94)
-            nodes[idx].fadeLayer.backgroundColor = Theme.background.withAlphaComponent(mistFade).cgColor
+            nodes[idx].fadeLayer.opacity = Float(mistFade)
         }
         stepMist(now: now, width: width, height: height)
     }
