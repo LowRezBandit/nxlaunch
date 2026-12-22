@@ -18,7 +18,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
 
     let rootLayer = CALayer()
     private var nodes: [MoteNode] = []
-    private let glowCache = FireworksGlowCache()
+    private let glowCache = FireworksGlowCache(softHalo: true)
     private var activeColors: (primary: NSColor, secondary: NSColor, tertiary: NSColor) = (
         Theme.nxWhite,
         Theme.nxWhite,
@@ -90,6 +90,7 @@ final class PixelDustRenderer: ScreensaverRenderer {
                 halo.frame = CGRect(x: -haloPadding, y: -haloPadding, width: haloSize, height: haloSize)
                 halo.contents = glowCache.sprite(for: moteColor)
                 halo.opacity = depthTier == 2 ? 0.85 : 0.55
+                halo.zPosition = -1
                 moteLayer.addSublayer(halo)
                 glowLayer = halo
             } else {
