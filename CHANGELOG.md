@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-22
+
+### Added
+
+- **5-Step First-Launch Onboarding:** Rebuilt onboarding into a cohesive 5-step flow (**Welcome → Library → Profile → Experience → Complete**) with a roadmap intro, a labelled game icon preview card when games are discovered, a dedicated large-avatar **Profile** step with direct **Customize Profile** editing, an **Experience** step reusing Settings rows (Full-Screen Mode, Background Theme, Online Artwork & Details, Hero Backdrop, UI Sounds, and Haptic Feedback), and a final **Complete & Summary** checklist.
+
+### Changed
+
+- **Streamlined Onboarding Scanning:** Eliminated redundant library scans during first launch and removed the artificial completion delay and _"No new games"_ toast when clicking **Start Playing**.
+- **Onboarding & Settings Visual Parity:** Aligned onboarding modal scrim, card shadow, row heights, typography, focus fills, and sound cues with **Settings** and **Profiles**.
+- **Faster Home Shelf Scrolling:** Added rounded-rect `shadowPath` geometry to game cards, removed redundant view re-parenting on selection, cached resolved backdrop `CGImage` textures, scoped `allowsGroupOpacity` to fade transitions only, and lowered the trackpad scroll step threshold from `48pt` to `30pt`.
+
+### Fixed
+
+- **Folder Picker Shortcut Navigation:** Made the **Home**, **User Apps**, **Applications**, and **Drives** quick-jump pills navigable with controller and keyboard (**Up** from the top row, **Left/Right** to switch, **A/Return** to jump, **Down** to return).
+
 ## [1.8.0] - 2026-12-22
 
 ### Added
