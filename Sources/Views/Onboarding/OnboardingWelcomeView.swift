@@ -46,10 +46,9 @@ final class OnboardingWelcomeView: NSView {
         title.textColor = .white
         title.alignment = .center
 
-        let subtitle = NSTextField(
-            wrappingLabelWithString:
+        let subtitleText =
             "Let's get your games library, player profile, and launcher preferences set up in a few quick steps."
-        )
+        let subtitle = NSTextField(wrappingLabelWithString: subtitleText)
         subtitle.font = .systemFont(ofSize: 16, weight: .regular)
         subtitle.textColor = NSColor(white: 1.0, alpha: 0.65)
         subtitle.isSelectable = false

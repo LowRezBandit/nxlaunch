@@ -43,10 +43,9 @@ final class OnboardingProfileView: NSView {
         stack.addArrangedSubview(title)
         stack.setCustomSpacing(6, after: title)
 
-        let subtitle = NSTextField(
-            wrappingLabelWithString:
+        let subtitleText =
             "Profiles keep your play time, save slots, appearance, and age limits separate. You can add up to 4 profiles anytime."
-        )
+        let subtitle = NSTextField(wrappingLabelWithString: subtitleText)
         subtitle.font = .systemFont(ofSize: 16, weight: .regular)
         subtitle.textColor = NSColor(white: 1.0, alpha: 0.65)
         subtitle.isSelectable = false

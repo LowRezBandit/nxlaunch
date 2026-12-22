@@ -99,10 +99,9 @@ final class OnboardingCompleteView: NSView {
         card.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         stack.setCustomSpacing(16, after: card)
 
-        let footnote = NSTextField(
-            wrappingLabelWithString:
+        let footnoteText =
             "Change your profile anytime from the top-left pill, or press Menu (+) / comma (,) to open Settings."
-        )
+        let footnote = NSTextField(wrappingLabelWithString: footnoteText)
         footnote.font = .systemFont(ofSize: 14, weight: .regular)
         footnote.textColor = NSColor(white: 1.0, alpha: 0.55)
         footnote.isSelectable = false
