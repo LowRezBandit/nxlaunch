@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     var folderPickerView: FolderPickerView!
     var profileModalView: ProfileModalView!
     var profileStartupView: ProfileStartupView!
+    var savesModalView: GameSavesModalView!
     var screensaverView: ScreensaverView!
 
     private var config = LauncherConfig.loadOrCreate()
@@ -48,6 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
 
     var isProfileOpen: Bool {
         overlayPresentation.isProfileOpen
+    }
+
+    var isSavesOpen: Bool {
+        overlayPresentation.isSavesOpen
     }
 
     private(set) var isStartupProfileOpen = false
@@ -207,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         folderPickerView = views.folderPickerView
         profileModalView = views.profileModalView
         profileStartupView = views.profileStartupView
+        savesModalView = views.savesModalView
         screensaverView = views.screensaverView
         profileStartupView.onSelectProfile = { [weak self] profile in
             self?.finishStartupProfileSelection(profile)
@@ -216,6 +222,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
         profileStartupView.onQuit = {
             NSApp.terminate(nil)
+        }
+        profileModalView.setGamesProvider { [weak self] in
+            self?.libraryStore.allGames ?? []
         }
         profileModalView.onCreatedFromStartup = { [weak self] profile in
             self?.finishStartupProfileSelection(profile)
@@ -335,6 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 onboardingView: { [unowned self] in onboardingView },
                 folderPickerView: { [unowned self] in folderPickerView },
                 profileModalView: { [unowned self] in profileModalView },
+                savesModalView: { [unowned self] in savesModalView },
                 config: { [unowned self] in config },
                 setConfig: { [weak self] updated in self?.config = updated },
                 libraryStore: libraryStore,
@@ -373,6 +383,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 onSaveProfileStore: { [weak self] in
                     self?.profileStore.save()
                 },
+                onOpenSavesForGame: { [weak self] game in
+                    guard let self else { return }
+                    overlayPresentation.setSavesOpenForGame(
+                        game,
+                        profiles: profileStore.profiles,
+                        customBackupDir: config.saveBackupDir,
+                        controllerStatus: controller.currentStatus(),
+                        isGameRunning: isGameRunning,
+                        savesModalView: savesModalView
+                    )
+                },
+                onOpenSavesForProfile: { [weak self] profile in
+                    guard let self else { return }
+                    overlayPresentation.setSavesOpenForProfile(
+                        profile,
+                        games: libraryStore.allGames,
+                        allProfiles: profileStore.profiles,
+                        customBackupDir: config.saveBackupDir,
+                        controllerStatus: controller.currentStatus(),
+                        isGameRunning: isGameRunning,
+                        savesModalView: savesModalView
+                    )
+                },
+                onOpenSavesForAllPlayers: { [weak self] in
+                    guard let self else { return }
+                    overlayPresentation.setSavesOpenForAllPlayers(
+                        profiles: profileStore.profiles,
+                        games: libraryStore.allGames,
+                        customBackupDir: config.saveBackupDir,
+                        controllerStatus: controller.currentStatus(),
+                        isGameRunning: isGameRunning,
+                        savesModalView: savesModalView
+                    )
+                },
+                onCloseSaves: { [weak self] in self?.closeSaves() },
                 onSetQuitPrompt: { [weak self] open in self?.setQuitPrompt(open) },
                 onPresentScreensaver: { [weak self] in self?.presentScreensaver() },
                 onDismissScreensaver: { [weak self] in self?.dismissScreensaver() },
@@ -404,6 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.updateControllerStatus(status, sortMode: libraryStore.state.sortMode, gridLayout: libraryStore.state.gridLayout)
         settingsView.updateHints(controllerStatus: status)
         gameOptionsView.updateControllerStatus(status)
+        savesModalView.updateControllerStatus(status)
         onboardingView.updateControllerStatus(status)
         folderPickerView.updateControllerStatus(status)
         profileModalView.updateControllerStatus(status)
@@ -467,6 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             launcherView: launcherView,
             controllerStatus: controller.currentStatus(),
             activeProfileName: profileStore.activeProfile.name,
+            activeProfileSlot: profileStore.activeSlot,
             gameOptionsView: gameOptionsView
         )
     }
@@ -495,6 +542,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         if !open, isStartupProfileOpen {
             profileStartupView.reloadCards()
         }
+    }
+
+    func closeSaves() {
+        overlayPresentation.closeSaves(savesModalView: savesModalView)
     }
 
     private func applyConfigSideEffects() {
@@ -686,11 +737,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         }
         idleCoordinator.pauseIdleTimer()
         launcherView.playLaunchPressIn()
-        libraryStore.recordLaunch(key: key, profileSlot: profileStore.activeSlot)
-        let slot = profileStore.activeSlot
+        libraryStore.recordLaunch(key: key, profile: profileStore.activeProfile)
+        let profile = profileStore.activeProfile
         launcherView.updateLastPlayed(
-            libraryStore.state.lastPlayed(for: slot),
-            playTime: libraryStore.state.playTimeSeconds(for: slot)
+            libraryStore.state.lastPlayed(for: profile),
+            playTime: libraryStore.state.playTimeSeconds(for: profile)
         )
     }
 

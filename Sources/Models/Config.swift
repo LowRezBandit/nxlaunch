@@ -256,6 +256,7 @@ struct LauncherConfig: Codable {
     var screensaverStyle: ScreensaverStyle
     var restoreDisplayOnQuit: Bool
     var showStartupProfilePicker: Bool
+    var saveBackupDir: String?
     var savedDisplayPreferences: [SavedDisplayPreference]
     var savedAudioPreference: SavedAudioPreference?
 
@@ -276,6 +277,7 @@ struct LauncherConfig: Codable {
         case screensaverStyle = "screensaver_style"
         case restoreDisplayOnQuit = "restore_display_on_quit"
         case showStartupProfilePicker = "show_startup_profile_picker"
+        case saveBackupDir = "save_backup_dir"
         case savedDisplayPreferences = "saved_display_preferences"
         case savedAudioPreference = "saved_audio_preference"
     }
@@ -301,6 +303,7 @@ struct LauncherConfig: Codable {
         screensaverStyle: .constellation,
         restoreDisplayOnQuit: true,
         showStartupProfilePicker: true,
+        saveBackupDir: nil,
         savedDisplayPreferences: [],
         savedAudioPreference: nil
     )
@@ -322,6 +325,7 @@ struct LauncherConfig: Codable {
         screensaverStyle: ScreensaverStyle = .constellation,
         restoreDisplayOnQuit: Bool = true,
         showStartupProfilePicker: Bool = true,
+        saveBackupDir: String? = nil,
         savedDisplayPreferences: [SavedDisplayPreference] = [],
         savedAudioPreference: SavedAudioPreference? = nil
     ) {
@@ -341,6 +345,7 @@ struct LauncherConfig: Codable {
         self.screensaverStyle = screensaverStyle
         self.restoreDisplayOnQuit = restoreDisplayOnQuit
         self.showStartupProfilePicker = showStartupProfilePicker
+        self.saveBackupDir = saveBackupDir
         self.savedDisplayPreferences = savedDisplayPreferences
         self.savedAudioPreference = savedAudioPreference
     }
@@ -384,6 +389,7 @@ struct LauncherConfig: Codable {
             try container.decodeIfPresent(Bool.self, forKey: .restoreDisplayOnQuit) ?? true
         showStartupProfilePicker =
             try container.decodeIfPresent(Bool.self, forKey: .showStartupProfilePicker) ?? true
+        saveBackupDir = try container.decodeIfPresent(String.self, forKey: .saveBackupDir)
         savedDisplayPreferences =
             try container.decodeIfPresent([SavedDisplayPreference].self, forKey: .savedDisplayPreferences)
                 ?? []

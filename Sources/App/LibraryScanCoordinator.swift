@@ -57,7 +57,7 @@ final class LibraryScanCoordinator {
                 if !cachedMetadata.isEmpty {
                     libraryStore.updateMinimumAges(from: cachedMetadata)
                 }
-                let games = libraryStore.updateScannedGames(scannedGames, profileSlot: activeProfile.slot)
+                let games = libraryStore.updateScannedGames(scannedGames, profile: activeProfile)
                 onGamesUpdated?(games)
                 let visibleGames = libraryStore.visibleGames(for: activeProfile)
                 let state = libraryStore.state
@@ -65,8 +65,8 @@ final class LibraryScanCoordinator {
                 isScanning = false
                 launcherView.setScanning(false)
                 launcherView.updateLastPlayed(
-                    state.lastPlayed(for: activeProfile.slot),
-                    playTime: state.playTimeSeconds(for: activeProfile.slot)
+                    state.lastPlayed(for: activeProfile),
+                    playTime: state.playTimeSeconds(for: activeProfile)
                 )
                 launcherView.setGames(
                     visibleGames,

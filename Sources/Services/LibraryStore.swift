@@ -16,6 +16,12 @@ final class LibraryStore {
     }
 
     @discardableResult
+    func updateScannedGames(_ scannedGames: [GameEntry], profile: PlayerProfile) -> [GameEntry] {
+        allGames = Self.sorted(scannedGames, state: state, profile: profile)
+        return allGames
+    }
+
+    @discardableResult
     func updateScannedGames(_ scannedGames: [GameEntry], profileSlot: Int = 1) -> [GameEntry] {
         allGames = Self.sorted(scannedGames, state: state, profileSlot: profileSlot)
         return allGames
@@ -34,7 +40,7 @@ final class LibraryStore {
 
     func visibleGames(for profile: PlayerProfile) -> [GameEntry] {
         let filtered = Self.filterByAge(allGames, maxAge: profile.maxAge, minimumAges: minimumAgeByTitleID)
-        return Self.sorted(filtered, state: state, profileSlot: profile.slot)
+        return Self.sorted(filtered, state: state, profile: profile)
     }
 
     func isGameAllowed(_ game: GameEntry, for profile: PlayerProfile) -> Bool {
@@ -55,6 +61,27 @@ final class LibraryStore {
             }
             return minimumAge <= maxAge
         }
+    }
+
+    func recordLaunch(key: String, profile: PlayerProfile, timestamp: TimeInterval = Date().timeIntervalSince1970) {
+        state.lastSelectedKey = key
+        var map = state.lastPlayed(for: profile)
+        map[key] = timestamp
+        state.lastPlayedByProfile[profile.statsKey] = map
+        if profile.slot == 1 {
+            state.lastPlayed[key] = timestamp
+        }
+        saveIfEnabled()
+    }
+
+    func recordPlayTime(key: String, profile: PlayerProfile, elapsed: TimeInterval) {
+        var map = state.playTimeSeconds(for: profile)
+        map[key, default: 0] += elapsed
+        state.playTimeSecondsByProfile[profile.statsKey] = map
+        if profile.slot == 1 {
+            state.playTimeSeconds[key, default: 0] += elapsed
+        }
+        saveIfEnabled()
     }
 
     func recordLaunch(key: String, profileSlot: Int = 1, timestamp: TimeInterval = Date().timeIntervalSince1970) {
@@ -101,11 +128,22 @@ final class LibraryStore {
         return state.sortMode
     }
 
+    static func sorted(_ games: [GameEntry], state: LauncherState, profile: PlayerProfile) -> [GameEntry] {
+        sorted(games, sortMode: state.sortMode, played: state.lastPlayed(for: profile))
+    }
+
     static func sorted(_ games: [GameEntry], state: LauncherState, profileSlot: Int = 1) -> [GameEntry] {
-        switch state.sortMode {
+        sorted(games, sortMode: state.sortMode, played: state.lastPlayed(for: profileSlot))
+    }
+
+    private static func sorted(
+        _ games: [GameEntry],
+        sortMode: SortMode,
+        played: [String: Double]
+    ) -> [GameEntry] {
+        switch sortMode {
         case .recent:
-            let played = state.lastPlayed(for: profileSlot)
-            return games.sorted { a, b in
+            games.sorted { a, b in
                 let ta = played[LauncherState.key(for: a)] ?? 0
                 let tb = played[LauncherState.key(for: b)] ?? 0
                 if ta != tb {
@@ -114,9 +152,9 @@ final class LibraryStore {
                 return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
             }
         case .alphabetical:
-            return games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         case .reverseAlphabetical:
-            return games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
+            games.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
         }
     }
 

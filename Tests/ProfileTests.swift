@@ -91,20 +91,53 @@ struct ProfileTests {
         {
           "activeSlot": 9,
           "profiles": [
-            { "slot": 8, "name": "Ignored", "avatarId": "fox", "colorToken": "cyan" },
-            { "slot": 2, "name": "NotInList", "avatarId": "bad_avatar", "colorToken": "bad_color" }
+            { "slot": 9, "name": "Ignored", "avatarId": "fox", "colorToken": "cyan" },
+            { "slot": 2, "name": "NotInList", "avatarId": "bad_avatar", "colorToken": "bad_color" },
+            { "slot": 8, "name": "Waffles", "avatarId": "fox", "colorToken": "emerald" }
           ]
         }
         """
         try Data(raw.utf8).write(to: url)
 
         let store = ProfileStore(fileURL: url)
-        #expect(store.profiles.count == 1)
+        #expect(store.profiles.count == 2)
         #expect(store.activeSlot == 2)
+        #expect(store.activeProfile.id == "slot-2")
         #expect(store.activeProfile.name == ProfileNameCatalog.defaultName)
         #expect(store.activeProfile.avatarId == ProfileAvatar.defaultAvatar.id)
         #expect(store.activeProfile.colorToken == ProfileAccentColor.cyan.rawValue)
         #expect(store.activeProfile.maxAge == nil)
+        #expect(store.profile(for: 8)?.name == "Waffles")
+    }
+
+    @Test("Assigning and reassigning nxnative slots 1...8 preserves profile id and blocks collisions")
+    func explicitSlotAssignmentAndReassignment() {
+        let url = makeTempStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let store = ProfileStore(fileURL: url)
+        let p2 = store.addProfile(name: "Dumpling", avatarId: "robot", colorToken: "emerald", slot: 6)
+        #expect(p2?.slot == 6)
+        guard let originalID = p2?.id else {
+            Issue.record("Expected created profile id")
+            return
+        }
+
+        // Cannot create another profile on an already-linked slot
+        #expect(store.addProfile(name: "Otter", avatarId: "fox", colorToken: "amber", slot: 6) == nil)
+        // Cannot reassign onto another profile's slot
+        #expect(!store.updateProfile(slot: 6, newSlot: 1, name: "Dumpling", avatarId: "robot", colorToken: "emerald"))
+
+        // Reassigning updates activeSlot and preserves stable id/statsKey
+        #expect(store.setActiveSlot(6))
+        #expect(store.updateProfile(slot: 6, newSlot: 8, name: "Dumpling", avatarId: "robot", colorToken: "emerald"))
+        #expect(store.activeSlot == 8)
+        #expect(store.activeProfile.id == originalID)
+        #expect(store.activeProfile.statsKey == originalID)
+
+        let reloaded = ProfileStore(fileURL: url)
+        #expect(reloaded.activeSlot == 8)
+        #expect(reloaded.activeProfile.id == originalID)
     }
 
     @Test("Persists profile age limit and normalizes legacy profiles without maxAge")

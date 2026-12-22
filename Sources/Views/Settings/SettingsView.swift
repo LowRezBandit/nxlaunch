@@ -15,6 +15,8 @@ final class SettingsView: NSView {
         case onlyNxnative
         case onlineMetadata
         case rescanLibrary
+        case saveBackupDir
+        case manageSaveData
         case showStartupProfilePicker
         case fullscreen
         case backgroundStyle
@@ -30,7 +32,8 @@ final class SettingsView: NSView {
 
         var tab: Tab {
             switch self {
-            case .gamesDir, .onlyNxnative, .onlineMetadata, .rescanLibrary, .showStartupProfilePicker:
+            case .gamesDir, .onlyNxnative, .onlineMetadata, .rescanLibrary, .saveBackupDir, .manageSaveData,
+                 .showStartupProfilePicker:
                 .library
             case .fullscreen, .backgroundStyle, .heroBackdrop, .screensaverTimeout, .screensaverStyle, .keepScreenAwake:
                 .appearance
@@ -42,6 +45,8 @@ final class SettingsView: NSView {
 
     var onConfigChanged: ((LauncherConfig, Bool) -> Void)?
     var onChooseCustomFolder: (() -> Void)?
+    var onChooseBackupFolder: (() -> Void)?
+    var onManageSaveData: (() -> Void)?
     var onRescanLibrary: (() -> Void)?
     var onPreviewScreensaver: (() -> Void)?
     var onClose: (() -> Void)?
@@ -69,7 +74,12 @@ final class SettingsView: NSView {
     private var maxCardHeightConstraint: NSLayoutConstraint?
     private var selectedRow = 0
     private var lastMouseLocation: NSPoint?
+    var isBackupFolderRowSelected: Bool {
+        selectedRow == Row.saveBackupDir.rawValue
+    }
+
     private var lastCustomGamesDir: String?
+    private var lastCustomBackupDir: String?
     private var config = LauncherConfig.defaultConfig
     private var lastControllerStatus: ControllerStatus?
 
@@ -520,15 +530,31 @@ final class SettingsView: NSView {
             updateHintsIfPossible()
             return
         }
-        guard let row = Row(rawValue: selectedRow),
-              let result = SettingsConfigController.cycle(
-                  row: row,
-                  step: step,
-                  isRepeat: isRepeat,
-                  config: &config,
-                  lastCustomGamesDir: &lastCustomGamesDir
-              )
-        else { return }
+        guard let row = Row(rawValue: selectedRow) else { return }
+        if row == .saveBackupDir {
+            if config.saveBackupDir != nil {
+                lastCustomBackupDir = config.saveBackupDir
+                config.saveBackupDir = nil
+            } else if let prev = lastCustomBackupDir {
+                config.saveBackupDir = prev
+            } else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+                return
+            }
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            refreshRows()
+            onConfigChanged?(config, false)
+            return
+        }
+        guard let result = SettingsConfigController.cycle(
+            row: row,
+            step: step,
+            isRepeat: isRepeat,
+            config: &config,
+            lastCustomGamesDir: &lastCustomGamesDir
+        ) else { return }
         SoundFX.play(result.sound)
         Haptics.play(result.sound == .blocked ? .bump : .tick)
         guard result.sound != .blocked else { return }
@@ -551,6 +577,14 @@ final class SettingsView: NSView {
             SoundFX.play(.check)
             Haptics.play(.tick)
             onChooseCustomFolder?()
+        case .saveBackupDir:
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            onChooseBackupFolder?()
+        case .manageSaveData:
+            SoundFX.play(.open)
+            Haptics.play(.tick)
+            onManageSaveData?()
         case .rescanLibrary:
             SoundFX.play(.check)
             Haptics.play(.tick)
@@ -629,9 +663,11 @@ final class SettingsView: NSView {
             "Toggle"
         case .rescanLibrary:
             "Rescan"
+        case .manageSaveData:
+            "Open"
         case .screensaverStyle:
             "Preview"
-        case .gamesDir, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
+        case .gamesDir, .saveBackupDir, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
              nil:
             "Cycle"
         }
@@ -642,6 +678,17 @@ final class SettingsView: NSView {
         config.gamesDir = [path]
         refreshRows()
         onConfigChanged?(config, true)
+    }
+
+    func updateSaveBackupDir(_ path: String?) {
+        if let path, !path.isEmpty {
+            lastCustomBackupDir = path
+            config.saveBackupDir = path
+        } else {
+            config.saveBackupDir = nil
+        }
+        refreshRows()
+        onConfigChanged?(config, false)
     }
 
     private func refreshRows(animated: Bool = true) {
@@ -667,6 +714,22 @@ final class SettingsView: NSView {
         )
         rowViews[Row.rescanLibrary.rawValue].configure(
             text: "Refresh Now", steppable: false, selected: selectedRow == Row.rescanLibrary.rawValue
+        )
+        rowViews[Row.saveBackupDir.rawValue].configure(
+            text: SettingsConfigController.backupLocationLabel(for: config.saveBackupDir),
+            steppable: config.saveBackupDir != nil || lastCustomBackupDir != nil,
+            selected: selectedRow == Row.saveBackupDir.rawValue,
+            onStep: { [weak self] step in
+                self?.selectedRow = Row.saveBackupDir.rawValue
+                self?.cycleCurrentRow(step: step)
+            },
+            onBrowse: { [weak self] in
+                self?.selectedRow = Row.saveBackupDir.rawValue
+                self?.confirmCurrentRow()
+            }
+        )
+        rowViews[Row.manageSaveData.rawValue].configure(
+            text: "Inspect & Back Up", steppable: false, selected: selectedRow == Row.manageSaveData.rawValue
         )
         rowViews[Row.showStartupProfilePicker.rawValue].configure(
             isOn: config.showStartupProfilePicker,

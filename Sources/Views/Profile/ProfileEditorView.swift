@@ -7,10 +7,11 @@ final class ProfileEditorView: NSView {
         case name = 0
         case avatar = 1
         case color = 2
-        case ageLimit = 3
+        case slot = 3
+        case ageLimit = 4
     }
 
-    var onSave: ((_ name: String, _ avatarId: String, _ colorToken: String, _ maxAge: Int?) -> Void)?
+    var onSave: ((_ name: String, _ avatarId: String, _ colorToken: String, _ maxAge: Int?, _ slot: Int) -> Void)?
     var onDelete: (() -> Void)?
     var onOpenNamePicker: ((_ currentName: String, _ accent: NSColor) -> Void)?
     var onOpenAvatarPicker: ((_ currentAvatarId: String, _ accent: NSColor) -> Void)?
@@ -31,7 +32,7 @@ final class ProfileEditorView: NSView {
         switch focusedSection {
         case .name, .avatar:
             return "Choose"
-        case .color, .ageLimit:
+        case .color, .slot, .ageLimit:
             return "Next"
         }
     }
@@ -43,12 +44,16 @@ final class ProfileEditorView: NSView {
     private let nameRow = EditorSummaryRow(title: "Name")
     private let avatarRow = EditorSummaryRow(title: "Avatar")
     private let colorRow = EditorColorRow(title: "Color", colors: ProfileAccentColor.allCases)
+    private let slotRow = EditorStepperRow(title: "Player Slot")
     private let ageLimitRow = EditorStepperRow(title: "Age Limit")
 
     private var focusedSection: Section = .name
     private var selectedName = ProfileNameCatalog.defaultName
     private var selectedAvatarId = ProfileAvatar.defaultAvatar.id
     private var selectedColorIndex = 0
+    private var selectedSlot = 1
+    private var availableSlots: [Int] = Array(ProfileStore.accountSlotRange)
+    private var discoveredSlots: [Int: GameOptionsLoader.DiscoveredAccountSlot] = [:]
     private var selectedAgeLimitIndex = 0
     private var canDelete = false
     private var confirmingDelete = false
@@ -125,13 +130,19 @@ final class ProfileEditorView: NSView {
             self?.refresh()
         }
 
+        slotRow.onStep = { [weak self] delta in
+            self?.confirmingDelete = false
+            self?.focusedSection = .slot
+            self?.stepSlot(delta)
+        }
+
         ageLimitRow.onStep = { [weak self] delta in
             self?.confirmingDelete = false
             self?.focusedSection = .ageLimit
             self?.stepAgeLimit(delta)
         }
 
-        let rowsStack = NSStackView(views: [nameRow, avatarRow, colorRow, ageLimitRow])
+        let rowsStack = NSStackView(views: [nameRow, avatarRow, colorRow, slotRow, ageLimitRow])
         rowsStack.orientation = .vertical
         rowsStack.alignment = .centerX
         rowsStack.spacing = 10
@@ -159,15 +170,28 @@ final class ProfileEditorView: NSView {
         ])
     }
 
-    func configure(profile: PlayerProfile, canDelete: Bool) {
+    func configure(
+        profile: PlayerProfile,
+        canDelete: Bool,
+        occupiedSlots: Set<Int> = [],
+        discoveredSlots: [Int: GameOptionsLoader.DiscoveredAccountSlot] = [:]
+    ) {
         self.canDelete = canDelete
         confirmingDelete = false
         focusedSection = .name
         selectedName = profile.name
         selectedAvatarId = profile.avatarId
         selectedColorIndex = ProfileAccentColor.allCases.firstIndex { $0.rawValue == profile.colorToken } ?? 0
+        selectedSlot = profile.slot
+        let allowed = ProfileStore.accountSlotRange.filter { !occupiedSlots.contains($0) || $0 == profile.slot }
+        availableSlots = allowed.isEmpty ? [profile.slot] : allowed
+        self.discoveredSlots = discoveredSlots
         selectedAgeLimitIndex = ProfileAgeLimit.allCases.firstIndex(of: profile.ageLimit) ?? 0
-        previewSlot.stringValue = "Player \(profile.slot)"
+        refresh()
+    }
+
+    func updateDiscoveredSlots(_ discovered: [Int: GameOptionsLoader.DiscoveredAccountSlot]) {
+        discoveredSlots = discovered
         refresh()
     }
 
@@ -218,6 +242,8 @@ final class ProfileEditorView: NSView {
             SoundFX.play(.hover)
             Haptics.play(.tick)
             refresh()
+        case .slot:
+            stepSlot(delta)
         case .ageLimit:
             stepAgeLimit(delta)
         }
@@ -255,7 +281,7 @@ final class ProfileEditorView: NSView {
             onOpenNamePicker?(selectedName, currentColor.nsColor)
         case .avatar:
             onOpenAvatarPicker?(selectedAvatarId, currentColor.nsColor)
-        case .color, .ageLimit:
+        case .color, .slot, .ageLimit:
             advanceToNextSection()
         }
     }
@@ -263,7 +289,7 @@ final class ProfileEditorView: NSView {
     func quickSave() {
         confirmingDelete = false
         let limit = ProfileAgeLimit.allCases[selectedAgeLimitIndex].maxAge
-        onSave?(selectedName, selectedAvatarId, currentColor.rawValue, limit)
+        onSave?(selectedName, selectedAvatarId, currentColor.rawValue, limit, selectedSlot)
     }
 
     func requestDelete() {
@@ -299,6 +325,31 @@ final class ProfileEditorView: NSView {
         refresh()
     }
 
+    private func stepSlot(_ delta: Int) {
+        guard availableSlots.count > 1 else {
+            SoundFX.play(.blocked)
+            Haptics.play(.bump)
+            return
+        }
+        let currentIdx = availableSlots.firstIndex(of: selectedSlot) ?? 0
+        let nextIdx = (currentIdx + delta + availableSlots.count) % availableSlots.count
+        selectedSlot = availableSlots[nextIdx]
+        SoundFX.play(.hover)
+        Haptics.play(.tick)
+        refresh()
+    }
+
+    private func slotDisplayLabel(for slot: Int) -> String {
+        guard let info = discoveredSlots[slot] else {
+            return "Slot \(slot) · Empty"
+        }
+        let noun = info.gameCount == 1 ? "game" : "games"
+        if let nick = info.nicknames.first, !nick.isEmpty {
+            return "Slot \(slot) · \(nick) (\(info.gameCount) \(noun))"
+        }
+        return "Slot \(slot) (\(info.gameCount) \(noun))"
+    }
+
     private func stepAgeLimit(_ delta: Int) {
         let count = ProfileAgeLimit.allCases.count
         selectedAgeLimitIndex = (selectedAgeLimitIndex + delta + count) % count
@@ -314,6 +365,7 @@ final class ProfileEditorView: NSView {
         previewCircle.layer?.borderColor = accent.withAlphaComponent(0.95).cgColor
         previewImage.image = NSImage(named: avatar.assetName)
         previewName.stringValue = selectedName
+        previewSlot.stringValue = "nxnative Player \(selectedSlot)"
 
         nameRow.setValue(selectedName)
         nameRow.setRowState(focused: focusedSection == .name, accent: accent)
@@ -326,6 +378,9 @@ final class ProfileEditorView: NSView {
             focused: focusedSection == .color,
             accent: accent
         )
+
+        slotRow.setValue(slotDisplayLabel(for: selectedSlot))
+        slotRow.setRowState(focused: focusedSection == .slot, accent: accent)
 
         ageLimitRow.setValue(ProfileAgeLimit.allCases[selectedAgeLimitIndex].displayLabel)
         ageLimitRow.setRowState(focused: focusedSection == .ageLimit, accent: accent)

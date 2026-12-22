@@ -213,6 +213,52 @@ enum GameOptionsLoader {
         return final.isEmpty ? nil : final
     }
 
+    struct DiscoveredAccountSlot: Equatable, Sendable {
+        let slot: Int
+        let gameCount: Int
+        let nicknames: [String]
+    }
+
+    /// Scans `save.users` across the library off the main actor to discover existing `nxnative` slots (`1...8`).
+    nonisolated static func discoverAccountSlots(
+        for games: [GameEntry],
+        appSupportBaseURL: URL? = nil
+    ) async -> [Int: DiscoveredAccountSlot] {
+        await Task.detached(priority: .utility) { () -> [Int: DiscoveredAccountSlot] in
+            var counts: [Int: Int] = [:]
+            var names: [Int: [String]] = [:]
+            var seenURLs = Set<URL>()
+
+            for game in games {
+                if Task.isCancelled {
+                    return [:]
+                }
+                guard let url = saveUsersFileURL(for: game, appSupportBaseURL: appSupportBaseURL),
+                      seenURLs.insert(url.standardizedFileURL).inserted,
+                      FileManager.default.fileExists(atPath: url.path),
+                      let registry = readSaveUsersRegistry(at: url)
+                else { continue }
+
+                for slot in 1 ... maxAccountUsers where (registry.mask & UInt(1 << (slot - 1))) != 0 {
+                    counts[slot, default: 0] += 1
+                    if let nick = registry.nicknames[slot], !(names[slot]?.contains(nick) ?? false) {
+                        names[slot, default: []].append(nick)
+                    }
+                }
+            }
+
+            var result: [Int: DiscoveredAccountSlot] = [:]
+            for (slot, count) in counts {
+                result[slot] = DiscoveredAccountSlot(
+                    slot: slot,
+                    gameCount: count,
+                    nicknames: names[slot] ?? []
+                )
+            }
+            return result
+        }.value
+    }
+
     /// Returns `(mask: 1, nicknames: [:])` if the file is missing, or `nil` if corrupt/unreadable.
     private nonisolated static func readSaveUsersRegistry(at url: URL) -> (mask: UInt, nicknames: [Int: String])? {
         guard FileManager.default.fileExists(atPath: url.path) else {

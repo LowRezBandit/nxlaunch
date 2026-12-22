@@ -16,6 +16,8 @@ enum SettingsConfigController {
                 "nxnative Games Only",
                 "Online Game Info",
                 "Rescan Library",
+                "Save Backup Location",
+                "Manage Save Data…",
             ]
         ),
         SectionSpec(
@@ -102,6 +104,13 @@ enum SettingsConfigController {
         }
     }
 
+    static func backupLocationLabel(for rawDir: String?) -> String {
+        guard let trimmed = rawDir?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return "This Mac (Default)"
+        }
+        return displayLabel(for: trimmed)
+    }
+
     /// Applies a step cycle to `row`. Returns `(changed, needsRescan)` or `nil` if the row does not cycle.
     static func cycle(
         row: SettingsView.Row,
@@ -153,6 +162,8 @@ enum SettingsConfigController {
         case .screensaverStyle:
             config.screensaverStyle = config.screensaverStyle.cycled(by: step)
             return (false, .check)
+        case .saveBackupDir, .manageSaveData:
+            return nil
         }
     }
 
@@ -193,7 +204,7 @@ enum SettingsConfigController {
         case .fullscreen:
             config.fullscreen.toggle()
             return (false, config.fullscreen ? .toggleOn : .toggleOff)
-        case .gamesDir, .rescanLibrary, .returnChordMode, .backgroundStyle, .screensaverTimeout,
+        case .gamesDir, .saveBackupDir, .manageSaveData, .rescanLibrary, .returnChordMode, .backgroundStyle, .screensaverTimeout,
              .screensaverStyle, .showBatteryPercentage:
             return nil
         }

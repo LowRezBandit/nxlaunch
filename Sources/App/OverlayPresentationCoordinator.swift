@@ -8,6 +8,7 @@ final class OverlayPresentationCoordinator {
     private(set) var isOnboardingOpen = false
     private(set) var isFolderPickerOpen = false
     private(set) var isProfileOpen = false
+    private(set) var isSavesOpen = false
 
     func setQuitPrompt(
         _ open: Bool,
@@ -67,6 +68,7 @@ final class OverlayPresentationCoordinator {
         launcherView: LauncherView,
         controllerStatus: ControllerStatus,
         activeProfileName: String? = nil,
+        activeProfileSlot: Int = 1,
         gameOptionsView: GameOptionsView
     ) {
         guard open != isGameOptionsOpen else { return }
@@ -87,7 +89,8 @@ final class OverlayPresentationCoordinator {
                 for: game,
                 icon: launcherView.selectedGameIcon,
                 controllerStatus: controllerStatus,
-                profileName: activeProfileName
+                profileName: activeProfileName,
+                profileSlot: activeProfileSlot
             )
         } else {
             isGameOptionsOpen = false
@@ -150,5 +153,78 @@ final class OverlayPresentationCoordinator {
             profileModalView.dismiss()
             launcherView.clearProfileFocus()
         }
+    }
+
+    func setSavesOpenForGame(
+        _ game: GameEntry,
+        profiles: [PlayerProfile],
+        customBackupDir: String?,
+        controllerStatus: ControllerStatus,
+        isGameRunning: Bool,
+        savesModalView: GameSavesModalView
+    ) {
+        isSavesOpen = true
+        CursorActivity.clearAllHoverStates()
+        SoundFX.play(.open)
+        Haptics.play(.tick)
+        savesModalView.present(
+            for: game,
+            profiles: profiles,
+            customBackupDir: customBackupDir,
+            controllerStatus: controllerStatus,
+            isGameRunning: isGameRunning
+        )
+    }
+
+    func setSavesOpenForAllPlayers(
+        profiles: [PlayerProfile],
+        games: [GameEntry],
+        customBackupDir: String?,
+        controllerStatus: ControllerStatus,
+        isGameRunning: Bool,
+        savesModalView: GameSavesModalView
+    ) {
+        isSavesOpen = true
+        CursorActivity.clearAllHoverStates()
+        SoundFX.play(.open)
+        Haptics.play(.tick)
+        savesModalView.presentAllPlayers(
+            profiles: profiles,
+            games: games,
+            customBackupDir: customBackupDir,
+            controllerStatus: controllerStatus,
+            isGameRunning: isGameRunning
+        )
+    }
+
+    func setSavesOpenForProfile(
+        _ profile: PlayerProfile,
+        games: [GameEntry],
+        allProfiles: [PlayerProfile] = [],
+        customBackupDir: String?,
+        controllerStatus: ControllerStatus,
+        isGameRunning: Bool,
+        savesModalView: GameSavesModalView
+    ) {
+        isSavesOpen = true
+        CursorActivity.clearAllHoverStates()
+        SoundFX.play(.open)
+        Haptics.play(.tick)
+        savesModalView.present(
+            for: profile,
+            games: games,
+            allProfiles: allProfiles,
+            customBackupDir: customBackupDir,
+            controllerStatus: controllerStatus,
+            isGameRunning: isGameRunning
+        )
+    }
+
+    func closeSaves(savesModalView: GameSavesModalView) {
+        guard isSavesOpen else { return }
+        isSavesOpen = false
+        SoundFX.play(.back)
+        Haptics.play(.tick)
+        savesModalView.dismiss()
     }
 }

@@ -16,6 +16,7 @@ final class ProfileModalView: NSView {
     var onProfileAvatarToast: ((_ message: String, _ profile: PlayerProfile) -> Void)?
     var onCreatedFromStartup: ((PlayerProfile) -> Void)?
     var onDeletedActiveProfile: ((_ deletedName: String) -> Void)?
+    var onOpenSaves: ((PlayerProfile) -> Void)?
 
     private let scrimView = NSView()
     private let cardView = NSView()
@@ -36,6 +37,16 @@ final class ProfileModalView: NSView {
     private var isGameRunning = false
     private var isCreatingFromStartup = false
     private var isEditingFromOnboarding = false
+    private var gamesProvider: (() -> [GameEntry])?
+    private var slotDiscoveryTask: Task<Void, Never>?
+
+    deinit {
+        slotDiscoveryTask?.cancel()
+    }
+
+    func setGamesProvider(_ provider: @escaping () -> [GameEntry]) {
+        gamesProvider = provider
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -93,8 +104,14 @@ final class ProfileModalView: NSView {
         cardView.addSubview(cardsRow)
 
         editorView.isHidden = true
-        editorView.onSave = { [weak self] name, avatarId, colorToken, maxAge in
-            self?.handleEditorSave(name: name, avatarId: avatarId, colorToken: colorToken, maxAge: maxAge)
+        editorView.onSave = { [weak self] name, avatarId, colorToken, maxAge, selectedSlot in
+            self?.handleEditorSave(
+                name: name,
+                avatarId: avatarId,
+                colorToken: colorToken,
+                maxAge: maxAge,
+                selectedSlot: selectedSlot
+            )
         }
         editorView.onDelete = { [weak self] in
             self?.handleEditorDelete()
@@ -234,6 +251,8 @@ final class ProfileModalView: NSView {
     }
 
     func dismiss() {
+        slotDiscoveryTask?.cancel()
+        slotDiscoveryTask = nil
         isOpen = false
         isCreatingFromStartup = false
         isEditingFromOnboarding = false
@@ -399,7 +418,18 @@ final class ProfileModalView: NSView {
             titleLabel.stringValue = "New Profile"
         }
         mode = .editor(slot: slot)
-        editorView.configure(profile: draft, canDelete: canDelete)
+        let occupiedSlots = Set(store.profiles.map(\.slot)).subtracting(slot.map { [$0] } ?? [])
+        editorView.configure(profile: draft, canDelete: canDelete, occupiedSlots: occupiedSlots)
+        slotDiscoveryTask?.cancel()
+        if let games = gamesProvider?(), !games.isEmpty {
+            slotDiscoveryTask = Task { [weak self] in
+                let discovered = await GameOptionsLoader.discoverAccountSlots(for: games)
+                guard !Task.isCancelled, let self else { return }
+                await MainActor.run {
+                    self.editorView.updateDiscoveredSlots(discovered)
+                }
+            }
+        }
         transitionContent(showing: editorView, hiding: [cardsRow, pickerView], animated: true)
         SoundFX.play(.open)
         Haptics.play(.tick)
@@ -474,21 +504,32 @@ final class ProfileModalView: NSView {
         }
     }
 
-    private func handleEditorSave(name: String, avatarId: String, colorToken: String, maxAge: Int?) {
+    private func handleEditorSave(
+        name: String,
+        avatarId: String,
+        colorToken: String,
+        maxAge: Int?,
+        selectedSlot: Int
+    ) {
         guard let store else { return }
         if case let .editor(slot) = mode, let slot {
-            store.updateProfile(
+            guard store.updateProfile(
                 slot: slot,
+                newSlot: selectedSlot,
                 name: name,
                 avatarId: avatarId,
                 colorToken: colorToken,
                 maxAge: maxAge
-            )
-            pendingFocusedSlot = slot
-            if store.activeSlot == slot {
+            ) else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+                return
+            }
+            pendingFocusedSlot = selectedSlot
+            if store.activeSlot == selectedSlot {
                 onActiveProfileChanged?(store.activeProfile)
             }
-            if let updated = store.profile(for: slot) {
+            if let updated = store.profile(for: selectedSlot) {
                 onProfileAvatarToast?("Saved \(name)", updated)
             } else {
                 onProfileToast?("Saved \(name)", "person.crop.circle.fill")
@@ -497,7 +538,8 @@ final class ProfileModalView: NSView {
             name: name,
             avatarId: avatarId,
             colorToken: colorToken,
-            maxAge: maxAge
+            maxAge: maxAge,
+            slot: selectedSlot
         ) {
             store.setActiveSlot(created.slot)
             pendingFocusedSlot = created.slot

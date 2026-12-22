@@ -162,6 +162,20 @@ struct LauncherState: Codable {
             ?? !(lastPlayed.isEmpty && lastSelectedKey == nil)
     }
 
+    func lastPlayed(for profile: PlayerProfile) -> [String: Double] {
+        if let scoped = lastPlayedByProfile[profile.statsKey] {
+            return scoped
+        }
+        return lastPlayed(for: profile.slot)
+    }
+
+    func playTimeSeconds(for profile: PlayerProfile) -> [String: Double] {
+        if let scoped = playTimeSecondsByProfile[profile.statsKey] {
+            return scoped
+        }
+        return playTimeSeconds(for: profile.slot)
+    }
+
     func lastPlayed(for profileSlot: Int) -> [String: Double] {
         let key = String(max(1, profileSlot))
         if let scoped = lastPlayedByProfile[key] {

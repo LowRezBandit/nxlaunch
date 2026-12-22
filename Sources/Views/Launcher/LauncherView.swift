@@ -526,6 +526,11 @@ final class LauncherView: NSView {
         overlays.showToast(message, symbol: symbol, style: style, duration: duration)
     }
 
+    /// Keeps toast notifications above every modal scrim (Settings, Profiles, Game Options, Save Data, Onboarding).
+    func elevateToastOverlay() {
+        overlays.elevateToastOverlay(in: self)
+    }
+
     func showProfileToast(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
         overlays.showProfileToast(message, profile: profile, duration: duration)
     }

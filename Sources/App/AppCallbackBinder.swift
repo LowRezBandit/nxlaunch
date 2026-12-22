@@ -12,6 +12,7 @@ enum AppCallbackBinder {
         let onboardingView: () -> OnboardingView
         let folderPickerView: () -> FolderPickerView
         let profileModalView: () -> ProfileModalView
+        let savesModalView: () -> GameSavesModalView
         let config: () -> LauncherConfig
         let setConfig: (LauncherConfig) -> Void
         let libraryStore: LibraryStore
@@ -37,6 +38,10 @@ enum AppCallbackBinder {
         let onSetFolderPickerOpen: (Bool) -> Void
         let onSetProfileOpen: (Bool, Int?) -> Void
         let onSaveProfileStore: () -> Void
+        let onOpenSavesForGame: (GameEntry) -> Void
+        let onOpenSavesForProfile: (PlayerProfile) -> Void
+        let onOpenSavesForAllPlayers: () -> Void
+        let onCloseSaves: () -> Void
         let onSetQuitPrompt: (Bool) -> Void
         let onPresentScreensaver: () -> Void
         let onDismissScreensaver: () -> Void
@@ -177,6 +182,8 @@ enum AppCallbackBinder {
             }
         }
         settingsView.onChooseCustomFolder = { hooks.onSetFolderPickerOpen(true) }
+        settingsView.onChooseBackupFolder = { hooks.onSetFolderPickerOpen(true) }
+        settingsView.onManageSaveData = { hooks.onOpenSavesForAllPlayers() }
         settingsView.onPreviewScreensaver = {
             hooks.onSetReturnToSettingsAfterScreensaver(true)
             hooks.onSetSettingsOpen(false)
@@ -205,6 +212,18 @@ enum AppCallbackBinder {
         gameOptionsView.onClose = { hooks.onSetGameOptionsOpen(false) }
         gameOptionsView.onRevealInFinder = { url in
             NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+        gameOptionsView.onManageSaves = { game in
+            hooks.onOpenSavesForGame(game)
+        }
+
+        let savesModalView = hooks.savesModalView()
+        savesModalView.onClose = { hooks.onCloseSaves() }
+        savesModalView.onRevealInFinder = { url in
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+        savesModalView.onToast = { message, symbol in
+            hooks.launcherView().showToast(message, symbol: symbol, style: .success)
         }
 
         onboardingView.onConfigChanged = { updated, needsRescan in
@@ -236,7 +255,12 @@ enum AppCallbackBinder {
             if overlay.isOnboardingOpen {
                 onboardingView.updateCustomFolder(path)
             } else if overlay.isSettingsOpen {
-                settingsView.updateGamesDir(path)
+                if settingsView.isBackupFolderRowSelected {
+                    settingsView.updateSaveBackupDir(path)
+                    savesModalView.updateBackupFolder(path)
+                } else {
+                    settingsView.updateGamesDir(path)
+                }
             } else {
                 var updated = hooks.config()
                 updated.gamesDir = [path]
@@ -248,6 +272,9 @@ enum AppCallbackBinder {
         folderPickerView.onCancel = { hooks.onSetFolderPickerOpen(false) }
 
         profileModalView.onClose = { hooks.onSetProfileOpen(false, nil) }
+        profileModalView.onOpenSaves = { profile in
+            hooks.onOpenSavesForProfile(profile)
+        }
         profileModalView.onActiveProfileChanged = { profile in
             let launcherView = hooks.launcherView()
             let state = hooks.libraryStore.state
@@ -256,8 +283,8 @@ enum AppCallbackBinder {
                 hooks.onboardingView().updateActiveProfile(profile)
             }
             launcherView.updateLastPlayed(
-                state.lastPlayed(for: profile.slot),
-                playTime: state.playTimeSeconds(for: profile.slot),
+                state.lastPlayed(for: profile),
+                playTime: state.playTimeSeconds(for: profile),
                 reorderShelf: true
             )
             launcherView.setGames(

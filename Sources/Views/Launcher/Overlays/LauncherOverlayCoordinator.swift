@@ -124,6 +124,11 @@ final class LauncherOverlayCoordinator {
         toastOverlay.show(message, symbol: symbol, style: style, duration: duration)
     }
 
+    /// Brings the toast overlay above all modal scrims while keeping its `footerView` constraints intact.
+    func elevateToastOverlay(in host: NSView) {
+        host.addSubview(toastOverlay, positioned: .above, relativeTo: nil)
+    }
+
     func showProfileToast(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
         toastOverlay.showProfile(message, profile: profile, duration: duration)
     }

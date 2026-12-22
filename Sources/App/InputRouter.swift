@@ -9,6 +9,7 @@ protocol InputRouterDelegate: AnyObject {
     var folderPickerView: FolderPickerView! { get }
     var profileModalView: ProfileModalView! { get }
     var profileStartupView: ProfileStartupView! { get }
+    var savesModalView: GameSavesModalView! { get }
     var screensaverView: ScreensaverView! { get }
 
     var isQuitPromptOpen: Bool { get }
@@ -17,6 +18,7 @@ protocol InputRouterDelegate: AnyObject {
     var isOnboardingOpen: Bool { get }
     var isFolderPickerOpen: Bool { get }
     var isProfileOpen: Bool { get }
+    var isSavesOpen: Bool { get }
     var isStartupProfileOpen: Bool { get }
     var isLaunchActive: Bool { get }
     var isGameRunning: Bool { get }
@@ -31,6 +33,7 @@ protocol InputRouterDelegate: AnyObject {
     func setSettingsOpen(_ open: Bool)
     func setGameOptionsOpen(_ open: Bool)
     func setProfileOpen(_ open: Bool)
+    func closeSaves()
     func rescanGames(playFeedback: Bool)
     func toggleSortMode()
     func toggleAllGames()
@@ -63,83 +66,74 @@ final class InputRouter {
         controller.onMenu = { [weak self] in
             guard let d = self?.delegate else { return }
             d.recordUserActivity()
-            if d.screensaverView.isActive {
+            let modal = self?.activeModal(for: d) ?? .launcher
+            if modal == .screensaver {
                 d.dismissScreensaver()
                 return
             }
-            guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isGameOptionsOpen,
-                  !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
-            else { return }
-            if d.isQuitPromptOpen {
+            if modal == .quitPrompt {
                 d.setQuitPrompt(false)
+                d.setSettingsOpen(true)
+                return
             }
-            d.setSettingsOpen(!d.isSettingsOpen)
+            if modal == .settings {
+                d.setSettingsOpen(false)
+                return
+            }
+            guard modal == .launcher else { return }
+            d.setSettingsOpen(true)
         }
         controller.onGameOptions = { [weak self] in
             guard let d = self?.delegate else { return }
             d.recordUserActivity()
-            if d.screensaverView.isActive {
+            switch self?.activeModal(for: d) ?? .launcher {
+            case .screensaver:
                 d.dismissScreensaver()
-                return
-            }
-            if d.isFolderPickerOpen {
+            case .folderPicker:
                 d.folderPickerView.goUp()
-                return
-            }
-            if d.isGameOptionsOpen {
+            case .gameOptions:
                 d.gameOptionsView.triggerPlay()
-                return
-            }
-            if d.isProfileOpen {
+            case .profile:
                 d.profileModalView.triggerSecondaryAction()
-                return
-            }
-            guard !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
-                  !d.isSettingsOpen, !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
-            else { return }
-            if d.isGameRunning, d.launcherView.isActiveGameSelected || d.launcherView.isAllGamesTileSelected {
-                d.quitActiveGame()
-            } else {
-                d.setGameOptionsOpen(true)
+            case .launcher:
+                if d.isGameRunning, d.launcherView.isActiveGameSelected || d.launcherView.isAllGamesTileSelected {
+                    d.quitActiveGame()
+                } else {
+                    d.setGameOptionsOpen(true)
+                }
+            default:
+                break
             }
         }
         controller.onRescan = { [weak self] in
             guard let d = self?.delegate else { return }
-            if d.isGameOptionsOpen {
+            switch self?.activeModal(for: d) ?? .launcher {
+            case .gameOptions:
                 d.gameOptionsView.resetFocusedOrAll()
-                return
-            }
-            if d.isProfileOpen {
+            case .profile:
                 d.profileModalView.triggerDelete()
-                return
+            case .launcher:
+                d.rescanGames(playFeedback: true)
+            default:
+                break
             }
-            guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
-                  !d.isGameOptionsOpen, !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
-            else { return }
-            d.rescanGames(playFeedback: true)
         }
         controller.onToggleSort = { [weak self] in
             guard let d = self?.delegate else { return }
-            if d.isFolderPickerOpen {
+            switch self?.activeModal(for: d) ?? .launcher {
+            case .folderPicker:
                 d.folderPickerView.selectCurrentFolder()
-                return
-            }
-            if d.isProfileOpen {
+            case .profile:
                 d.profileModalView.triggerQuickSave()
-                return
+            case .launcher:
+                d.toggleSortMode()
+            default:
+                break
             }
-            guard !d.isLaunchActive, !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isSettingsOpen,
-                  !d.isProfileOpen, !d.isStartupProfileOpen, !d.launcherView.isModalOpen
-            else {
-                return
-            }
-            d.toggleSortMode()
         }
         controller.onToggleGrid = { [weak self] in
             guard let d = self?.delegate,
-                  !d.isLaunchActive, !d.isFolderPickerOpen, !d.isOnboardingOpen, !d.isQuitPromptOpen,
-                  !d.isSettingsOpen, !d.isGameOptionsOpen, !d.isProfileOpen, !d.isStartupProfileOpen,
-                  !d.launcherView.isModalOpen
+                  (self?.activeModal(for: d) ?? .launcher) == .launcher
             else { return }
             d.toggleAllGames()
         }
@@ -181,6 +175,12 @@ final class InputRouter {
             case .left: d.folderPickerView.moveHorizontal(-1)
             case .right: d.folderPickerView.moveHorizontal(1)
             }
+        } else if d.isSavesOpen {
+            switch dir {
+            case .up: d.savesModalView.moveSelection(-1)
+            case .down: d.savesModalView.moveSelection(1)
+            case .left, .right: break
+            }
         } else if d.isProfileOpen {
             d.profileModalView.moveSelection(dir)
         } else if d.isOnboardingOpen {
@@ -218,6 +218,8 @@ final class InputRouter {
             d.profileStartupView.confirmCurrent()
         } else if d.isFolderPickerOpen {
             d.folderPickerView.confirmCurrentRow()
+        } else if d.isSavesOpen {
+            d.savesModalView.confirmCurrentRow()
         } else if d.isProfileOpen {
             d.profileModalView.confirmCurrent()
         } else if d.isOnboardingOpen {
@@ -246,6 +248,10 @@ final class InputRouter {
             d.cancelActiveLaunch()
         } else if d.isFolderPickerOpen {
             d.folderPickerView.handleCancel()
+        } else if d.isSavesOpen {
+            if !d.savesModalView.handleBack() {
+                d.closeSaves()
+            }
         } else if d.isProfileOpen {
             if !d.profileModalView.handleBack() {
                 d.setProfileOpen(false)
@@ -265,30 +271,75 @@ final class InputRouter {
         }
     }
 
-    private func handleControllerPage(_ delta: Int) {
-        guard let d = delegate, !d.isLaunchActive else { return }
-        if d.isFolderPickerOpen {
-            d.folderPickerView.pageSelection(delta)
-            return
+    private enum ActiveModal {
+        case screensaver
+        case launch
+        case startupProfile
+        case folderPicker
+        case saves
+        case profile
+        case onboarding
+        case settings
+        case gameOptions
+        case quitPrompt
+        case launcherModal
+        case launcher
+    }
+
+    private func activeModal(for d: InputRouterDelegate) -> ActiveModal {
+        if d.screensaverView.isActive {
+            return .screensaver
         }
-        if d.isSettingsOpen {
-            d.recordUserActivity()
-            d.settingsView.switchTab(delta)
-            return
-        }
-        if d.isProfileOpen {
-            d.recordUserActivity()
-            d.profileModalView.switchTab(delta)
-            return
+        if d.isLaunchActive {
+            return .launch
         }
         if d.isStartupProfileOpen, !d.isProfileOpen {
-            return
+            return .startupProfile
         }
-        guard !d.isOnboardingOpen, !d.isQuitPromptOpen, !d.isGameOptionsOpen, !d.isProfileOpen,
-              !d.launcherView.isModalOpen
-        else { return }
-        CursorActivity.hideUntilMouseMoves()
-        d.launcherView.pageSelection(delta)
+        if d.isFolderPickerOpen {
+            return .folderPicker
+        }
+        if d.isSavesOpen {
+            return .saves
+        }
+        if d.isProfileOpen {
+            return .profile
+        }
+        if d.isOnboardingOpen {
+            return .onboarding
+        }
+        if d.isSettingsOpen {
+            return .settings
+        }
+        if d.isGameOptionsOpen {
+            return .gameOptions
+        }
+        if d.isQuitPromptOpen {
+            return .quitPrompt
+        }
+        if d.launcherView.isModalOpen {
+            return .launcherModal
+        }
+        return .launcher
+    }
+
+    private func handleControllerPage(_ delta: Int) {
+        guard let d = delegate else { return }
+        switch activeModal(for: d) {
+        case .folderPicker:
+            d.folderPickerView.pageSelection(delta)
+        case .settings:
+            d.recordUserActivity()
+            d.settingsView.switchTab(delta)
+        case .profile:
+            d.recordUserActivity()
+            d.profileModalView.switchTab(delta)
+        case .launcher:
+            CursorActivity.hideUntilMouseMoves()
+            d.launcherView.pageSelection(delta)
+        default:
+            break
+        }
     }
 
     private func bindKeyboard(_ window: LauncherWindow) {
@@ -343,6 +394,19 @@ final class InputRouter {
             case 53: d.folderPickerView.handleCancel()
             case 116: d.folderPickerView.pageSelection(-1)
             case 121: d.folderPickerView.pageSelection(1)
+            default: break
+            }
+            return
+        }
+        if d.isSavesOpen {
+            switch keyCode {
+            case 126: d.savesModalView.moveSelection(-1)
+            case 125: d.savesModalView.moveSelection(1)
+            case 36, 76: d.savesModalView.confirmCurrentRow()
+            case 53:
+                if !d.savesModalView.handleBack() {
+                    d.closeSaves()
+                }
             default: break
             }
             return

@@ -5,6 +5,7 @@ final class GameOptionsView: NSView {
     private enum NavItem {
         case setting(GameSetting)
         case advancedToggle
+        case manageSaves
         case envEntry(EnvOverrideEntry)
         case revealURL(URL)
     }
@@ -12,6 +13,7 @@ final class GameOptionsView: NSView {
     var onPlay: ((GameEntry) -> Void)?
     var onClose: (() -> Void)?
     var onRevealInFinder: ((URL) -> Void)?
+    var onManageSaves: ((GameEntry) -> Void)?
 
     private let card = NSView()
     private let headerView = GameOptionsHeaderView()
@@ -31,6 +33,13 @@ final class GameOptionsView: NSView {
     private var currentGlyphs = ControllerGlyphs()
     private var lastMouseLocation: NSPoint?
     private var loadToken = UUID()
+    private var activeProfileSlot = 1
+    private var saveDataBadgeText = "Inspect & Back Up"
+    private var saveSummaryTask: Task<Void, Never>?
+
+    deinit {
+        saveSummaryTask?.cancel()
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -146,8 +155,11 @@ final class GameOptionsView: NSView {
         for game: GameEntry,
         icon: NSImage?,
         controllerStatus: ControllerStatus,
-        profileName: String? = nil
+        profileName: String? = nil,
+        profileSlot: Int = 1
     ) {
+        activeProfileSlot = profileSlot
+        saveDataBadgeText = "Checking…"
         let token = UUID()
         loadToken = token
         isAdvancedExpanded = false
@@ -194,11 +206,39 @@ final class GameOptionsView: NSView {
             refreshSelectionStates()
             scrollSelectedRowIntoView()
         }
+
+        saveSummaryTask?.cancel()
+        let slot = profileSlot
+        saveSummaryTask = Task { [weak self] in
+            let summaries = await GameSaveService.inspectSlots(
+                for: game,
+                profiles: [PlayerProfile.defaultProfile(slot: slot)]
+            )
+            guard !Task.isCancelled, let self, loadToken == token, !isHidden else { return }
+            let target = summaries.first { $0.slot == slot }
+            let badge: String
+            if let target, target.exists {
+                let sizeStr = GameSaveService.formattedByteCount(target.byteSize)
+                let backupPart = target.backupCount == 1 ? "1 backup" : "\(target.backupCount) backups"
+                badge = "\(sizeStr) · \(backupPart)"
+            } else if let target, target.backupCount > 0 {
+                let backupPart = target.backupCount == 1 ? "1 backup" : "\(target.backupCount) backups"
+                badge = "No live save · \(backupPart)"
+            } else {
+                badge = "No save data"
+            }
+            await MainActor.run {
+                self.saveDataBadgeText = badge
+                self.refreshRowValues(animated: false)
+            }
+        }
     }
 
     func dismiss() {
         guard !isHidden else { return }
         loadToken = UUID()
+        saveSummaryTask?.cancel()
+        saveSummaryTask = nil
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.16
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
@@ -278,6 +318,11 @@ final class GameOptionsView: NSView {
             if isAdvancedExpanded {
                 scrollExpandedAdvancedIntoView()
             }
+        case .manageSaves:
+            guard let game = store?.game else { return }
+            SoundFX.play(.open)
+            Haptics.play(.tick)
+            onManageSaves?(game)
         case .envEntry:
             break
         case let .revealURL(url):
@@ -361,6 +406,14 @@ final class GameOptionsView: NSView {
             }
         }
 
+        addSectionHeader("SAVES", topSpacing: !basicSections.isEmpty)
+        addActionRow(
+            title: "Save Data",
+            valueText: saveDataBadgeText,
+            accentValue: false,
+            item: .manageSaves
+        )
+
         if store.hasAdvancedSettings() || !store.envData.entries.isEmpty {
             let advModified = store.modifiedCount(basic: false)
             let badgeText = advModified > 0
@@ -418,6 +471,8 @@ final class GameOptionsView: NSView {
                     ? "\(advModified) modified  ·  \(isAdvancedExpanded ? "Hide" : "Show")"
                     : (isAdvancedExpanded ? "Hide" : "Show")
                 row.configureAction(valueText: badgeText, accentValue: advModified > 0)
+            case .manageSaves:
+                row.configureAction(valueText: saveDataBadgeText, accentValue: false)
             case .envEntry, .revealURL:
                 break
             }
@@ -590,6 +645,8 @@ final class GameOptionsView: NSView {
             }
         case .advancedToggle:
             noteLabel.stringValue = "Show or hide advanced graphics, performance, and env.txt overrides."
+        case .manageSaves:
+            noteLabel.stringValue = "Inspect, back up, restore, or copy save data for this game."
         case let .envEntry(entry):
             noteLabel.stringValue = "Set by \(entry.source.rawValue) env.txt (\(entry.key)=\(entry.value))."
         case let .revealURL(url):
@@ -685,6 +742,13 @@ final class GameOptionsView: NSView {
                 hints.append(
                     HintStackBuilder.item(
                         symbol: currentGlyphs.a, label: "Reveal", key: "Return",
+                        action: { [weak self] in self?.confirmCurrentRow() }
+                    )
+                )
+            case .manageSaves:
+                hints.append(
+                    HintStackBuilder.item(
+                        symbol: currentGlyphs.a, label: "Open Saves", key: "Return",
                         action: { [weak self] in self?.confirmCurrentRow() }
                     )
                 )

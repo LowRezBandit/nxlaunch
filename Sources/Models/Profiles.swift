@@ -141,17 +141,19 @@ struct ProfileAppearance: Codable, Equatable, Sendable {
     }
 }
 
-/// A local player profile mapped to an `nxnative` `account.user` slot (`1...4` for MVP).
+/// A local player profile mapped to an `nxnative` `account.user` slot (`1...8`).
 struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
-    let slot: Int
+    let id: String
+    var slot: Int
     var name: String
     var avatarId: String
     var colorToken: String
     var maxAge: Int?
     var appearance: ProfileAppearance?
 
-    var id: Int {
-        slot
+    /// Stable key used for per-profile stats in `state.json` (survives `nxnative` slot reassignment).
+    var statsKey: String {
+        id
     }
 
     var avatar: ProfileAvatar {
@@ -166,7 +168,18 @@ struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
         ProfileAgeLimit.from(maxAge: maxAge)
     }
 
+    enum CodingKeys: String, CodingKey {
+        case id
+        case slot
+        case name
+        case avatarId
+        case colorToken
+        case maxAge
+        case appearance
+    }
+
     init(
+        id: String? = nil,
         slot: Int,
         name: String,
         avatarId: String,
@@ -174,6 +187,7 @@ struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
         maxAge: Int? = nil,
         appearance: ProfileAppearance? = nil
     ) {
+        self.id = id ?? "slot-\(slot)"
         self.slot = slot
         self.name = name
         self.avatarId = avatarId
@@ -182,8 +196,23 @@ struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
         self.appearance = appearance
     }
 
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedSlot = try container.decode(Int.self, forKey: .slot)
+        let decodedID = try container.decodeIfPresent(String.self, forKey: .id)
+        let trimmedID = decodedID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        id = trimmedID.isEmpty ? "slot-\(decodedSlot)" : trimmedID
+        slot = decodedSlot
+        name = try container.decode(String.self, forKey: .name)
+        avatarId = try container.decode(String.self, forKey: .avatarId)
+        colorToken = try container.decode(String.self, forKey: .colorToken)
+        maxAge = try container.decodeIfPresent(Int.self, forKey: .maxAge)
+        appearance = try container.decodeIfPresent(ProfileAppearance.self, forKey: .appearance)
+    }
+
     static func defaultProfile(slot: Int = 1) -> PlayerProfile {
         PlayerProfile(
+            id: "slot-\(slot)",
             slot: slot,
             name: ProfileNameCatalog.defaultName,
             avatarId: ProfileAvatar.defaultAvatar.id,
@@ -199,9 +228,11 @@ struct ProfileStoreData: Codable, Equatable, Sendable {
 }
 
 /// Persists up to 4 player profiles in `Application Support/nxLaunch/profiles.json`.
+/// Each profile can link to any `nxnative` `account.user` slot in `1...8`.
 final class ProfileStore {
     static let maxProfiles = 4
-    static let slotRange = 1 ... maxProfiles
+    static let accountSlotRange = 1 ... 8
+    static let slotRange = accountSlotRange
 
     private(set) var profiles: [PlayerProfile]
     private(set) var activeSlot: Int
@@ -266,9 +297,27 @@ final class ProfileStore {
     }
 
     @discardableResult
-    func addProfile(name: String, avatarId: String, colorToken: String, maxAge: Int? = nil) -> PlayerProfile? {
-        guard let slot = nextAvailableSlot() else { return nil }
+    func addProfile(
+        name: String,
+        avatarId: String,
+        colorToken: String,
+        maxAge: Int? = nil,
+        slot requestedSlot: Int? = nil
+    ) -> PlayerProfile? {
+        guard canAddProfile else { return nil }
+        let targetSlot: Int?
+        if let requestedSlot {
+            let used = Set(profiles.map(\.slot))
+            guard Self.accountSlotRange.contains(requestedSlot), !used.contains(requestedSlot) else {
+                return nil
+            }
+            targetSlot = requestedSlot
+        } else {
+            targetSlot = nextAvailableSlot()
+        }
+        guard let slot = targetSlot else { return nil }
         let sanitized = PlayerProfile(
+            id: UUID().uuidString,
             slot: slot,
             name: ProfileNameCatalog.contains(name) ? name : ProfileNameCatalog.defaultName,
             avatarId: ProfileAvatar.avatar(for: avatarId)?.id ?? ProfileAvatar.defaultAvatar.id,
@@ -282,12 +331,29 @@ final class ProfileStore {
     }
 
     @discardableResult
-    func updateProfile(slot: Int, name: String, avatarId: String, colorToken: String, maxAge: Int? = nil) -> Bool {
+    func updateProfile(
+        slot: Int,
+        newSlot: Int? = nil,
+        name: String,
+        avatarId: String,
+        colorToken: String,
+        maxAge: Int? = nil
+    ) -> Bool {
         guard let index = profiles.firstIndex(where: { $0.slot == slot }) else { return false }
+        let targetSlot = newSlot ?? slot
+        guard Self.accountSlotRange.contains(targetSlot) else { return false }
+        if targetSlot != slot, profiles.contains(where: { $0.slot == targetSlot }) {
+            return false
+        }
+        profiles[index].slot = targetSlot
         profiles[index].name = ProfileNameCatalog.contains(name) ? name : profiles[index].name
         profiles[index].avatarId = ProfileAvatar.avatar(for: avatarId)?.id ?? profiles[index].avatarId
         profiles[index].colorToken = ProfileAccentColor(rawValue: colorToken)?.rawValue ?? profiles[index].colorToken
         profiles[index].maxAge = ProfileAgeLimit.from(maxAge: maxAge).maxAge
+        if activeSlot == slot {
+            activeSlot = targetSlot
+        }
+        profiles.sort { $0.slot < $1.slot }
         save()
         return true
     }
@@ -345,12 +411,16 @@ final class ProfileStore {
         var seenSlots = Set<Int>()
         var validProfiles: [PlayerProfile] = []
         for profile in data.profiles.sorted(by: { $0.slot < $1.slot }) {
-            guard slotRange.contains(profile.slot), !seenSlots.contains(profile.slot) else { continue }
+            guard validProfiles.count < maxProfiles,
+                  accountSlotRange.contains(profile.slot),
+                  !seenSlots.contains(profile.slot)
+            else { continue }
             seenSlots.insert(profile.slot)
             let safeName = ProfileNameCatalog.contains(profile.name) ? profile.name : ProfileNameCatalog.defaultName
             let safeAvatar = ProfileAvatar.avatar(for: profile.avatarId)?.id ?? ProfileAvatar.defaultAvatar.id
             let safeColor = ProfileAccentColor(rawValue: profile.colorToken)?.rawValue ?? ProfileAccentColor.cyan.rawValue
             validProfiles.append(PlayerProfile(
+                id: profile.id,
                 slot: profile.slot,
                 name: safeName,
                 avatarId: safeAvatar,
