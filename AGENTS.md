@@ -2,12 +2,12 @@
 
 This file defines repository-specific standards and verification rules for AI coding assistants working in **nxLaunch**. For human contributor guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Shared Skills
+## Optional Local Skills
 
-General Swift, Concurrency, Testing, Profiling, and macOS packaging standards are provided by installed global skills—follow them alongside the repo-specific rules below:
+If installed globally in your environment, the following skills complement the repo rules below (not required to build or contribute):
 
-- **Language & Tooling:** `write-swift`, `swift-concurrency`, `swift-testing-expert`, `axiom-macos`, `instruments-profiling`, `macos-spm-app-packaging`
-- **Architecture Reference:** `macos-app-architecture` (apply its Swift idioms, subprocess, error-handling, and SwiftPM packaging rules; **override:** `nxLaunch` is pure **AppKit + CoreAnimation** with no SwiftUI, so its SwiftUI MV/View/Observation rules do not apply)
+- `swift-concurrency` (note: `nxLaunch` targets `-swift-version 5`, so ignore Swift 6.2-only patterns)
+- `instruments-profiling`
 
 ## Product & Design Context
 
