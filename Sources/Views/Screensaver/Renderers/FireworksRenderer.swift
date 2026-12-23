@@ -4,43 +4,7 @@ import QuartzCore
 /// Ambient firework display colored by the spotlighted game's 3-color icon palette,
 /// with occasional crisp plain-white bursts, varied shell sizes, shapes, and volleys.
 final class FireworksRenderer: ScreensaverRenderer {
-    private enum ShellSize: CaseIterable {
-        case small
-        case medium
-        case grand
-
-        var speedScale: CGFloat {
-            switch self {
-            case .small: 0.58
-            case .medium: 1.08
-            case .grand: 1.72
-            }
-        }
-
-        var sparkRange: ClosedRange<Int> {
-            switch self {
-            case .small: 34 ... 46
-            case .medium: 58 ... 76
-            case .grand: 88 ... 116
-            }
-        }
-
-        var sparkSizeRange: ClosedRange<CGFloat> {
-            switch self {
-            case .small: 2.6 ... 4.2
-            case .medium: 3.4 ... 5.6
-            case .grand: 4.2 ... 7.0
-            }
-        }
-
-        var flashSize: CGFloat? {
-            switch self {
-            case .small: nil
-            case .medium: 28
-            case .grand: 46
-            }
-        }
-    }
+    private typealias ShellSize = FireworksShellSize
 
     private enum BurstShape: CaseIterable {
         case chrysanthemum
@@ -105,6 +69,7 @@ final class FireworksRenderer: ScreensaverRenderer {
     private let nightSky = FireworksNightSky()
     private let horizonBounceLayer = CAGradientLayer()
     private let glowCache = FireworksGlowCache()
+    private let smokeGlowCache = FireworksGlowCache(softHalo: true)
     private var sparkPool: [CALayer] = []
     private var rockets: [Rocket] = []
     private var sparks: [Spark] = []
@@ -155,6 +120,12 @@ final class FireworksRenderer: ScreensaverRenderer {
             tertiary: activeColors.tertiary,
             white: Self.whiteColor
         )
+        smokeGlowCache.rebuild(
+            primary: activeColors.primary,
+            secondary: activeColors.secondary,
+            tertiary: activeColors.tertiary,
+            white: Self.whiteColor
+        )
         let w = max(bounds.width, 1280)
         let h = max(bounds.height, 800)
 
@@ -179,6 +150,12 @@ final class FireworksRenderer: ScreensaverRenderer {
     func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
         activeColors = palette.resolvedColors(minSaturation: 0.70, minBrightness: 0.78)
         glowCache.rebuild(
+            primary: activeColors.primary,
+            secondary: activeColors.secondary,
+            tertiary: activeColors.tertiary,
+            white: Self.whiteColor
+        )
+        smokeGlowCache.rebuild(
             primary: activeColors.primary,
             secondary: activeColors.secondary,
             tertiary: activeColors.tertiary,
@@ -215,20 +192,40 @@ final class FireworksRenderer: ScreensaverRenderer {
             finaleCountdown = Double.random(in: 26 ... 34)
             nextLaunchCountdown = 1.65
         } else if nextLaunchCountdown <= 0, rockets.count < 6 {
-            let volleyChance = 0.10 + energy * 0.30
+            let volleyChance = 0.14 + energy * 0.34
             let isVolley = Double.random(in: 0 ..< 1) < volleyChance && rockets.count <= 3
-            let launchCount = isVolley ? Int.random(in: 2 ... 3) : 1
-            for i in 0 ..< launchCount {
-                spawnRocket(
-                    width: w,
-                    height: h,
-                    initialYFraction: isVolley ? CGFloat(i) * 0.05 : 0.0
-                )
+            if isVolley, Double.random(in: 0 ..< 1) < 0.55 {
+                // Synchronized 3-shell fan salute angled outward from center.
+                let fanSpecs: [(xFrac: CGFloat, vx: CGFloat, size: ShellSize)] = [
+                    (0.30, -95, .medium),
+                    (0.50, 0, .grand),
+                    (0.70, 95, .medium),
+                ]
+                for (i, spec) in fanSpecs.enumerated() {
+                    spawnRocket(
+                        width: w,
+                        height: h,
+                        initialYFraction: CGFloat(i == 1 ? 0.04 : 0.0),
+                        forcedSize: spec.size,
+                        forcedColor: i == 1 ? Self.whiteColor : paletteColor(at: i),
+                        forcedXFraction: spec.xFrac,
+                        forcedVx: spec.vx
+                    )
+                }
+            } else {
+                let launchCount = isVolley ? Int.random(in: 2 ... 3) : 1
+                for i in 0 ..< launchCount {
+                    spawnRocket(
+                        width: w,
+                        height: h,
+                        initialYFraction: isVolley ? CGFloat(i) * 0.05 : 0.0
+                    )
+                }
             }
             let minInterval = 1.05 - energy * 0.73
             let maxInterval = 1.50 - energy * 0.92
             nextLaunchCountdown = isVolley
-                ? Double.random(in: (minInterval + 0.45) ... (maxInterval + 0.50))
+                ? Double.random(in: (minInterval + 0.55) ... (maxInterval + 0.60))
                 : Double.random(in: minInterval ... maxInterval)
         }
 
@@ -240,15 +237,24 @@ final class FireworksRenderer: ScreensaverRenderer {
     }
 
     private func spawnFinaleSalvo(width: CGFloat, height: CGFloat) {
-        let salvoCount = Int.random(in: 4 ... 5)
-        for i in 0 ..< salvoCount {
-            let forcedSize: ShellSize = (i == salvoCount / 2) ? .grand : (i.isMultiple(of: 2) ? .medium : .grand)
+        // Choreographed wide fan sweep with grand white centerpiece.
+        let count = Int.random(in: 5 ... 7)
+        let centerIndex = count / 2
+        for i in 0 ..< count {
+            let t = count > 1 ? CGFloat(i) / CGFloat(count - 1) : 0.5
+            let xFrac = 0.14 + t * 0.72
+            let fanVx = (t - 0.5) * 180
+            let isCenter = i == centerIndex
+            let forcedSize: ShellSize = isCenter || i.isMultiple(of: 2) ? .grand : .medium
+            let yStagger = (1.0 - abs(t - 0.5) * 2.0) * 0.07
             spawnRocket(
                 width: width,
                 height: height,
-                initialYFraction: CGFloat(i) * 0.035,
+                initialYFraction: yStagger,
                 forcedSize: forcedSize,
-                forcedColor: i == salvoCount - 1 ? Self.whiteColor : paletteColor(at: i)
+                forcedColor: isCenter ? Self.whiteColor : paletteColor(at: i),
+                forcedXFraction: xFrac,
+                forcedVx: fanVx
             )
         }
     }
@@ -256,6 +262,7 @@ final class FireworksRenderer: ScreensaverRenderer {
     func clear() {
         nightSky.clear()
         glowCache.clear()
+        smokeGlowCache.clear()
         for rocket in rockets {
             rocket.headLayer.removeFromSuperlayer()
             rocket.tailLayer.removeFromSuperlayer()
@@ -307,31 +314,13 @@ final class FireworksRenderer: ScreensaverRenderer {
         return .grand
     }
 
-    /// Solves for the initial upward speed needed so a rocket subject to `rocketDrag` and
-    /// `rocketGravity` reaches `rise` points right as `vy` decelerates to `rocketBurstVy`.
     private static func launchVelocity(forRise rise: CGFloat) -> CGFloat {
-        guard rise > 0 else { return 260 }
-        let dt: CGFloat = 1.0 / 60.0
-        let dragFactor = max(0, 1 - rocketDrag * dt)
-        var lo: CGFloat = 200
-        var hi: CGFloat = 2200
-        for _ in 0 ..< 14 {
-            let mid = (lo + hi) * 0.5
-            var vy = mid
-            var y: CGFloat = 0
-            var steps = 0
-            while vy > rocketBurstVy, steps < 360 {
-                vy = vy * dragFactor - rocketGravity * dt
-                y += vy * dt
-                steps += 1
-            }
-            if y < rise {
-                lo = mid
-            } else {
-                hi = mid
-            }
-        }
-        return (lo + hi) * 0.5
+        FireworksSparkAnimator.launchVelocity(
+            forRise: rise,
+            rocketDrag: rocketDrag,
+            rocketGravity: rocketGravity,
+            rocketBurstVy: rocketBurstVy
+        )
     }
 
     private func spawnRocket(
@@ -339,7 +328,9 @@ final class FireworksRenderer: ScreensaverRenderer {
         height: CGFloat,
         initialYFraction: CGFloat,
         forcedSize: ShellSize? = nil,
-        forcedColor: NSColor? = nil
+        forcedColor: NSColor? = nil,
+        forcedXFraction: CGFloat? = nil,
+        forcedVx: CGFloat? = nil
     ) {
         let color: NSColor
         let isWhite: Bool
@@ -352,7 +343,7 @@ final class FireworksRenderer: ScreensaverRenderer {
         let size = forcedSize ?? pickShellSize()
         let isDistant = forcedSize == nil && Int.random(in: 0 ..< 5) == 0
         let shape = BurstShape.allCases.randomElement() ?? .chrysanthemum
-        let x = CGFloat.random(in: width * 0.12 ... width * 0.88)
+        let x = forcedXFraction.map { width * $0 } ?? CGFloat.random(in: width * 0.12 ... width * 0.88)
         let targetY = if isDistant {
             CGFloat.random(in: height * 0.68 ... height * 0.90)
         } else {
@@ -363,7 +354,7 @@ final class FireworksRenderer: ScreensaverRenderer {
             }
         }
         let startY = max(0, targetY * initialYFraction)
-        let vx = CGFloat.random(in: -48 ... 48) * uiScale
+        let vx = (forcedVx ?? CGFloat.random(in: -48 ... 48)) * uiScale
         let scaledRise = uiScale > 0 ? (targetY - startY) / uiScale : (targetY - startY)
         let vy = Self.launchVelocity(forRise: scaledRise) * uiScale * CGFloat.random(in: 0.96 ... 1.06)
         let flickersAtEnd = !isDistant && Int.random(in: 0 ..< 10) < 4
@@ -453,7 +444,7 @@ final class FireworksRenderer: ScreensaverRenderer {
             while rocket.trailPoints.count > desiredTrail {
                 rocket.trailPoints.removeFirst()
             }
-            rocket.tailLayer.path = Self.buildTaperedTailPath(
+            rocket.tailLayer.path = FireworksSparkAnimator.buildTaperedTailPath(
                 points: rocket.trailPoints,
                 baseWidth: rocket.tailWidth * speedRatio
             )
@@ -470,41 +461,6 @@ final class FireworksRenderer: ScreensaverRenderer {
         }
     }
 
-    private static func buildTaperedTailPath(points: [CGPoint], baseWidth: CGFloat) -> CGPath? {
-        guard points.count >= 2 else { return nil }
-        let lastIndex = points.count - 1
-        var leftSide: [CGPoint] = []
-        var rightSide: [CGPoint] = []
-        leftSide.reserveCapacity(points.count)
-        rightSide.reserveCapacity(points.count)
-
-        for i in 0 ..< points.count {
-            let pPrev = points[max(0, i - 1)]
-            let pNext = points[min(lastIndex, i + 1)]
-            let dx = pNext.x - pPrev.x
-            let dy = pNext.y - pPrev.y
-            let len = max(0.001, hypot(dx, dy))
-            let nx = -dy / len
-            let ny = dx / len
-            // Quadratic taper: crisp sharp tip at index 0, widest right behind the head.
-            let tNorm = CGFloat(i) / CGFloat(lastIndex)
-            let halfWidth = baseWidth * 0.5 * (tNorm * tNorm)
-            leftSide.append(CGPoint(x: points[i].x + nx * halfWidth, y: points[i].y + ny * halfWidth))
-            rightSide.append(CGPoint(x: points[i].x - nx * halfWidth, y: points[i].y - ny * halfWidth))
-        }
-
-        let path = CGMutablePath()
-        path.move(to: leftSide[0])
-        for pt in leftSide.dropFirst() {
-            path.addLine(to: pt)
-        }
-        for pt in rightSide.reversed() {
-            path.addLine(to: pt)
-        }
-        path.closeSubpath()
-        return path
-    }
-
     private func explode(rocket: Rocket) {
         let origin = CGPoint(x: rocket.x, y: rocket.y)
         let distanceScale: CGFloat = rocket.isDistant ? 0.48 : 1.0
@@ -514,14 +470,30 @@ final class FireworksRenderer: ScreensaverRenderer {
 
         if !rocket.isDistant, let flashSize = rocket.size.flashSize {
             spawnFlash(at: origin, diameter: flashSize * uiScale, color: rocket.color)
+            spawnSmokeClouds(at: origin, color: rocket.color, size: rocket.size)
             if rocket.size == .grand {
                 horizonBounceLayer.colors = [
-                    rocket.color.withAlphaComponent(0.45).cgColor,
+                    rocket.color.withAlphaComponent(0.52).cgColor,
                     NSColor.clear.cgColor,
                 ]
-                horizonPulse = 0.42
+                horizonPulse = 0.50
+                // Double-pop inner core for grand shells.
+                let coreColor = contrastingColor(for: rocket.color, isWhite: rocket.isWhite)
+                spawnRing(
+                    origin: origin,
+                    count: 20,
+                    speed: baseSpeed * 0.38,
+                    color: coreColor,
+                    sizeRange: 3.0 ... 5.0,
+                    lifetime: 0.85 ... 1.25,
+                    flickersAtEnd: true
+                )
             }
         }
+
+        let shiftTarget: NSColor? = (!rocket.isDistant && Int.random(in: 0 ..< 5) < 2)
+            ? contrastingColor(for: rocket.color, isWhite: rocket.isWhite)
+            : nil
 
         switch rocket.shape {
         case .chrysanthemum:
@@ -529,6 +501,7 @@ final class FireworksRenderer: ScreensaverRenderer {
             spawnSparks(
                 origin: origin, count: count, baseSpeed: baseSpeed, color: rocket.color,
                 secondaryColor: Int.random(in: 0 ..< 3) == 0 ? altColor : nil,
+                shiftToColor: shiftTarget,
                 isWhite: rocket.isWhite, sizeRange: rocket.size.sparkSizeRange,
                 speedSpread: 0.36 ... 1.08, drag: 1.0, gravity: 1.0, lifetime: 1.0 ... 1.75,
                 flickersAtEnd: flickers
@@ -539,6 +512,7 @@ final class FireworksRenderer: ScreensaverRenderer {
                 origin: origin, count: max(28, count - 8), speed: baseSpeed * 0.92,
                 color: rocket.color,
                 secondaryColor: Int.random(in: 0 ..< 3) == 0 ? altColor : nil,
+                shiftToColor: shiftTarget,
                 sizeRange: rocket.size.sparkSizeRange, lifetime: 1.05 ... 1.55,
                 flickersAtEnd: flickers
             )
@@ -650,6 +624,17 @@ final class FireworksRenderer: ScreensaverRenderer {
         }
     }
 
+    private func spawnSmokeClouds(at origin: CGPoint, color: NSColor, size: ShellSize) {
+        let clouds = FireworksSparkAnimator.makeSmokeLayers(
+            at: origin, color: color, whiteColor: Self.whiteColor,
+            isGrand: size == .grand, uiScale: uiScale, smokeGlowCache: smokeGlowCache
+        )
+        for (layer, lifetime) in clouds {
+            rootLayer.insertSublayer(layer, above: horizonBounceLayer)
+            flashes.append(Flash(layer: layer, age: 0, lifetime: lifetime))
+        }
+    }
+
     private func spawnFlash(at origin: CGPoint, diameter: CGFloat, color: NSColor) {
         let size = diameter * 2.1
         let lifetime: CFTimeInterval = 0.16
@@ -669,6 +654,7 @@ final class FireworksRenderer: ScreensaverRenderer {
         baseSpeed: CGFloat,
         color: NSColor,
         secondaryColor: NSColor? = nil,
+        shiftToColor: NSColor? = nil,
         isWhite: Bool,
         sizeRange: ClosedRange<CGFloat>,
         speedSpread: ClosedRange<CGFloat>,
@@ -699,7 +685,8 @@ final class FireworksRenderer: ScreensaverRenderer {
                 drag: drag,
                 gravity: gravity,
                 glow: i.isMultiple(of: 3),
-                flickersAtEnd: flickersAtEnd
+                flickersAtEnd: flickersAtEnd,
+                shiftToColor: shiftToColor
             )
         }
     }
@@ -710,6 +697,7 @@ final class FireworksRenderer: ScreensaverRenderer {
         speed: CGFloat,
         color: NSColor,
         secondaryColor: NSColor? = nil,
+        shiftToColor: NSColor? = nil,
         sizeRange: ClosedRange<CGFloat>,
         lifetime: ClosedRange<CFTimeInterval>,
         flickersAtEnd: Bool
@@ -729,7 +717,8 @@ final class FireworksRenderer: ScreensaverRenderer {
                 drag: 1.05,
                 gravity: 0.90,
                 glow: i.isMultiple(of: 3),
-                flickersAtEnd: flickersAtEnd
+                flickersAtEnd: flickersAtEnd,
+                shiftToColor: shiftToColor
             )
         }
     }
@@ -802,7 +791,8 @@ final class FireworksRenderer: ScreensaverRenderer {
         gravity: CGFloat,
         glow: Bool,
         flickersAtEnd: Bool,
-        splitAge: CFTimeInterval? = nil
+        splitAge: CFTimeInterval? = nil,
+        shiftToColor: NSColor? = nil
     ) {
         let layer = dequeueSparkLayer()
         let scaledSize = size * uiScale
@@ -841,7 +831,9 @@ final class FireworksRenderer: ScreensaverRenderer {
                 worldGravity: Self.gravity * uiScale,
                 peakOpacity: peakOpacity,
                 flickersAtEnd: flickersAtEnd,
-                flickerPhase: flickerPhase
+                flickerPhase: flickerPhase,
+                shiftFromColor: (!glow && shiftToColor != nil) ? color.cgColor : nil,
+                shiftToColor: (!glow && shiftToColor != nil) ? shiftToColor?.cgColor : nil
             )
         )
 

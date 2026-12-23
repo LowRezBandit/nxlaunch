@@ -15,8 +15,7 @@ final class GameSavesModalView: NSView {
 
     private enum Screen {
         case overview
-        case slotActions(SlotContext)
-        case backups(SlotContext, [SaveBackupEntry])
+        case slotActions(SlotContext, [SaveBackupEntry])
         case confirmRestore(SlotContext, SaveBackupEntry)
         case copyTarget(SlotContext, [SlotSaveSummary])
         case confirmCopy(SlotContext, SlotSaveSummary)
@@ -32,6 +31,8 @@ final class GameSavesModalView: NSView {
         modalShell.card
     }
 
+    private let headerTitleStack = NSStackView()
+    private let headerIconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "Save Data")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let closeButton = ModalCloseButton(accessibilityDescription: "Close Save Data")
@@ -131,63 +132,73 @@ final class GameSavesModalView: NSView {
         hintsStack.alignment = .centerY
         hintsStack.translatesAutoresizingMaskIntoConstraints = false
 
-        [titleLabel, subtitleLabel, closeButton, statusLabel, progressBanner, scrollView, noteDivider, noteLabel, hintsStack]
+        headerIconView.imageScaling = .scaleProportionallyUpOrDown
+        headerIconView.wantsLayer = true
+        headerIconView.layer?.cornerRadius = 8
+        headerIconView.layer?.cornerCurve = .continuous
+        headerIconView.layer?.masksToBounds = true
+        headerIconView.isHidden = true
+        headerIconView.translatesAutoresizingMaskIntoConstraints = false
+
+        headerTitleStack.orientation = .horizontal
+        headerTitleStack.spacing = 12
+        headerTitleStack.alignment = .centerY
+        headerTitleStack.translatesAutoresizingMaskIntoConstraints = false
+        headerTitleStack.addArrangedSubview(headerIconView)
+        headerTitleStack.addArrangedSubview(titleLabel)
+
+        [headerTitleStack, subtitleLabel, closeButton, statusLabel, progressBanner, scrollView, noteDivider, noteLabel, hintsStack]
             .forEach { card.addSubview($0) }
 
         let cardW = card.widthAnchor.constraint(equalToConstant: 780)
         let cardMaxH = card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -64)
-        let titleTop = titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 24)
+        let titleTop = headerTitleStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 24)
+        let iconW = headerIconView.widthAnchor.constraint(equalToConstant: 34)
+        let iconH = headerIconView.heightAnchor.constraint(equalToConstant: 34)
         let closeTrail = closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24)
         let scrollH = scrollView.heightAnchor.constraint(equalToConstant: 360)
         let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22)
         scaledConstraints = [
             "cardW": cardW, "cardMaxH": cardMaxH, "titleTop": titleTop,
             "closeTrail": closeTrail, "scrollH": scrollH, "hintsBot": hintsBot,
+            "iconW": iconW, "iconH": iconH,
         ]
 
         NSLayoutConstraint.activate([
-            cardW,
-            cardMaxH,
-
+            cardW, cardMaxH,
             titleTop,
-            titleLabel.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            headerTitleStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
+            headerTitleStack.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -12),
+            iconW, iconH,
+            closeButton.centerYAnchor.constraint(equalTo: headerTitleStack.centerYAnchor),
             closeTrail,
-
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
+            subtitleLabel.topAnchor.constraint(equalTo: headerTitleStack.bottomAnchor, constant: 4),
             subtitleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             subtitleLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
-
             statusLabel.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 10),
             statusLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             statusLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
-
             progressBanner.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 8),
             progressBanner.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             progressBanner.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
-
             scrollView.topAnchor.constraint(equalTo: progressBanner.bottomAnchor, constant: 10),
             scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
             scrollH,
-
             documentView.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
             documentView.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
             rowsStack.topAnchor.constraint(equalTo: documentView.topAnchor),
             rowsStack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
             rowsStack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor),
             rowsStack.bottomAnchor.constraint(equalTo: documentView.bottomAnchor),
-
             noteDivider.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 14),
             noteDivider.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             noteDivider.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
             noteDivider.heightAnchor.constraint(equalToConstant: 1),
-
             noteLabel.topAnchor.constraint(equalTo: noteDivider.bottomAnchor, constant: 10),
             noteLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             noteLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
             noteLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 20),
-
             hintsStack.topAnchor.constraint(equalTo: noteLabel.bottomAnchor, constant: 14),
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
             hintsBot,
@@ -208,6 +219,8 @@ final class GameSavesModalView: NSView {
                 scrollView: scrollView, noteDivider: noteDivider, rowsStack: rowsStack, hintsStack: hintsStack
             )
         )
+        headerIconView.layer?.cornerRadius = round(8 * scale)
+        headerTitleStack.spacing = round(12 * scale)
         updateHints()
     }
 
@@ -281,6 +294,10 @@ final class GameSavesModalView: NSView {
         updateHints()
     }
 
+    func setScrimVisible(_ visible: Bool) {
+        modalShell.setScrimVisible(visible)
+    }
+
     func dismiss() {
         loadTask?.cancel()
         actionTask?.cancel()
@@ -338,17 +355,11 @@ final class GameSavesModalView: NSView {
             Haptics.play(.tick)
             reloadOverview()
             return true
-        case let .backups(context, _), let .copyTarget(context, _):
+        case let .copyTarget(context, _), let .confirmRestore(context, _):
             SoundFX.play(.back)
             Haptics.play(.tick)
             pendingTransition = .back
             showSlotActions(context)
-            return true
-        case let .confirmRestore(context, _):
-            SoundFX.play(.back)
-            Haptics.play(.tick)
-            pendingTransition = .back
-            showBackups(context)
             return true
         case let .confirmCopy(context, _):
             SoundFX.play(.back)
@@ -368,6 +379,16 @@ final class GameSavesModalView: NSView {
         }
     }
 
+    private func setHeaderIcon(_ game: GameEntry?) {
+        guard let game else {
+            headerIconView.image = nil
+            headerIconView.isHidden = true
+            return
+        }
+        headerIconView.image = GameSavesModalLayout.loadGameIcon(for: game)
+        headerIconView.isHidden = false
+    }
+
     private func reloadOverview() {
         loadTask?.cancel()
         guard let scope else { return }
@@ -375,6 +396,7 @@ final class GameSavesModalView: NSView {
 
         switch scope {
         case let .allPlayers(profiles, games):
+            setHeaderIcon(nil)
             titleLabel.stringValue = "Save Data"
             subtitleLabel.stringValue = "Choose a player or back up all profiles."
             showLoading("Scanning player saves…")
@@ -415,8 +437,10 @@ final class GameSavesModalView: NSView {
             }
 
         case let .game(game, profiles):
-            titleLabel.stringValue = "Save Data"
-            subtitleLabel.stringValue = game.title
+            setHeaderIcon(game)
+            titleLabel.stringValue = game.title
+            let platformPart = game.platformLabel.map { "  ·  \($0)" } ?? ""
+            subtitleLabel.stringValue = "Save Data\(platformPart)"
             showLoading("Checking player saves…")
             loadTask = Task { [weak self] in
                 let summaries = await GameSaveService.inspectSlots(
@@ -442,7 +466,8 @@ final class GameSavesModalView: NSView {
             }
 
         case let .profile(profile, games, _):
-            titleLabel.stringValue = "\(profile.name)'s Save Data"
+            setHeaderIcon(nil)
+            titleLabel.stringValue = cameFromAllPlayers ? "Save Data › \(profile.name)" : "\(profile.name)'s Save Data"
             subtitleLabel.stringValue = "Scanning games…"
             showLoading("Checking save library…")
             loadTask = Task { [weak self] in
@@ -480,36 +505,16 @@ final class GameSavesModalView: NSView {
         if pendingTransition == .crossfade {
             pendingTransition = .forward
         }
-        screen = .slotActions(context)
-        let who = context.profile?.name ?? "Slot \(context.summary.slot)"
-        titleLabel.stringValue = context.game.title
-        subtitleLabel.stringValue = context.summary.exists
-            ? "\(who) · \(GameSaveService.formattedByteCount(context.summary.byteSize)) · Last saved \(GameSaveService.formattedRelativeDate(context.summary.lastModified))"
-            : "\(who) · No active save data"
-        statusLabel.isHidden = true
-        selectedIndex = 0
-        let sections = SaveDataSectionBuilder.slotActionSections(
-            context: context,
-            onBackup: { [weak self] in self?.runBackup(context) },
-            onRestore: { [weak self] in self?.showBackups(context) },
-            onCopy: { [weak self] in self?.showCopyTargets(context) },
-            onReveal: { [weak self] in
-                SoundFX.play(.open)
-                Haptics.play(.tick)
-                self?.onRevealInFinder?(context.summary.saveURL)
-            }
-        )
-        applySections(sections, emptyMessage: nil)
-    }
-
-    private func showBackups(_ context: SlotContext) {
-        if pendingTransition == .crossfade {
-            pendingTransition = .forward
-        }
         loadTask?.cancel()
-        titleLabel.stringValue = "Restore Backup"
-        subtitleLabel.stringValue = "\(context.game.title) · \(context.profile?.name ?? "Slot \(context.summary.slot)")"
-        showLoading("Loading backups…")
+        let who = context.profile?.name ?? "Slot \(context.summary.slot)"
+        setHeaderIcon(context.game)
+        titleLabel.stringValue = context.game.title
+        let platformPart = context.game.platformLabel.map { " · \($0)" } ?? ""
+        subtitleLabel.stringValue = context.summary.exists
+            ? "\(who)\(platformPart) · \(GameSaveService.formattedByteCount(context.summary.byteSize)) · Last saved \(GameSaveService.formattedRelativeDate(context.summary.lastModified))"
+            : "\(who)\(platformPart) · No active save data"
+        statusLabel.isHidden = true
+        showLoading("Loading save details…")
         let backupDir = customBackupDir
         loadTask = Task { [weak self] in
             let entries = await GameSaveService.listBackups(
@@ -520,16 +525,28 @@ final class GameSavesModalView: NSView {
             )
             guard !Task.isCancelled, let self else { return }
             await MainActor.run {
-                screen = .backups(context, entries)
+                screen = .slotActions(context, entries)
                 selectedIndex = 0
-                let sections = SaveDataSectionBuilder.backupListSections(entries: entries) { [weak self] entry in
-                    SoundFX.play(.checkpoint)
-                    Haptics.play(.tick)
-                    self?.showConfirmRestore(context, entry: entry)
-                }
-                let emptyMsg = entries.isEmpty
-                    ? "No backups found yet. Tap Back Up Now to create your first snapshot."
+                let sections = SaveDataSectionBuilder.slotActionSections(
+                    context: context,
+                    backups: entries,
+                    onBackup: { [weak self] in self?.runBackup(context) },
+                    onCopy: { [weak self] in self?.showCopyTargets(context) },
+                    onReveal: { [weak self] in
+                        SoundFX.play(.open)
+                        Haptics.play(.tick)
+                        self?.onRevealInFinder?(context.summary.saveURL)
+                    },
+                    onSelectBackup: { [weak self] entry in
+                        SoundFX.play(.checkpoint)
+                        Haptics.play(.tick)
+                        self?.showConfirmRestore(context, entry: entry)
+                    }
+                )
+                let emptyMsg = sections.isEmpty
+                    ? "No active save or backups found yet for \(who)."
                     : nil
+                statusLabel.isHidden = true
                 applySections(sections, emptyMessage: emptyMsg)
             }
         }
@@ -543,24 +560,17 @@ final class GameSavesModalView: NSView {
         titleLabel.stringValue = "Confirm Restore"
         subtitleLabel.stringValue = "\(entry.displayType) from \(GameSaveService.formattedRelativeDate(entry.createdAt))"
         selectedIndex = 1
-        let items = [
-            RowItem(
-                title: "Restore This Backup",
-                subtitle: "Your active save will be backed up first as 'Before Restore'",
-                badge: GameSaveService.formattedByteCount(entry.byteSize),
-                artwork: .symbol("arrow.counterclockwise.circle.fill", tint: Theme.nxWhite),
-                showChevron: false,
-                accent: true,
-                note: "Replaces the active save in Slot \(context.summary.slot) with this backup.",
-                onActivate: { [weak self] in self?.runRestore(entry, context: context) }
-            ),
-            RowItem(
-                title: "Cancel", subtitle: nil, badge: nil, artwork: .none, showChevron: false, accent: false,
-                note: "Return without changing any save data.",
-                onActivate: { [weak self] in _ = self?.handleBack() }
-            ),
-        ]
-        applySections([SaveDataSectionBuilder.Section(title: "CONFIRM ACTION", items: items)], emptyMessage: nil)
+        let sections = GameSavesModalLayout.configureConfirmItems(
+            title: "Restore This Backup",
+            subtitle: "Your active save will be backed up first as 'Before Restore'",
+            badge: GameSaveService.formattedByteCount(entry.byteSize),
+            symbol: "arrow.counterclockwise.circle.fill",
+            note: "Replaces the active save in Slot \(context.summary.slot) with this backup.",
+            cancelNote: "Return without changing any save data.",
+            onConfirm: { [weak self] in self?.runRestore(entry, context: context) },
+            onCancel: { [weak self] in _ = self?.handleBack() }
+        )
+        applySections(sections, emptyMessage: nil)
     }
 
     private func showCopyTargets(_ context: SlotContext) {
@@ -616,26 +626,19 @@ final class GameSavesModalView: NSView {
         titleLabel.stringValue = "Confirm Copy"
         subtitleLabel.stringValue = "Copy \(context.game.title) save to \(targetName)"
         selectedIndex = 1
-        let items = [
-            RowItem(
-                title: "Copy Save to \(targetName)",
-                subtitle: target.exists
-                    ? "Existing save will be backed up first as 'Before Copy'"
-                    : "Destination is currently empty",
-                badge: GameSaveService.formattedByteCount(context.summary.byteSize),
-                artwork: .symbol("doc.on.doc.fill", tint: Theme.nxWhite),
-                showChevron: false,
-                accent: true,
-                note: "Your original save in Slot \(context.summary.slot) will not be changed.",
-                onActivate: { [weak self] in self?.runCopy(context, toSlot: target.slot) }
-            ),
-            RowItem(
-                title: "Cancel", subtitle: nil, badge: nil, artwork: .none, showChevron: false, accent: false,
-                note: "Return without copying.",
-                onActivate: { [weak self] in _ = self?.handleBack() }
-            ),
-        ]
-        applySections([SaveDataSectionBuilder.Section(title: "CONFIRM ACTION", items: items)], emptyMessage: nil)
+        let sections = GameSavesModalLayout.configureConfirmItems(
+            title: "Copy Save to \(targetName)",
+            subtitle: target.exists
+                ? "Existing save will be backed up first as 'Before Copy'"
+                : "Destination is currently empty",
+            badge: GameSaveService.formattedByteCount(context.summary.byteSize),
+            symbol: "doc.on.doc.fill",
+            note: "Your original save in Slot \(context.summary.slot) will not be changed.",
+            cancelNote: "Return without copying.",
+            onConfirm: { [weak self] in self?.runCopy(context, toSlot: target.slot) },
+            onCancel: { [weak self] in _ = self?.handleBack() }
+        )
+        applySections(sections, emptyMessage: nil)
     }
 
     private func runBackup(_ context: SlotContext) {

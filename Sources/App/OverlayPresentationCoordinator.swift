@@ -69,6 +69,8 @@ final class OverlayPresentationCoordinator {
         controllerStatus: ControllerStatus,
         activeProfileName: String? = nil,
         activeProfileSlot: Int = 1,
+        activeProfile: PlayerProfile? = nil,
+        customBackupDir: String? = nil,
         gameOptionsView: GameOptionsView
     ) {
         guard open != isGameOptionsOpen else { return }
@@ -90,7 +92,9 @@ final class OverlayPresentationCoordinator {
                 icon: launcherView.selectedGameIcon,
                 controllerStatus: controllerStatus,
                 profileName: activeProfileName,
-                profileSlot: activeProfileSlot
+                profileSlot: activeProfileSlot,
+                profile: activeProfile,
+                customBackupDir: customBackupDir
             )
         } else {
             isGameOptionsOpen = false

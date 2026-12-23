@@ -7,6 +7,17 @@ struct GameEntry: Equatable, Sendable {
     let appURL: URL
     let iconURL: URL?
 
+    var platformLabel: String? {
+        let upper = titleID.uppercased()
+        if upper.hasPrefix("0400") {
+            return "Switch 2"
+        }
+        if upper.hasPrefix("0100") {
+            return "Switch 1"
+        }
+        return nil
+    }
+
     static func == (lhs: GameEntry, rhs: GameEntry) -> Bool {
         lhs.appURL == rhs.appURL
     }

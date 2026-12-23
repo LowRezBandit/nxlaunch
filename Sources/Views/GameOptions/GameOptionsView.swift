@@ -6,6 +6,7 @@ final class GameOptionsView: NSView {
         case setting(GameSetting)
         case advancedToggle
         case manageSaves
+        case resetAll
         case envEntry(EnvOverrideEntry)
         case revealURL(URL)
     }
@@ -46,7 +47,7 @@ final class GameOptionsView: NSView {
     private var mouseGuard = MouseJitterGuard()
     private var loadToken = UUID()
     private var activeProfileSlot = 1
-    private var saveDataBadgeText = "Inspect & Back Up"
+    private var saveDataBadgeText = "Checking…"
     private var saveSummaryTask: Task<Void, Never>?
 
     deinit {
@@ -75,6 +76,9 @@ final class GameOptionsView: NSView {
 
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = false
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
         scrollView.borderType = .noBorder
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -212,9 +216,18 @@ final class GameOptionsView: NSView {
         icon: NSImage?,
         controllerStatus: ControllerStatus,
         profileName: String? = nil,
-        profileSlot: Int = 1
+        profileSlot: Int = 1,
+        profile: PlayerProfile? = nil,
+        customBackupDir: String? = nil
     ) {
-        activeProfileSlot = profileSlot
+        let resolvedSlot = profile?.slot ?? profileSlot
+        let resolvedProfile = profile ?? PlayerProfile(
+            slot: resolvedSlot,
+            name: profileName ?? "Player \(resolvedSlot)",
+            avatarId: "fox",
+            colorToken: "cyan"
+        )
+        activeProfileSlot = resolvedSlot
         saveDataBadgeText = "Checking…"
         let token = UUID()
         loadToken = token
@@ -230,7 +243,8 @@ final class GameOptionsView: NSView {
             title: game.title,
             icon: icon,
             subtitle: game.titleID.isEmpty ? game.bundleID : game.titleID,
-            profileName: profileName
+            profileName: resolvedProfile.name,
+            profile: profile
         )
         showLoadingState()
         updateHints()
@@ -252,11 +266,12 @@ final class GameOptionsView: NSView {
         }
 
         saveSummaryTask?.cancel()
-        let slot = profileSlot
+        let slot = resolvedSlot
         saveSummaryTask = Task { [weak self] in
             let summaries = await GameSaveService.inspectSlots(
                 for: game,
-                profiles: [PlayerProfile.defaultProfile(slot: slot)]
+                profiles: [resolvedProfile],
+                customBackupDir: customBackupDir
             )
             guard !Task.isCancelled, let self, loadToken == token, !isHidden else { return }
             let target = summaries.first { $0.slot == slot }
@@ -276,6 +291,10 @@ final class GameOptionsView: NSView {
                 self.refreshRowValues(animated: false)
             }
         }
+    }
+
+    func setSuspendedForChildModal(_ suspended: Bool) {
+        modalShell.setCardSuspended(suspended)
     }
 
     func dismiss() {
@@ -358,6 +377,15 @@ final class GameOptionsView: NSView {
             SoundFX.play(.open)
             Haptics.play(.tick)
             onManageSaves?(game)
+        case .resetAll:
+            guard let store, store.resetAllToDefaults() else {
+                SoundFX.play(.blocked)
+                Haptics.play(.bump)
+                return
+            }
+            SoundFX.play(.check)
+            Haptics.play(.tick)
+            rebuildRows(preserveSelectionEnv: "__advanced__")
         case .envEntry:
             break
         case let .revealURL(url):
@@ -433,15 +461,7 @@ final class GameOptionsView: NSView {
             return
         }
 
-        let basicSections = store.sections(basic: true)
-        for (idx, section) in basicSections.enumerated() {
-            addSectionHeader(section, topSpacing: idx > 0)
-            for setting in store.rows(in: section, basic: true) {
-                addSettingRow(setting, store: store)
-            }
-        }
-
-        addSectionHeader("SAVES", topSpacing: !basicSections.isEmpty)
+        addSectionHeader("SAVE DATA", topSpacing: false)
         addActionRow(
             title: "Save Data",
             valueText: saveDataBadgeText,
@@ -449,12 +469,20 @@ final class GameOptionsView: NSView {
             item: .manageSaves
         )
 
-        if store.hasAdvancedSettings() || !store.envData.entries.isEmpty {
+        let basicSections = store.sections(basic: true)
+        for section in basicSections {
+            addSectionHeader(section, topSpacing: true)
+            for setting in store.rows(in: section, basic: true) {
+                addSettingRow(setting, store: store)
+            }
+        }
+
+        if store.hasAdvancedSettings() || !store.envData.entries.isEmpty || store.modifiedCount() > 0 {
             let advModified = store.modifiedCount(basic: false)
             let badgeText = advModified > 0
                 ? "\(advModified) modified  ·  \(isAdvancedExpanded ? "Hide" : "Show")"
                 : (isAdvancedExpanded ? "Hide" : "Show")
-            addSectionHeader("ADVANCED", topSpacing: !basicSections.isEmpty)
+            addSectionHeader("ADVANCED", topSpacing: true)
             addActionRow(
                 title: "Advanced Settings",
                 valueText: badgeText,
@@ -475,13 +503,29 @@ final class GameOptionsView: NSView {
                 for entry in store.envData.entries {
                     addEnvEntryRow(entry)
                 }
-                if let envURL = store.envData.playerEnvURL ?? store.envData.bundleEnvURL {
-                    addActionRow(
-                        title: "Reveal env.txt in Finder",
-                        valueText: envURL.lastPathComponent,
-                        item: .revealURL(envURL)
-                    )
-                }
+            }
+            addSectionHeader("UTILITIES", topSpacing: true)
+            if let envURL = store.envData.playerEnvURL ?? store.envData.bundleEnvURL {
+                addActionRow(
+                    title: "Reveal env.txt in Finder",
+                    valueText: envURL.lastPathComponent,
+                    item: .revealURL(envURL)
+                )
+            }
+            addActionRow(
+                title: "Reveal App in Finder",
+                valueText: store.game.appURL.lastPathComponent,
+                item: .revealURL(store.game.appURL)
+            )
+            let totalModified = store.modifiedCount()
+            if totalModified > 0 {
+                let noun = totalModified == 1 ? "setting" : "settings"
+                addActionRow(
+                    title: "Reset All to Defaults",
+                    valueText: "\(totalModified) \(noun)",
+                    accentValue: true,
+                    item: .resetAll
+                )
             }
         }
 
@@ -508,6 +552,10 @@ final class GameOptionsView: NSView {
                 row.configureAction(valueText: badgeText, accentValue: advModified > 0)
             case .manageSaves:
                 row.configureAction(valueText: saveDataBadgeText, accentValue: false)
+            case .resetAll:
+                let totalModified = store.modifiedCount()
+                let noun = totalModified == 1 ? "setting" : "settings"
+                row.configureAction(valueText: "\(totalModified) \(noun)", accentValue: totalModified > 0)
             case .envEntry, .revealURL:
                 break
             }
@@ -677,6 +725,8 @@ final class GameOptionsView: NSView {
             noteLabel.stringValue = "Show or hide advanced graphics, performance, and env.txt overrides."
         case .manageSaves:
             noteLabel.stringValue = "Inspect, back up, restore, or copy save data for this game."
+        case .resetAll:
+            noteLabel.stringValue = "Resets every modified per-game setting back to its bundled default value."
         case let .envEntry(entry):
             noteLabel.stringValue = "Set by \(entry.source.rawValue) env.txt (\(entry.key)=\(entry.value))."
         case let .revealURL(url):
@@ -751,6 +801,15 @@ final class GameOptionsView: NSView {
                     HintStackBuilder.item(
                         symbol: currentGlyphs.a,
                         label: isAdvancedExpanded ? "Collapse" : "Expand",
+                        key: "Return",
+                        action: { [weak self] in self?.confirmCurrentRow() }
+                    )
+                )
+            case .resetAll:
+                hints.append(
+                    HintStackBuilder.item(
+                        symbol: currentGlyphs.a,
+                        label: "Reset All",
                         key: "Return",
                         action: { [weak self] in self?.confirmCurrentRow() }
                     )

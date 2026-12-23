@@ -36,6 +36,8 @@ enum GameSavesModalLayout {
         targets.progressBanner.updateScale(scale)
         targets.rowsStack.spacing = round(8 * scale)
         targets.hintsStack.spacing = round(20 * scale)
+        targets.scaledConstraints["iconW"]?.constant = round(34 * scale)
+        targets.scaledConstraints["iconH"]?.constant = round(34 * scale)
         for constraint in targets.card.constraints {
             let item = constraint.firstItem as? NSView
             if item === targets.subtitleLabel || item === targets.statusLabel || item === targets.progressBanner
@@ -62,6 +64,39 @@ enum GameSavesModalLayout {
                 row.updateScale(scale)
             }
         }
+    }
+
+    static func loadGameIcon(for game: GameEntry) -> NSImage {
+        game.iconURL.flatMap { NSImage(contentsOf: $0) }
+            ?? NSWorkspace.shared.icon(forFile: game.appURL.path)
+    }
+
+    static func configureConfirmItems(
+        title: String,
+        subtitle: String?,
+        badge: String?,
+        symbol: String,
+        note: String,
+        cancelNote: String,
+        onConfirm: @escaping () -> Void,
+        onCancel: @escaping () -> Void
+    ) -> [SaveDataSectionBuilder.Section] {
+        [
+            SaveDataSectionBuilder.Section(
+                title: "CONFIRM ACTION",
+                items: [
+                    SaveDataSectionBuilder.RowItem(
+                        title: title, subtitle: subtitle, badge: badge,
+                        artwork: .symbol(symbol, tint: Theme.nxWhite),
+                        showChevron: false, accent: true, note: note, onActivate: onConfirm
+                    ),
+                    SaveDataSectionBuilder.RowItem(
+                        title: "Cancel", subtitle: nil, badge: nil,
+                        artwork: .none, showChevron: false, accent: false, note: cancelNote, onActivate: onCancel
+                    ),
+                ]
+            ),
+        ]
     }
 
     static func populateHints(

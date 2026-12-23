@@ -95,13 +95,22 @@ struct SettingsViewTests {
     }
 
     @MainActor
-    @Test("Quick-Return Button and Pause Game in Background belong to Controllers tab")
+    @Test("Quick-Return Shortcut and Pause Game in Background belong to Controls tab")
     func inGameSwitcherRowsBelongToControllersTab() {
         #expect(SettingsView.Row.returnChordMode.tab == .controllers)
         #expect(SettingsView.Row.pauseGameInBackground.tab == .controllers)
 
         let totalItems = SettingsConfigController.sections.reduce(0) { $0 + $1.items.count }
         #expect(totalItems == SettingsView.Row.allCases.count)
+    }
+
+    @MainActor
+    @Test("Fullscreen Mode and UI Sounds live in Display & Audio tab")
+    func displayAndAudioTabOwnsFullscreenAndSounds() {
+        let videoRows = VideoOptionsView.Row.allCases
+        #expect(videoRows.contains(.fullscreen))
+        #expect(videoRows.contains(.uiSounds))
+        #expect(SettingsView.Tab.allCases == [.library, .saves, .video, .appearance, .controllers])
     }
 
     @MainActor

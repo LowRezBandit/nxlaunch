@@ -379,6 +379,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             screenProvider: { [weak self] in self?.window?.screen ?? NSScreen.main },
             initialConfig: config
         )
+        settingsView.saveDataTabView.contextProvider = { [weak self] in
+            guard let self else { return ([], [], false) }
+            return (profileStore.profiles, libraryStore.allGames, isGameRunning)
+        }
     }
 
     private func bindCoordinators() {
@@ -435,6 +439,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 },
                 onOpenSavesForGame: { [weak self] game in
                     guard let self else { return }
+                    let hasParentModal = overlayPresentation.isGameOptionsOpen
+                    savesModalView.setScrimVisible(!hasParentModal)
+                    if hasParentModal {
+                        gameOptionsView.setSuspendedForChildModal(true)
+                    }
                     overlayPresentation.setSavesOpenForGame(
                         game,
                         profiles: profileStore.profiles,
@@ -446,6 +455,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 },
                 onOpenSavesForProfile: { [weak self] profile in
                     guard let self else { return }
+                    let hasParentModal = overlayPresentation.isProfileOpen
+                    savesModalView.setScrimVisible(!hasParentModal)
+                    if hasParentModal {
+                        profileModalView.setSuspendedForChildModal(true)
+                    }
                     overlayPresentation.setSavesOpenForProfile(
                         profile,
                         games: libraryStore.allGames,
@@ -458,6 +472,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 },
                 onOpenSavesForAllPlayers: { [weak self] in
                     guard let self else { return }
+                    let hasParentModal = overlayPresentation.isSettingsOpen
+                    savesModalView.setScrimVisible(!hasParentModal)
+                    if hasParentModal {
+                        settingsView.setSuspendedForChildModal(true)
+                    }
                     overlayPresentation.setSavesOpenForAllPlayers(
                         profiles: profileStore.profiles,
                         games: libraryStore.allGames,
@@ -564,11 +583,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             controllerStatus: controller.currentStatus(),
             activeProfileName: profileStore.activeProfile.name,
             activeProfileSlot: profileStore.activeSlot,
+            activeProfile: profileStore.activeProfile,
+            customBackupDir: config.saveBackupDir,
             gameOptionsView: gameOptionsView
         )
     }
 
     private func setFolderPickerOpen(_ open: Bool) {
+        if open {
+            let overSettings = overlayPresentation.isSettingsOpen
+            folderPickerView.setScrimVisible(!overSettings && !overlayPresentation.isOnboardingOpen)
+            if overSettings {
+                settingsView.setSuspendedForChildModal(true)
+            }
+        } else if overlayPresentation.isSettingsOpen {
+            settingsView.setSuspendedForChildModal(false)
+        }
         overlayPresentation.setFolderPickerOpen(
             open, config: config, controllerStatus: controller.currentStatus(), folderPickerView: folderPickerView
         )
@@ -596,6 +626,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
 
     func closeSaves() {
         overlayPresentation.closeSaves(savesModalView: savesModalView)
+        if overlayPresentation.isSettingsOpen {
+            settingsView.setSuspendedForChildModal(false)
+        }
+        if overlayPresentation.isGameOptionsOpen {
+            gameOptionsView.setSuspendedForChildModal(false)
+        }
+        if overlayPresentation.isProfileOpen {
+            profileModalView.setSuspendedForChildModal(false)
+        }
     }
 
     private func applyConfigSideEffects() {

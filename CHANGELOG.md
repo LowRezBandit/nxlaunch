@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Merged Toast Notification & Player Profile:** Merged the player profile pill with controller connection, library scan, and error toast notifications into a single top-left notification system with a shared queue, so multiple notifications don't overlap or get lost. It's sweet.
 
+### Fixed
+
+- **Save Backup Progress Bar Scaling:** Fixed the save backup progress bar not scaling properly on 4K displays.
+
 ## [1.8.5] - 2026-12-23
 
 ### Added

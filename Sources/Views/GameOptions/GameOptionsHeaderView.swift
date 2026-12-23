@@ -6,11 +6,18 @@ final class GameOptionsHeaderView: NSView {
     private let eyebrowLabel = NSTextField(labelWithString: "GAME OPTIONS")
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
+    private let profilePill = NSView()
+    private let profileAvatarContainer = NSView()
+    private let profileAvatarView = NSImageView()
+    private let profileLabel = NSTextField(labelWithString: "")
     private let closeButton = ModalCloseButton(accessibilityDescription: "Close Game Options")
     private let divider = NSView()
+
     private var iconWidthConstraint: NSLayoutConstraint?
     private var iconHeightConstraint: NSLayoutConstraint?
     private var dividerHeightConstraint: NSLayoutConstraint?
+    private var avatarSizeConstraints: [NSLayoutConstraint] = []
+    private var pillHeightConstraint: NSLayoutConstraint?
     private var currentScale: CGFloat = 1.0
 
     var onClose: (() -> Void)?
@@ -31,9 +38,13 @@ final class GameOptionsHeaderView: NSView {
         iconContainer.wantsLayer = true
         iconContainer.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
         iconContainer.layer?.cornerRadius = 18
-        iconContainer.layer?.cornerCurve = .circular
+        iconContainer.layer?.cornerCurve = .continuous
         iconContainer.layer?.borderWidth = 2
         iconContainer.layer?.borderColor = Theme.subtleBorder.cgColor
+        iconContainer.layer?.shadowColor = NSColor.black.cgColor
+        iconContainer.layer?.shadowOpacity = 0.45
+        iconContainer.layer?.shadowRadius = 10
+        iconContainer.layer?.shadowOffset = CGSize(width: 0, height: -3)
         iconContainer.translatesAutoresizingMaskIntoConstraints = false
 
         iconView.imageScaling = .scaleProportionallyUpOrDown
@@ -58,6 +69,36 @@ final class GameOptionsHeaderView: NSView {
         subtitleLabel.lineBreakMode = .byTruncatingMiddle
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
+        profilePill.wantsLayer = true
+        profilePill.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.08).cgColor
+        profilePill.layer?.borderWidth = 1.5
+        profilePill.layer?.borderColor = Theme.subtleBorder.cgColor
+        profilePill.layer?.cornerRadius = 18
+        profilePill.layer?.cornerCurve = .continuous
+        profilePill.isHidden = true
+        profilePill.translatesAutoresizingMaskIntoConstraints = false
+
+        profileAvatarContainer.wantsLayer = true
+        profileAvatarContainer.layer?.backgroundColor = Theme.background.cgColor
+        profileAvatarContainer.layer?.borderWidth = 1.5
+        profileAvatarContainer.layer?.borderColor = Theme.subtleBorder.cgColor
+        profileAvatarContainer.layer?.cornerRadius = 13
+        profileAvatarContainer.layer?.cornerCurve = .continuous
+        profileAvatarContainer.translatesAutoresizingMaskIntoConstraints = false
+
+        profileAvatarView.imageAlignment = .alignCenter
+        profileAvatarView.imageScaling = .scaleProportionallyUpOrDown
+        profileAvatarView.translatesAutoresizingMaskIntoConstraints = false
+        profileAvatarContainer.addSubview(profileAvatarView)
+
+        profileLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        profileLabel.textColor = Theme.nxWhite.withAlphaComponent(0.94)
+        profileLabel.lineBreakMode = .byTruncatingTail
+        profileLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        profilePill.addSubview(profileAvatarContainer)
+        profilePill.addSubview(profileLabel)
+
         closeButton.onClose = { [weak self] in
             self?.handleClose()
         }
@@ -70,15 +111,21 @@ final class GameOptionsHeaderView: NSView {
         addSubview(eyebrowLabel)
         addSubview(titleLabel)
         addSubview(subtitleLabel)
+        addSubview(profilePill)
         addSubview(closeButton)
         addSubview(divider)
 
         let iconW = iconContainer.widthAnchor.constraint(equalToConstant: 72)
         let iconH = iconContainer.heightAnchor.constraint(equalToConstant: 72)
         let divH = divider.heightAnchor.constraint(equalToConstant: 1)
+        let dotW = profileAvatarContainer.widthAnchor.constraint(equalToConstant: 26)
+        let dotH = profileAvatarContainer.heightAnchor.constraint(equalToConstant: 26)
+        let pillH = profilePill.heightAnchor.constraint(equalToConstant: 36)
         iconWidthConstraint = iconW
         iconHeightConstraint = iconH
         dividerHeightConstraint = divH
+        avatarSizeConstraints = [dotW, dotH]
+        pillHeightConstraint = pillH
 
         NSLayoutConstraint.activate([
             iconContainer.topAnchor.constraint(equalTo: topAnchor, constant: 28),
@@ -93,15 +140,33 @@ final class GameOptionsHeaderView: NSView {
 
             eyebrowLabel.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: 1),
             eyebrowLabel.leadingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 18),
-            eyebrowLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -14),
+            eyebrowLabel.trailingAnchor.constraint(lessThanOrEqualTo: profilePill.leadingAnchor, constant: -12),
 
             titleLabel.topAnchor.constraint(equalTo: eyebrowLabel.bottomAnchor, constant: 3),
             titleLabel.leadingAnchor.constraint(equalTo: eyebrowLabel.leadingAnchor),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -14),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: profilePill.leadingAnchor, constant: -12),
 
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
             subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
             subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -14),
+
+            profilePill.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -14),
+            profilePill.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
+            pillH,
+
+            profileAvatarContainer.leadingAnchor.constraint(equalTo: profilePill.leadingAnchor, constant: 5),
+            profileAvatarContainer.centerYAnchor.constraint(equalTo: profilePill.centerYAnchor),
+            dotW,
+            dotH,
+
+            profileAvatarView.leadingAnchor.constraint(equalTo: profileAvatarContainer.leadingAnchor, constant: 3),
+            profileAvatarView.trailingAnchor.constraint(equalTo: profileAvatarContainer.trailingAnchor, constant: -3),
+            profileAvatarView.topAnchor.constraint(equalTo: profileAvatarContainer.topAnchor, constant: 3),
+            profileAvatarView.bottomAnchor.constraint(equalTo: profileAvatarContainer.bottomAnchor, constant: -3),
+
+            profileLabel.leadingAnchor.constraint(equalTo: profileAvatarContainer.trailingAnchor, constant: 8),
+            profileLabel.trailingAnchor.constraint(equalTo: profilePill.trailingAnchor, constant: -14),
+            profileLabel.centerYAnchor.constraint(equalTo: profilePill.centerYAnchor),
 
             closeButton.topAnchor.constraint(equalTo: topAnchor, constant: 20),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
@@ -121,10 +186,22 @@ final class GameOptionsHeaderView: NSView {
         iconHeightConstraint?.constant = round(72 * scale)
         iconContainer.layer?.cornerRadius = round(18 * scale)
         iconContainer.layer?.borderWidth = max(1.5, round(2 * scale))
+        iconContainer.layer?.shadowRadius = round(10 * scale)
+        iconContainer.layer?.shadowOffset = CGSize(width: 0, height: -round(3 * scale))
         iconView.layer?.cornerRadius = round(16 * scale)
         eyebrowLabel.font = .systemFont(ofSize: round(12 * scale), weight: .semibold)
         titleLabel.font = .systemFont(ofSize: round(23 * scale), weight: .bold)
         subtitleLabel.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        profileLabel.font = .systemFont(ofSize: round(15 * scale), weight: .semibold)
+        pillHeightConstraint?.constant = round(36 * scale)
+        profilePill.layer?.cornerRadius = round(18 * scale)
+        profilePill.layer?.borderWidth = max(1, round(1.5 * scale * 2) / 2)
+        let avatarSize = round(26 * scale)
+        for constraint in avatarSizeConstraints {
+            constraint.constant = avatarSize
+        }
+        profileAvatarContainer.layer?.cornerRadius = avatarSize / 2
+        profileAvatarContainer.layer?.borderWidth = max(1, round(1.5 * scale * 2) / 2)
         dividerHeightConstraint?.constant = max(1, round(scale))
         closeButton.updateScale(scale)
         for constraint in constraints {
@@ -138,6 +215,8 @@ final class GameOptionsHeaderView: NSView {
                 constraint.constant = round(3 * scale)
             } else if constraint.firstItem === subtitleLabel, constraint.firstAttribute == .top {
                 constraint.constant = round(4 * scale)
+            } else if constraint.firstItem === profilePill, constraint.firstAttribute == .trailing {
+                constraint.constant = -round(12 * scale)
             } else if constraint.firstItem === closeButton, constraint.firstAttribute == .top {
                 constraint.constant = round(20 * scale)
             } else if constraint.firstItem === closeButton, constraint.firstAttribute == .trailing {
@@ -152,11 +231,29 @@ final class GameOptionsHeaderView: NSView {
         }
     }
 
-    func configure(title: String, icon: NSImage?, subtitle: String, profileName: String? = nil) {
-        if let profileName, !profileName.isEmpty {
-            eyebrowLabel.stringValue = "GAME OPTIONS  ·  \(profileName.uppercased())"
+    func configure(
+        title: String,
+        icon: NSImage?,
+        subtitle: String,
+        profileName: String? = nil,
+        profile: PlayerProfile? = nil
+    ) {
+        eyebrowLabel.stringValue = "GAME OPTIONS"
+        let displayName = profile?.name ?? profileName
+        if let displayName, !displayName.isEmpty {
+            profileLabel.stringValue = displayName
+            if let profile {
+                profileAvatarView.image = NSImage(named: profile.avatar.assetName)
+                profileAvatarContainer.layer?.borderColor = profile.accentColor.nsColor.withAlphaComponent(0.90).cgColor
+                profileAvatarContainer.isHidden = false
+            } else {
+                profileAvatarView.image = NSImage(systemSymbolName: "person.fill", accessibilityDescription: nil)
+                profileAvatarContainer.layer?.borderColor = Theme.subtleBorder.cgColor
+                profileAvatarContainer.isHidden = false
+            }
+            profilePill.isHidden = false
         } else {
-            eyebrowLabel.stringValue = "GAME OPTIONS"
+            profilePill.isHidden = true
         }
         titleLabel.stringValue = title
         subtitleLabel.stringValue = subtitle
@@ -168,14 +265,12 @@ final class GameOptionsHeaderView: NSView {
         if let ver = store.version, !ver.isEmpty {
             parts.append("Ver. \(ver)")
         }
-        if !store.game.titleID.isEmpty {
-            parts.append(store.game.titleID)
-        } else if !store.game.bundleID.isEmpty {
-            parts.append(store.game.bundleID)
-        }
         let modCount = store.modifiedCount()
         if modCount > 0 {
-            parts.append("\(modCount) modified")
+            let noun = modCount == 1 ? "custom setting" : "custom settings"
+            parts.append("\(modCount) \(noun)")
+        } else if parts.isEmpty {
+            parts.append("Default settings")
         }
         subtitleLabel.stringValue = parts.joined(separator: "  ·  ")
     }

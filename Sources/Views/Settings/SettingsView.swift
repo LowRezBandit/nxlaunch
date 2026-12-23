@@ -5,8 +5,9 @@ import QuartzCore
 final class SettingsView: NSView {
     enum Tab: Int, CaseIterable {
         case library
-        case appearance
+        case saves
         case video
+        case appearance
         case controllers
     }
 
@@ -15,29 +16,24 @@ final class SettingsView: NSView {
         case onlyNxnative
         case onlineMetadata
         case rescanLibrary
-        case saveBackupDir
-        case manageSaveData
         case showStartupProfilePicker
-        case fullscreen
         case backgroundStyle
         case heroBackdrop
         case screensaverTimeout
         case screensaverStyle
         case keepScreenAwake
-        case returnChordMode
-        case pauseGameInBackground
-        case soundsEnabled
         case hapticsEnabled
         case showBatteryPercentage
+        case returnChordMode
+        case pauseGameInBackground
 
         var tab: Tab {
             switch self {
-            case .gamesDir, .onlyNxnative, .onlineMetadata, .rescanLibrary, .saveBackupDir, .manageSaveData,
-                 .showStartupProfilePicker:
+            case .gamesDir, .onlyNxnative, .onlineMetadata, .rescanLibrary, .showStartupProfilePicker:
                 .library
-            case .fullscreen, .backgroundStyle, .heroBackdrop, .screensaverTimeout, .screensaverStyle, .keepScreenAwake:
+            case .backgroundStyle, .heroBackdrop, .screensaverTimeout, .screensaverStyle, .keepScreenAwake:
                 .appearance
-            case .returnChordMode, .pauseGameInBackground, .soundsEnabled, .hapticsEnabled, .showBatteryPercentage:
+            case .hapticsEnabled, .showBatteryPercentage, .returnChordMode, .pauseGameInBackground:
                 .controllers
             }
         }
@@ -46,7 +42,8 @@ final class SettingsView: NSView {
     var onConfigChanged: ((LauncherConfig, Bool) -> Void)?
     var onChooseCustomFolder: (() -> Void)?
     var onChooseBackupFolder: (() -> Void)?
-    var onManageSaveData: (() -> Void)?
+    var onRevealInFinder: ((URL) -> Void)?
+    var onToast: ((_ message: String, _ symbol: String) -> Void)?
     var onRescanLibrary: (() -> Void)?
     var onPreviewScreensaver: (() -> Void)?
     var onClose: (() -> Void)?
@@ -66,11 +63,13 @@ final class SettingsView: NSView {
     private let controllersStack = SettingsView.makeTabStack()
     private let hintsStack = NSStackView()
     private let tabBar = NSStackView()
-    private let libraryTabButton = TabButtonView(title: "Library", minWidth: 140)
-    private let appearanceTabButton = TabButtonView(title: "Appearance", minWidth: 140)
-    private let videoTabButton = TabButtonView(title: "Video & Sound", minWidth: 140)
-    private let controllersTabButton = TabButtonView(title: "Controllers", minWidth: 140)
+    private let libraryTabButton = TabButtonView(title: "Library", minWidth: 120)
+    private let savesTabButton = TabButtonView(title: "Save Data", minWidth: 126)
+    private let videoTabButton = TabButtonView(title: "Display & Audio", minWidth: 152)
+    private let appearanceTabButton = TabButtonView(title: "Appearance", minWidth: 128)
+    private let controllersTabButton = TabButtonView(title: "Controls", minWidth: 120)
     private let confirmView = DisplayConfirmView()
+    let saveDataTabView = SaveDataTabView()
     let videoOptionsView = VideoOptionsView()
     private(set) var activeTab: Tab = .library
 
@@ -91,11 +90,10 @@ final class SettingsView: NSView {
     private var selectedRow = 0
     private var mouseGuard = MouseJitterGuard()
     var isBackupFolderRowSelected: Bool {
-        selectedRow == Row.saveBackupDir.rawValue
+        activeTab == .saves && saveDataTabView.isBackupFolderRowSelected
     }
 
     private var lastCustomGamesDir: String?
-    private var lastCustomBackupDir: String?
     private var config = LauncherConfig.defaultConfig
     private var lastControllerStatus: ControllerStatus?
 
@@ -161,6 +159,7 @@ final class SettingsView: NSView {
         scrollContent.addSubview(controllersStack)
 
         setupTabBar()
+        setupSaveDataTab()
         setupVideoOptions()
         buildSectionRows()
         activateLayoutConstraints()
@@ -177,20 +176,42 @@ final class SettingsView: NSView {
         tabBar.alignment = .centerY
         tabBar.translatesAutoresizingMaskIntoConstraints = false
         tabBar.addArrangedSubview(libraryTabButton)
-        tabBar.addArrangedSubview(appearanceTabButton)
+        tabBar.addArrangedSubview(savesTabButton)
         tabBar.addArrangedSubview(videoTabButton)
+        tabBar.addArrangedSubview(appearanceTabButton)
         tabBar.addArrangedSubview(controllersTabButton)
         libraryTabButton.onClick = { [weak self] in self?.selectTab(.library) }
-        appearanceTabButton.onClick = { [weak self] in self?.selectTab(.appearance) }
+        savesTabButton.onClick = { [weak self] in self?.selectTab(.saves) }
         videoTabButton.onClick = { [weak self] in self?.selectTab(.video) }
+        appearanceTabButton.onClick = { [weak self] in self?.selectTab(.appearance) }
         controllersTabButton.onClick = { [weak self] in self?.selectTab(.controllers) }
         card.addSubview(tabBar)
+    }
+
+    private func setupSaveDataTab() {
+        saveDataTabView.isHidden = true
+        saveDataTabView.onChooseBackupFolder = { [weak self] in self?.onChooseBackupFolder?() }
+        saveDataTabView.onBackupFolderChanged = { [weak self] path in
+            guard let self else { return }
+            config.saveBackupDir = path
+            onConfigChanged?(config, false)
+        }
+        saveDataTabView.onRevealInFinder = { [weak self] url in self?.onRevealInFinder?(url) }
+        saveDataTabView.onToast = { [weak self] msg, sym in self?.onToast?(msg, sym) }
+        saveDataTabView.onHintsChanged = { [weak self] in self?.updateHintsIfPossible() }
+        scrollContent.addSubview(saveDataTabView)
     }
 
     private func setupVideoOptions() {
         videoOptionsView.isHidden = true
         videoOptionsView.onHintsChanged = { [weak self] in
             self?.updateHintsIfPossible()
+        }
+        videoOptionsView.onToggleFullscreen = { [weak self] in
+            self?.toggleFullscreen()
+        }
+        videoOptionsView.onToggleUISounds = { [weak self] in
+            self?.toggleUISounds()
         }
         videoOptionsView.onToggleRestoreOnQuit = { [weak self] in
             self?.toggleRestoreDisplayOnQuit()
@@ -306,7 +327,7 @@ final class SettingsView: NSView {
             hintsBot,
         ])
 
-        for contentView in [libraryStack, appearanceStack, controllersStack, videoOptionsView] as [NSView] {
+        for contentView in [libraryStack, saveDataTabView, appearanceStack, controllersStack, videoOptionsView] as [NSView] {
             NSLayoutConstraint.activate([
                 contentView.topAnchor.constraint(equalTo: scrollContent.topAnchor),
                 contentView.leadingAnchor.constraint(equalTo: scrollContent.leadingAnchor),
@@ -327,7 +348,7 @@ final class SettingsView: NSView {
 
     private func stack(for tab: Tab) -> NSStackView {
         switch tab {
-        case .library, .video: libraryStack
+        case .library, .saves, .video: libraryStack
         case .appearance: appearanceStack
         case .controllers: controllersStack
         }
@@ -374,18 +395,26 @@ final class SettingsView: NSView {
         rowViews.forEach { $0.clearHover() }
 
         libraryStack.isHidden = tab != .library
+        saveDataTabView.isHidden = tab != .saves
         appearanceStack.isHidden = tab != .appearance
         videoOptionsView.isHidden = tab != .video
         controllersStack.isHidden = tab != .controllers
 
         libraryTabButton.setSelected(tab == .library)
+        savesTabButton.setSelected(tab == .saves)
         appearanceTabButton.setSelected(tab == .appearance)
         videoTabButton.setSelected(tab == .video)
         controllersTabButton.setSelected(tab == .controllers)
 
-        if tab == .video {
+        if tab == .saves {
+            videoOptionsView.deactivate()
+            saveDataTabView.configure(customBackupDir: config.saveBackupDir)
+            saveDataTabView.activate()
+        } else if tab == .video {
+            saveDataTabView.deactivate()
             videoOptionsView.activate()
         } else {
+            saveDataTabView.deactivate()
             videoOptionsView.deactivate()
             let tabRows = rows(for: tab)
             if let currentRow = Row(rawValue: selectedRow), currentRow.tab != tab, let first = tabRows.first {
@@ -397,11 +426,16 @@ final class SettingsView: NSView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
-    /// Handles B / Esc. Returns `true` when consumed (reverting a pending display change).
+    /// Handles B / Esc. Returns `true` when consumed (reverting a pending display change or stepping back in Save Data).
     func handleBack() -> Bool {
-        guard confirmView.isActive else { return false }
-        confirmView.cancel()
-        return true
+        if confirmView.isActive {
+            confirmView.cancel()
+            return true
+        }
+        if activeTab == .saves {
+            return saveDataTabView.handleBack()
+        }
+        return false
     }
 
     /// Called when macOS reports a display reconfiguration while Settings is visible.
@@ -413,6 +447,23 @@ final class SettingsView: NSView {
     func audioConfigurationDidChange() {
         guard !isHidden, activeTab == .video else { return }
         videoOptionsView.reloadAudio()
+    }
+
+    private func toggleFullscreen() {
+        config.fullscreen.toggle()
+        SoundFX.play(config.fullscreen ? .toggleOn : .toggleOff)
+        Haptics.play(.tick)
+        videoOptionsView.fullscreen = config.fullscreen
+        onConfigChanged?(config, false)
+    }
+
+    private func toggleUISounds() {
+        config.soundsEnabled.toggle()
+        SoundFX.isEnabled = config.soundsEnabled
+        SoundFX.play(config.soundsEnabled ? .toggleOn : .toggleOff)
+        Haptics.play(.tick)
+        videoOptionsView.soundsEnabled = config.soundsEnabled
+        onConfigChanged?(config, false)
     }
 
     private func toggleRestoreDisplayOnQuit() {
@@ -439,6 +490,7 @@ final class SettingsView: NSView {
             tabBar.spacing = round(10 * scale)
             tabBarTopConstraint?.constant = round(18 * scale)
             libraryTabButton.updateScale(scale)
+            savesTabButton.updateScale(scale)
             appearanceTabButton.updateScale(scale)
             videoTabButton.updateScale(scale)
             controllersTabButton.updateScale(scale)
@@ -457,6 +509,7 @@ final class SettingsView: NSView {
             for row in rowViews {
                 row.updateScale(scale)
             }
+            saveDataTabView.updateScale(scale)
             videoOptionsView.updateScale(scale)
             updateHintsIfPossible()
         }
@@ -477,6 +530,9 @@ final class SettingsView: NSView {
         mouseGuard.reset()
         rowViews.forEach { $0.clearHover() }
         refreshRows(animated: false)
+        saveDataTabView.invalidateCache()
+        videoOptionsView.fullscreen = config.fullscreen
+        videoOptionsView.soundsEnabled = config.soundsEnabled
         videoOptionsView.restoreOnQuit = config.restoreDisplayOnQuit
         videoOptionsView.resetSelection()
         applyTab(tab ?? initialRow.tab)
@@ -488,12 +544,17 @@ final class SettingsView: NSView {
         }
     }
 
+    func setSuspendedForChildModal(_ suspended: Bool) {
+        modalShell.setCardSuspended(suspended)
+    }
+
     func dismiss() {
         guard !isHidden else { return }
         // Closing Settings mid-countdown is treated as "Revert" (the safe choice).
         if confirmView.isActive {
             confirmView.cancel()
         }
+        saveDataTabView.deactivate()
         videoOptionsView.deactivate()
         modalShell.dismiss(from: self)
     }
@@ -501,6 +562,10 @@ final class SettingsView: NSView {
     func moveSelection(_ delta: Int) {
         if confirmView.isActive {
             confirmView.moveFocus()
+            return
+        }
+        if activeTab == .saves {
+            saveDataTabView.moveSelection(delta)
             return
         }
         if activeTab == .video {
@@ -534,30 +599,17 @@ final class SettingsView: NSView {
             }
             return
         }
+        if activeTab == .saves {
+            saveDataTabView.cycleCurrentRow(step: step, isRepeat: isRepeat)
+            updateHintsIfPossible()
+            return
+        }
         if activeTab == .video {
             videoOptionsView.cycleCurrentRow(step: step, isRepeat: isRepeat)
             updateHintsIfPossible()
             return
         }
-        guard let row = Row(rawValue: selectedRow) else { return }
-        if row == .saveBackupDir {
-            if config.saveBackupDir != nil {
-                lastCustomBackupDir = config.saveBackupDir
-                config.saveBackupDir = nil
-            } else if let prev = lastCustomBackupDir {
-                config.saveBackupDir = prev
-            } else {
-                SoundFX.play(.blocked)
-                Haptics.play(.bump)
-                return
-            }
-            SoundFX.play(.check)
-            Haptics.play(.tick)
-            refreshRows()
-            onConfigChanged?(config, false)
-            return
-        }
-        guard let result = SettingsConfigController.cycle(
+        guard let row = Row(rawValue: selectedRow), let result = SettingsConfigController.cycle(
             row: row,
             step: step,
             isRepeat: isRepeat,
@@ -576,6 +628,10 @@ final class SettingsView: NSView {
             confirmView.confirm()
             return
         }
+        if activeTab == .saves {
+            saveDataTabView.confirmCurrentRow()
+            return
+        }
         if activeTab == .video {
             videoOptionsView.confirmCurrentRow()
             return
@@ -586,14 +642,6 @@ final class SettingsView: NSView {
             SoundFX.play(.check)
             Haptics.play(.tick)
             onChooseCustomFolder?()
-        case .saveBackupDir:
-            SoundFX.play(.check)
-            Haptics.play(.tick)
-            onChooseBackupFolder?()
-        case .manageSaveData:
-            SoundFX.play(.open)
-            Haptics.play(.tick)
-            onManageSaveData?()
         case .rescanLibrary:
             SoundFX.play(.check)
             Haptics.play(.tick)
@@ -601,8 +649,8 @@ final class SettingsView: NSView {
         case .backgroundStyle:
             SoundFX.play(.check)
             Haptics.play(.tick)
-        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .fullscreen, .heroBackdrop,
-             .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
+        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
+             .keepScreenAwake, .hapticsEnabled:
             guard let result = SettingsConfigController.toggle(row: row, config: &config) else { return }
             SoundFX.play(result.sound)
             Haptics.play(result.sound == .blocked ? .bump : .tick)
@@ -642,7 +690,9 @@ final class SettingsView: NSView {
                 ),
             ]
         } else {
-            let confirmLabel = if activeTab == .video {
+            let confirmLabel = if activeTab == .saves {
+                saveDataTabView.confirmHintLabel
+            } else if activeTab == .video {
                 videoOptionsView.confirmHintLabel
             } else {
                 confirmLabel(for: Row(rawValue: selectedRow))
@@ -671,16 +721,14 @@ final class SettingsView: NSView {
 
     private func confirmLabel(for row: Row?) -> String {
         switch row {
-        case .onlyNxnative, .fullscreen, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
-             .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
+        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
+             .keepScreenAwake, .hapticsEnabled:
             "Toggle"
         case .rescanLibrary:
             "Rescan"
-        case .manageSaveData:
-            "Open"
         case .screensaverStyle:
             "Preview"
-        case .gamesDir, .saveBackupDir, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
+        case .gamesDir, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
              nil:
             "Cycle"
         }
@@ -695,12 +743,11 @@ final class SettingsView: NSView {
 
     func updateSaveBackupDir(_ path: String?) {
         if let path, !path.isEmpty {
-            lastCustomBackupDir = path
             config.saveBackupDir = path
         } else {
             config.saveBackupDir = nil
         }
-        refreshRows()
+        saveDataTabView.updateBackupFolder(path)
         onConfigChanged?(config, false)
     }
 
@@ -728,25 +775,6 @@ final class SettingsView: NSView {
         rowViews[Row.rescanLibrary.rawValue].configure(
             text: "Refresh Now", steppable: false, selected: selectedRow == Row.rescanLibrary.rawValue
         )
-        rowViews[Row.saveBackupDir.rawValue].configure(
-            text: SettingsConfigController.backupLocationLabel(for: config.saveBackupDir),
-            steppable: config.saveBackupDir != nil || lastCustomBackupDir != nil,
-            selected: selectedRow == Row.saveBackupDir.rawValue,
-            onStep: { [weak self] step in
-                self?.selectedRow = Row.saveBackupDir.rawValue
-                self?.cycleCurrentRow(step: step)
-            },
-            onBrowse: { [weak self] in
-                self?.selectedRow = Row.saveBackupDir.rawValue
-                self?.confirmCurrentRow()
-            }
-        )
-        rowViews[Row.manageSaveData.rawValue].configure(
-            text: "",
-            steppable: false,
-            showChevron: true,
-            selected: selectedRow == Row.manageSaveData.rawValue
-        )
         rowViews[Row.showStartupProfilePicker.rawValue].configure(
             isOn: config.showStartupProfilePicker,
             selected: selectedRow == Row.showStartupProfilePicker.rawValue,
@@ -768,9 +796,6 @@ final class SettingsView: NSView {
             animated: animated
         )
         rowViews[Row.pauseGameInBackground.rawValue].setEnabled(pauseAvailable)
-        rowViews[Row.fullscreen.rawValue].configure(
-            isOn: config.fullscreen, selected: selectedRow == Row.fullscreen.rawValue, animated: animated
-        )
         rowViews[Row.backgroundStyle.rawValue].configure(
             backgroundStyle: config.backgroundStyle,
             selected: selectedRow == Row.backgroundStyle.rawValue,
@@ -807,9 +832,6 @@ final class SettingsView: NSView {
         )
         rowViews[Row.keepScreenAwake.rawValue].configure(
             isOn: config.keepScreenAwake, selected: selectedRow == Row.keepScreenAwake.rawValue, animated: animated
-        )
-        rowViews[Row.soundsEnabled.rawValue].configure(
-            isOn: config.soundsEnabled, selected: selectedRow == Row.soundsEnabled.rawValue, animated: animated
         )
         rowViews[Row.hapticsEnabled.rawValue].configure(
             isOn: config.hapticsEnabled, selected: selectedRow == Row.hapticsEnabled.rawValue, animated: animated

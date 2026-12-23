@@ -10,28 +10,25 @@ enum SettingsConfigController {
     static let sections: [SectionSpec] = [
         SectionSpec(
             tab: .library,
-            header: "LIBRARY",
+            header: "GAME LIBRARY",
             items: [
                 "Games Folder",
-                "nxnative Games Only",
+                "Filter to nxnative Games",
                 "Online Game Info",
                 "Rescan Library",
-                "Save Backup Location",
-                "Manage Save Data",
             ]
         ),
         SectionSpec(
             tab: .library,
             header: "PROFILES",
             items: [
-                "Ask Who's Playing on Startup",
+                "Startup Profile Picker",
             ]
         ),
         SectionSpec(
             tab: .appearance,
-            header: "DISPLAY",
+            header: "THEME",
             items: [
-                "Fullscreen Mode",
                 "Background Theme",
                 "Backdrop Artwork",
             ]
@@ -40,26 +37,31 @@ enum SettingsConfigController {
             tab: .appearance,
             header: "SCREENSAVER",
             items: [
-                "Screensaver Timer",
-                "Screensaver Style",
-                "Prevent Display Sleep",
+                "Idle Timer",
+                "Style",
+            ]
+        ),
+        SectionSpec(
+            tab: .appearance,
+            header: "POWER",
+            items: [
+                "Keep Screen Awake",
+            ]
+        ),
+        SectionSpec(
+            tab: .controllers,
+            header: "CONTROLLER",
+            items: [
+                "Haptics",
+                "Battery Display",
             ]
         ),
         SectionSpec(
             tab: .controllers,
             header: "IN-GAME SWITCHER",
             items: [
-                "Quick-Return Button",
+                "Quick-Return Shortcut",
                 "Pause Game in Background",
-            ]
-        ),
-        SectionSpec(
-            tab: .controllers,
-            header: "CONTROLS & AUDIO",
-            items: [
-                "UI Sounds",
-                "Controller Haptics",
-                "Controller Battery Display",
             ]
         ),
     ]
@@ -108,7 +110,8 @@ enum SettingsConfigController {
         guard let trimmed = rawDir?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return "This Mac (Default)"
         }
-        return displayLabel(for: trimmed)
+        let status = GameSaveService.isCustomBackupFolderReachable(trimmed) ? "Connected" : "Disconnected"
+        return "\(displayLabel(for: trimmed)) · \(status)"
     }
 
     /// Applies a step cycle to `row`. Returns `(changed, needsRescan)` or `nil` if the row does not cycle.
@@ -135,8 +138,8 @@ enum SettingsConfigController {
             return (true, .check)
         case .rescanLibrary:
             return nil
-        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .fullscreen, .heroBackdrop,
-             .keepScreenAwake, .soundsEnabled, .hapticsEnabled:
+        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
+             .keepScreenAwake, .hapticsEnabled:
             return toggle(row: row, config: &config)
         case .showBatteryPercentage:
             config.batteryDisplayMode = config.batteryDisplayMode.cycled(by: step)
@@ -162,8 +165,6 @@ enum SettingsConfigController {
         case .screensaverStyle:
             config.screensaverStyle = config.screensaverStyle.cycled(by: step)
             return (false, .check)
-        case .saveBackupDir, .manageSaveData:
-            return nil
         }
     }
 
@@ -187,10 +188,6 @@ enum SettingsConfigController {
             }
             config.pauseGameInBackground.toggle()
             return (false, config.pauseGameInBackground ? .toggleOn : .toggleOff)
-        case .soundsEnabled:
-            config.soundsEnabled.toggle()
-            SoundFX.isEnabled = config.soundsEnabled
-            return (false, config.soundsEnabled ? .toggleOn : .toggleOff)
         case .hapticsEnabled:
             config.hapticsEnabled.toggle()
             Haptics.isEnabled = config.hapticsEnabled
@@ -201,10 +198,7 @@ enum SettingsConfigController {
         case .heroBackdrop:
             config.heroBackdropEnabled.toggle()
             return (false, config.heroBackdropEnabled ? .toggleOn : .toggleOff)
-        case .fullscreen:
-            config.fullscreen.toggle()
-            return (false, config.fullscreen ? .toggleOn : .toggleOff)
-        case .gamesDir, .saveBackupDir, .manageSaveData, .rescanLibrary, .returnChordMode, .backgroundStyle, .screensaverTimeout,
+        case .gamesDir, .rescanLibrary, .returnChordMode, .backgroundStyle, .screensaverTimeout,
              .screensaverStyle, .showBatteryPercentage:
             return nil
         }

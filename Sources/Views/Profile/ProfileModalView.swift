@@ -255,6 +255,10 @@ final class ProfileModalView: NSView {
         modalShell.present(in: self)
     }
 
+    func setSuspendedForChildModal(_ suspended: Bool) {
+        modalShell.setCardSuspended(suspended)
+    }
+
     func dismiss() {
         slotDiscoveryTask?.cancel()
         slotDiscoveryTask = nil

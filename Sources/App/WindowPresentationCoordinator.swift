@@ -1,7 +1,9 @@
 import AppKit
+import OSLog
 
 @MainActor
 final class WindowPresentationCoordinator {
+    private static let logger = Logger(subsystem: "com.nxnative.launch", category: "WindowPresentation")
     private var windowedFrame: NSRect?
     private let launcherWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
 
@@ -50,13 +52,23 @@ final class WindowPresentationCoordinator {
                 NSApp.presentationOptions = [.hideDock, .hideMenuBar]
             }
             if let screen = window.screen ?? NSScreen.main {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                window.setFrame(screen.frame, display: false)
-                window.contentView?.needsLayout = true
-                window.contentView?.layoutSubtreeIfNeeded()
-                CATransaction.commit()
-                window.displayIfNeeded()
+                let targetFrame = screen.frame
+                let needsFrameSync = abs(window.frame.origin.x - targetFrame.origin.x) > 0.5
+                    || abs(window.frame.origin.y - targetFrame.origin.y) > 0.5
+                    || abs(window.frame.width - targetFrame.width) > 0.5
+                    || abs(window.frame.height - targetFrame.height) > 0.5
+                if needsFrameSync {
+                    Self.logger.info(
+                        "Syncing fullscreen window frame from \(String(describing: window.frame), privacy: .public) to \(String(describing: targetFrame), privacy: .public)"
+                    )
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    window.setFrame(targetFrame, display: true)
+                    window.contentView?.needsLayout = true
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    CATransaction.commit()
+                    window.displayIfNeeded()
+                }
             }
             window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)

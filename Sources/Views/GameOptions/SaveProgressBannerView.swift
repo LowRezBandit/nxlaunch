@@ -6,7 +6,19 @@ final class SaveProgressBannerView: NSView {
     private let spinner = NSProgressIndicator()
     private let label = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
+
     private var heightConstraint: NSLayoutConstraint?
+    private var spinnerLeadingConstraint: NSLayoutConstraint?
+    private var spinnerTopConstraint: NSLayoutConstraint?
+    private var spinnerWidthConstraint: NSLayoutConstraint?
+    private var spinnerHeightConstraint: NSLayoutConstraint?
+    private var labelLeadingConstraint: NSLayoutConstraint?
+    private var labelTrailingConstraint: NSLayoutConstraint?
+    private var barLeadingConstraint: NSLayoutConstraint?
+    private var barTrailingConstraint: NSLayoutConstraint?
+    private var barTopConstraint: NSLayoutConstraint?
+    private var barBottomConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -53,30 +65,73 @@ final class SaveProgressBannerView: NSView {
         addSubview(bar)
 
         let hC = heightAnchor.constraint(equalToConstant: 52)
+        let sLead = spinner.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14)
+        let sTop = spinner.topAnchor.constraint(equalTo: topAnchor, constant: 10)
+        let sWidth = spinner.widthAnchor.constraint(equalToConstant: 16)
+        let sHeight = spinner.heightAnchor.constraint(equalToConstant: 16)
+        let lLead = label.leadingAnchor.constraint(equalTo: spinner.trailingAnchor, constant: 10)
+        let lTrail = label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14)
+        let bLead = bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14)
+        let bTrail = bar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14)
+        let bTop = bar.topAnchor.constraint(equalTo: spinner.bottomAnchor, constant: 8)
+        let bBottom = bar.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -8)
+
         heightConstraint = hC
+        spinnerLeadingConstraint = sLead
+        spinnerTopConstraint = sTop
+        spinnerWidthConstraint = sWidth
+        spinnerHeightConstraint = sHeight
+        labelLeadingConstraint = lLead
+        labelTrailingConstraint = lTrail
+        barLeadingConstraint = bLead
+        barTrailingConstraint = bTrail
+        barTopConstraint = bTop
+        barBottomConstraint = bBottom
+
         NSLayoutConstraint.activate([
             hC,
-
-            spinner.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            spinner.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            spinner.widthAnchor.constraint(equalToConstant: 16),
-            spinner.heightAnchor.constraint(equalToConstant: 16),
-
-            label.leadingAnchor.constraint(equalTo: spinner.trailingAnchor, constant: 10),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            sLead,
+            sTop,
+            sWidth,
+            sHeight,
+            lLead,
+            lTrail,
             label.centerYAnchor.constraint(equalTo: spinner.centerYAnchor),
-
-            bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            bar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            bar.topAnchor.constraint(equalTo: spinner.bottomAnchor, constant: 8),
-            bar.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -8),
+            bLead,
+            bTrail,
+            bTop,
+            bBottom,
         ])
     }
 
     func updateScale(_ scale: CGFloat) {
-        heightConstraint?.constant = round(52 * scale)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        let horizontalPad = round(14 * scale)
+        let spinnerSize = round(16 * scale)
+        let controlSize: NSControl.ControlSize = scale >= 1.75 ? .large : (scale >= 1.25 ? .regular : .small)
+
+        heightConstraint?.constant = round(56 * scale)
         layer?.cornerRadius = round(10 * scale)
+        layer?.borderWidth = max(1, round(scale * 2) / 2)
+
+        spinner.controlSize = controlSize
+        bar.controlSize = controlSize
+
+        spinnerLeadingConstraint?.constant = horizontalPad
+        spinnerTopConstraint?.constant = round(11 * scale)
+        spinnerWidthConstraint?.constant = spinnerSize
+        spinnerHeightConstraint?.constant = spinnerSize
+
         label.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        labelLeadingConstraint?.constant = round(10 * scale)
+        labelTrailingConstraint?.constant = -horizontalPad
+
+        barLeadingConstraint?.constant = horizontalPad
+        barTrailingConstraint?.constant = -horizontalPad
+        barTopConstraint?.constant = round(8 * scale)
+        barBottomConstraint?.constant = -round(9 * scale)
     }
 
     func showIndeterminate(_ message: String) {

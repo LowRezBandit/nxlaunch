@@ -1,16 +1,18 @@
 import AppKit
 
-/// "Video & Sound" settings tab: resolution, refresh rate, HDR, and audio output device.
+/// "Display & Audio" settings tab: fullscreen, resolution, refresh rate, HDR, audio output, and UI sounds.
 ///
 /// Left/Right on Resolution / Refresh Rate / Output Device only stages a pending change;
 /// A / Return applies it and asks the host (via `onRequestConfirmation`) to run the
 /// keep-or-revert countdown.
 final class VideoOptionsView: NSView {
     enum Row: Int, CaseIterable {
+        case fullscreen
         case resolution
         case refreshRate
         case hdr
         case soundOutput
+        case uiSounds
         case restoreOnQuit
         case revertNow
     }
@@ -30,6 +32,8 @@ final class VideoOptionsView: NSView {
         set { controller.screenProvider = newValue }
     }
 
+    var onToggleFullscreen: (() -> Void)?
+    var onToggleUISounds: (() -> Void)?
     var onToggleRestoreOnQuit: (() -> Void)?
 
     var onDisplayPreferenceConfirmed: ((SavedDisplayPreference) -> Void)? {
@@ -55,6 +59,14 @@ final class VideoOptionsView: NSView {
 
     var onHintsChanged: (() -> Void)? {
         didSet { controller.onHintsChanged = onHintsChanged }
+    }
+
+    var fullscreen = true {
+        didSet { refreshRows(animated: true) }
+    }
+
+    var soundsEnabled = true {
+        didSet { refreshRows(animated: true) }
     }
 
     var restoreOnQuit = true {
@@ -109,12 +121,14 @@ final class VideoOptionsView: NSView {
         stack.setCustomSpacing(18, after: infoLabel)
 
         let sections: [(header: String, rows: [(Row, String)])] = [
-            ("DISPLAY MODE", [(.resolution, "Resolution"), (.refreshRate, "Refresh Rate")]),
-            ("HDR", [(.hdr, "High Dynamic Range")]),
-            ("SOUND OUTPUT", [(.soundOutput, "Output Device")]),
             (
-                "DESKTOP SAFETY",
-                [(.restoreOnQuit, "Restore Desktop Settings on Quit"), (.revertNow, "Revert to Desktop Settings")]
+                "DISPLAY",
+                [(.fullscreen, "Fullscreen Mode"), (.resolution, "Resolution"), (.refreshRate, "Refresh Rate"), (.hdr, "HDR")]
+            ),
+            ("AUDIO", [(.soundOutput, "Output Device"), (.uiSounds, "UI Sounds")]),
+            (
+                "SAFETY",
+                [(.restoreOnQuit, "Restore Display on Quit"), (.revertNow, "Revert to Desktop Settings")]
             ),
         ]
 
@@ -249,7 +263,7 @@ final class VideoOptionsView: NSView {
             controller.stageRefreshRate(step: step)
         case .soundOutput:
             controller.stageSoundOutput(step: step)
-        case .hdr, .restoreOnQuit:
+        case .fullscreen, .hdr, .uiSounds, .restoreOnQuit:
             guard !isRepeat else { return }
             confirmCurrentRow()
         case .revertNow:
@@ -260,10 +274,14 @@ final class VideoOptionsView: NSView {
     func confirmCurrentRow() {
         guard let row = Row(rawValue: selectedRow) else { return }
         switch row {
+        case .fullscreen:
+            onToggleFullscreen?()
         case .resolution, .refreshRate, .soundOutput:
             controller.applyPendingChanges(from: row)
         case .hdr:
             controller.toggleHDR()
+        case .uiSounds:
+            onToggleUISounds?()
         case .restoreOnQuit:
             onToggleRestoreOnQuit?()
         case .revertNow:
@@ -307,20 +325,26 @@ final class VideoOptionsView: NSView {
         case .loaded: "Unknown"
         }
         let effective = controller.effectiveOption
-        let pendingMarker = controller.pendingOption != nil ? "• " : ""
+        let pendingSuffix = controller.pendingOption != nil ? "  (Press A to Apply)" : ""
+
+        let fullscreenRow = rowViews[Row.fullscreen.rawValue]
+        fullscreenRow.configure(
+            isOn: fullscreen, selected: selectedRow == Row.fullscreen.rawValue, animated: animated
+        )
+        fullscreenRow.setEnabled(true)
 
         configureStepRow(
             .resolution,
             text: activity == .resolution
                 ? "Applying…"
-                : effective.map { pendingMarker + $0.resolution.consoleLabel } ?? placeholder,
+                : effective.map { ($0.resolution.consoleLabel) + pendingSuffix } ?? placeholder,
             enabled: state != nil && !busy
         )
         configureStepRow(
             .refreshRate,
             text: activity == .refreshRate
                 ? "Applying…"
-                : effective.map { pendingMarker + $0.refreshLabel } ?? placeholder,
+                : effective.map { ($0.refreshLabel) + pendingSuffix } ?? placeholder,
             enabled: state != nil && !busy
         )
 
@@ -342,11 +366,11 @@ final class VideoOptionsView: NSView {
         let audioState = controller.audioState
         let pendingAudioDevice = controller.pendingAudioDevice
         let effectiveAudio = pendingAudioDevice ?? audioState?.currentDevice
-        let audioMarker = pendingAudioDevice != nil ? "• " : ""
+        let audioSuffix = pendingAudioDevice != nil ? "  (Press A to Apply)" : ""
         let audioText: String = if activity == .soundOutput {
             "Applying…"
         } else if let effectiveAudio {
-            audioMarker + effectiveAudio.name
+            effectiveAudio.name + audioSuffix
         } else if audioState == nil {
             "Loading…"
         } else {
@@ -357,6 +381,12 @@ final class VideoOptionsView: NSView {
             text: audioText,
             enabled: !(audioState?.devices.isEmpty ?? true) && !busy
         )
+
+        let soundsRow = rowViews[Row.uiSounds.rawValue]
+        soundsRow.configure(
+            isOn: soundsEnabled, selected: selectedRow == Row.uiSounds.rawValue, animated: animated
+        )
+        soundsRow.setEnabled(true)
 
         let restoreRow = rowViews[Row.restoreOnQuit.rawValue]
         restoreRow.configure(

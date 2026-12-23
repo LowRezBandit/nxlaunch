@@ -86,7 +86,10 @@ enum SaveDataSectionBuilder {
             ]))
         }
 
-        let gameRows = library.games.map { entry -> RowItem in
+        let sortedGames = library.games.sorted {
+            $0.game.title.localizedCaseInsensitiveCompare($1.game.title) == .orderedAscending
+        }
+        let gameRows = sortedGames.map { entry -> RowItem in
             let summary = SlotSaveSummary(
                 slot: entry.slot,
                 profileName: profile.name,
@@ -120,11 +123,13 @@ enum SaveDataSectionBuilder {
 
     static func slotActionSections(
         context: SlotContext,
+        backups: [SaveBackupEntry],
         onBackup: @escaping () -> Void,
-        onRestore: @escaping () -> Void,
         onCopy: @escaping () -> Void,
-        onReveal: @escaping () -> Void
+        onReveal: @escaping () -> Void,
+        onSelectBackup: @escaping (SaveBackupEntry) -> Void
     ) -> [Section] {
+        var sections: [Section] = []
         var rows: [RowItem] = []
         if context.summary.exists {
             rows.append(RowItem(
@@ -134,21 +139,9 @@ enum SaveDataSectionBuilder {
                 artwork: .symbol("externaldrive.badge.plus", tint: Theme.nxWhite),
                 showChevron: false,
                 accent: true,
-                note: "Saves to your Backup Location (Settings → Library → Save Backup Location).",
+                note: "Saves to your Backup Location (Settings → Library → Backup Location).",
                 onActivate: onBackup
             ))
-        }
-        rows.append(RowItem(
-            title: "Restore from Backup…",
-            subtitle: "Restore a previous backup you saved",
-            badge: backupBadge(context.summary.backupCount),
-            artwork: .symbol("arrow.counterclockwise", tint: Theme.nxWhite),
-            showChevron: true,
-            accent: false,
-            note: "Restoring always backs up your active save first so you can undo if needed.",
-            onActivate: onRestore
-        ))
-        if context.summary.exists {
             rows.append(RowItem(
                 title: "Copy to Another Player…",
                 subtitle: "Clone this save into another player slot (1–8)",
@@ -170,26 +163,32 @@ enum SaveDataSectionBuilder {
                 onActivate: onReveal
             ))
         }
-        return [Section(title: "ACTIONS", items: rows)]
-    }
-
-    static func backupListSections(
-        entries: [SaveBackupEntry],
-        onSelectEntry: @escaping (SaveBackupEntry) -> Void
-    ) -> [Section] {
-        let rows = entries.map { entry in
-            RowItem(
-                title: entry.displayType,
-                subtitle: "\(GameSaveService.formattedRelativeDate(entry.createdAt)) · \(entry.displayLocation)",
-                badge: GameSaveService.formattedByteCount(entry.byteSize),
-                artwork: .symbol("clock.arrow.circlepath", tint: Theme.nxWhite),
-                showChevron: true,
-                accent: false,
-                note: "Select to confirm restoring this backup. Your active save will be backed up first.",
-                onActivate: { onSelectEntry(entry) }
-            )
+        if !rows.isEmpty {
+            sections.append(Section(title: "ACTIONS", items: rows))
         }
-        return [Section(title: "YOUR BACKUPS", items: rows)]
+        if !backups.isEmpty {
+            let dateTimeFormatter = DateFormatter()
+            dateTimeFormatter.dateStyle = .medium
+            dateTimeFormatter.timeStyle = .short
+            let backupRows = backups.enumerated().map { index, entry in
+                let isLatest = index == 0 || entry.label.lowercased() == "latest"
+                let timestamp = dateTimeFormatter.string(from: entry.createdAt)
+                let size = GameSaveService.formattedByteCount(entry.byteSize)
+                return RowItem(
+                    title: timestamp,
+                    subtitle: size,
+                    badge: isLatest ? "Latest" : nil,
+                    artwork: .symbol("clock.arrow.circlepath", tint: Theme.nxWhite),
+                    showChevron: true,
+                    accent: isLatest,
+                    note: "Select to confirm restoring this backup. Your active save will be backed up first.",
+                    onActivate: { onSelectBackup(entry) }
+                )
+            }
+            let title = backups.count == 1 ? "BACKUP (1)" : "BACKUPS (\(backups.count))"
+            sections.append(Section(title: title, items: backupRows))
+        }
+        return sections
     }
 
     static func allPlayersSections(

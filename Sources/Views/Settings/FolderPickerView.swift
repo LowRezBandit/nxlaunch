@@ -267,6 +267,10 @@ final class FolderPickerView: NSView {
         modalShell.present(in: self)
     }
 
+    func setScrimVisible(_ visible: Bool) {
+        modalShell.setScrimVisible(visible)
+    }
+
     func dismiss() {
         loadTask?.cancel()
         modalShell.dismiss(from: self)

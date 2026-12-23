@@ -18,6 +18,7 @@ final class ModalCardOverlayView: NSView {
     }
 
     private var animationGeneration = 0
+    private let baseScrimAlpha: CGFloat
     private let baseCardCornerRadius: CGFloat
     private var currentScale: CGFloat = 1.0
 
@@ -26,6 +27,7 @@ final class ModalCardOverlayView: NSView {
         cardCornerRadius: CGFloat = 24,
         dismissOnBackdropClick: Bool = true
     ) {
+        baseScrimAlpha = scrimAlpha
         baseCardCornerRadius = cardCornerRadius
         self.dismissOnBackdropClick = dismissOnBackdropClick
         super.init(frame: .zero)
@@ -91,6 +93,53 @@ final class ModalCardOverlayView: NSView {
         ])
     }
 
+    /// Shows or hides the backdrop scrim (used to avoid double-scrim darkening when stacked over another modal).
+    func setScrimVisible(_ visible: Bool) {
+        scrim.layer?.backgroundColor = NSColor(white: 0, alpha: visible ? baseScrimAlpha : 0).cgColor
+    }
+
+    /// Fades and subtly shrinks only the card when a child modal takes over this shell's scrim.
+    func setCardSuspended(_ suspended: Bool) {
+        let targetOpacity: Float = suspended ? 0 : 1
+        let targetTransform: CATransform3D = suspended
+            ? scaledCardTransform(scale: 0.96)
+            : CATransform3DIdentity
+        guard let layer = card.layer else { return }
+        let startOpacity = layer.presentation()?.opacity ?? layer.opacity
+        let startTransform = layer.presentation()?.transform ?? layer.transform
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = targetOpacity
+        layer.transform = targetTransform
+        CATransaction.commit()
+
+        let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+        layer.animateKeyPath(
+            "opacity",
+            from: startOpacity,
+            to: targetOpacity,
+            duration: suspended ? 0.14 : 0.18,
+            timing: timing
+        )
+        layer.animateKeyPath(
+            "transform",
+            from: NSValue(caTransform3D: startTransform),
+            to: NSValue(caTransform3D: targetTransform),
+            duration: suspended ? 0.14 : 0.20,
+            timing: timing
+        )
+    }
+
+    private func scaledCardTransform(scale: CGFloat) -> CATransform3D {
+        let size = card.bounds.size
+        let affine = CGAffineTransform(
+            translationX: size.width * (1 - scale) / 2,
+            y: size.height * (1 - scale) / 2
+        ).scaledBy(x: scale, y: scale)
+        return CATransform3DMakeAffineTransform(affine)
+    }
+
     /// Presents `host` with the standard fade + `0.94 -> 1.0` card scale-in animation.
     func present(in host: NSView, animated: Bool = true) {
         animationGeneration += 1
@@ -98,6 +147,7 @@ final class ModalCardOverlayView: NSView {
         host.isHidden = false
         host.layoutSubtreeIfNeeded()
 
+        card.layer?.opacity = 1
         card.layer?.setAffineTransform(.identity)
         guard animated else { return }
 

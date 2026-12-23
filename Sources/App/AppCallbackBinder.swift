@@ -185,7 +185,12 @@ enum AppCallbackBinder {
         }
         settingsView.onChooseCustomFolder = { hooks.onSetFolderPickerOpen(true) }
         settingsView.onChooseBackupFolder = { hooks.onSetFolderPickerOpen(true) }
-        settingsView.onManageSaveData = { hooks.onOpenSavesForAllPlayers() }
+        settingsView.onRevealInFinder = { url in
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+        settingsView.onToast = { message, symbol in
+            hooks.launcherView().showToast(message, symbol: symbol, style: .success)
+        }
         settingsView.onPreviewScreensaver = {
             hooks.onSetReturnToSettingsAfterScreensaver(true)
             hooks.onSetSettingsOpen(false)
