@@ -23,39 +23,43 @@ enum LauncherGridLayout {
         area: NSSize,
         cardCount: Int,
         gridLayout: GridLayout,
-        isPaginated: Bool
+        isPaginated: Bool,
+        scale: CGFloat = 1.0
     ) -> LauncherGridMetrics {
-        let hGap: CGFloat = 20
-        let vGap: CGFloat = 12
+        let hGap = round(20 * scale)
+        let vGap = round(12 * scale)
+        let scaledGridPadX = round(gridPadX * scale)
+        let scaledGridPadY = round(gridPadY * scale)
+        let scaledHeroPadX = round(heroPadX * scale)
         let columns = gridLayout.columns
         let visibleRows = gridLayout.visibleRows
 
         if gridLayout.isShelf {
             let visibleCount: CGFloat = 6
-            let availW = max(480, area.width - heroPadX * 2)
+            let availW = max(480 * scale, area.width - scaledHeroPadX * 2)
             let cellW = floor(availW / (visibleCount + (visibleCount - 1) * 0.32))
-            let itemGap = max(56, floor((availW - visibleCount * cellW) / (visibleCount - 1)))
+            let itemGap = max(round(56 * scale), floor((availW - visibleCount * cellW) / (visibleCount - 1)))
             let usedW = visibleCount * cellW + (visibleCount - 1) * itemGap
-            let heroSidePad = max(heroPadX, floor((area.width - usedW) / 2))
+            let heroSidePad = max(scaledHeroPadX, floor((area.width - usedW) / 2))
             let heroItemGap = itemGap
             let cellH = min(floor(area.height * 0.34), floor(cellW * 1.18))
-            let y = max(48, floor(area.height * 0.30 - cellH * 0.5))
+            let y = max(round(48 * scale), floor(area.height * 0.30 - cellH * 0.5))
             let leadingOffset = heroSidePad + cellW + itemGap
             let trailingPad = max(heroSidePad, area.width - leadingOffset - cellW)
 
             // Align HeroDetailsView left edge & top directly below the 1.50x zoomed game icon
-            let baseSize = max(48, min(cellW / 1.12, cellH / 1.12))
-            let fontSize = min(24, max(15, round(baseSize * 0.115)))
+            let baseSize = max(48 * scale, min(cellW / 1.12, cellH / 1.12))
+            let fontSize = min(round(24 * scale), max(round(15 * scale), round(baseSize * 0.115)))
             let titleH = ceil(fontSize * 1.35)
-            let minGap = max(12, round(baseSize * 0.065))
-            let iconSize = max(48, floor(min(cellW / 1.12, (cellH - titleH - minGap) / 1.12)))
+            let minGap = max(round(12 * scale), round(baseSize * 0.065))
+            let iconSize = max(48 * scale, floor(min(cellW / 1.12, (cellH - titleH - minGap) / 1.12)))
             let scaleExpand = ceil(iconSize * (1.12 - 1) / 2)
             let boxX = floor((cellW - iconSize) / 2)
             let boxY = titleH + minGap + scaleExpand
-            let heroLeadingX = max(heroSidePad, floor(leadingOffset + boxX - iconSize * 0.25)) + 20
+            let heroLeadingX = max(heroSidePad, floor(leadingOffset + boxX - iconSize * 0.25)) + round(20 * scale)
             let zoomedIconBottomY = y + cellH - boxY + ceil(iconSize * 0.25)
-            let heroTopY = zoomedIconBottomY + 30
-            let allGamesLeadingX = floor(leadingOffset + boxX + iconSize + ceil(iconSize * 0.25)) + 36
+            let heroTopY = zoomedIconBottomY + round(30 * scale)
+            let allGamesLeadingX = floor(leadingOffset + boxX + iconSize + ceil(iconSize * 0.25)) + round(36 * scale)
             let allGamesCenterY = floor(y + cellH - boxY - iconSize * 0.5)
 
             let totalWidth =
@@ -75,22 +79,22 @@ enum LauncherGridLayout {
             )
         }
 
-        let peekH: CGFloat = isPaginated ? peekHeight : 0
-        let availW = area.width - gridPadX * 2 - hGap * CGFloat(columns - 1)
-        let availH = area.height - gridPadY * 2 - vGap * CGFloat(visibleRows - 1) - peekH
+        let peekH: CGFloat = isPaginated ? round(peekHeight * scale) : 0
+        let availW = area.width - scaledGridPadX * 2 - hGap * CGFloat(columns - 1)
+        let availH = area.height - scaledGridPadY * 2 - vGap * CGFloat(visibleRows - 1) - peekH
         let cellW = floor(availW / CGFloat(columns))
         let cellH = floor(availH / CGFloat(visibleRows))
 
         let totalRows = Int(ceil(Double(cardCount) / Double(columns)))
         let bottomPeekPad: CGFloat = totalRows > visibleRows ? peekH : 0
         let totalHeight =
-            gridPadY * 2 + CGFloat(totalRows) * cellH + CGFloat(max(0, totalRows - 1)) * vGap + bottomPeekPad
+            scaledGridPadY * 2 + CGFloat(totalRows) * cellH + CGFloat(max(0, totalRows - 1)) * vGap + bottomPeekPad
         let frames = (0 ..< cardCount).map { i in
             let row = i / columns
             let col = i % columns
             return NSRect(
-                x: gridPadX + CGFloat(col) * (cellW + hGap),
-                y: gridPadY + CGFloat(row) * (cellH + vGap),
+                x: scaledGridPadX + CGFloat(col) * (cellW + hGap),
+                y: scaledGridPadY + CGFloat(row) * (cellH + vGap),
                 width: cellW,
                 height: cellH
             )
@@ -98,8 +102,8 @@ enum LauncherGridLayout {
         return LauncherGridMetrics(
             containerSize: NSSize(width: area.width, height: max(area.height, totalHeight)),
             cardFrames: frames,
-            heroSidePad: heroPadX,
-            heroItemGap: 76,
+            heroSidePad: scaledHeroPadX,
+            heroItemGap: round(76 * scale),
             heroDetailsLeadingX: nil,
             heroDetailsRestingTop: nil,
             allGamesTitleLeadingX: nil,
@@ -217,14 +221,16 @@ enum LauncherGridLayout {
         viewHeight: CGFloat,
         maxScrollY: CGFloat,
         currentY: CGFloat,
-        isPaginated: Bool
+        isPaginated: Bool,
+        scale: CGFloat = 1.0
     ) -> CGFloat {
-        let bottomPeek: CGFloat = isPaginated ? peekHeight : 0
+        let scaledGridPadY = round(gridPadY * scale)
+        let bottomPeek: CGFloat = isPaginated ? round(peekHeight * scale) : 0
         var targetY = currentY
-        if cardFrame.minY - gridPadY < targetY {
-            targetY = max(0, cardFrame.minY - gridPadY)
-        } else if cardFrame.maxY + gridPadY > targetY + viewHeight - bottomPeek {
-            targetY = min(maxScrollY, cardFrame.maxY + gridPadY - (viewHeight - bottomPeek))
+        if cardFrame.minY - scaledGridPadY < targetY {
+            targetY = max(0, cardFrame.minY - scaledGridPadY)
+        } else if cardFrame.maxY + scaledGridPadY > targetY + viewHeight - bottomPeek {
+            targetY = min(maxScrollY, cardFrame.maxY + scaledGridPadY - (viewHeight - bottomPeek))
         }
         return min(maxScrollY, max(0, targetY))
     }

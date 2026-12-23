@@ -17,6 +17,15 @@ final class HeroDetailsView: NSView {
     private var currentScreenshotCount = 0
     private var lastChipTexts: [String] = []
     private var lastStatItems: [(symbol: String, text: String)] = []
+    private var lastDescriptionText = ""
+    private var currentScale: CGFloat = 1.0
+    private var titleMaxWidthConstraint: NSLayoutConstraint?
+    private var descMaxWidthConstraint: NSLayoutConstraint?
+    private var descPrefWidthConstraint: NSLayoutConstraint?
+    private var descMinHeightConstraint: NSLayoutConstraint?
+    private var descMaxHeightConstraint: NSLayoutConstraint?
+    private var descPrefHeightConstraint: NSLayoutConstraint?
+    private var descBottomConstraint: NSLayoutConstraint?
     private(set) var hasReadMore = false
     var statsStackFrame: NSRect {
         statsStack.frame
@@ -122,17 +131,28 @@ final class HeroDetailsView: NSView {
 
         let descHeight = descriptionContainer.heightAnchor.constraint(equalToConstant: 184)
         descHeight.priority = NSLayoutConstraint.Priority(740)
+        let descMaxW = descriptionContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 1080)
+        let descMinH = descriptionContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 88)
+        let descMaxH = descriptionContainer.heightAnchor.constraint(lessThanOrEqualToConstant: 184)
+        let descBot = descriptionLabel.bottomAnchor.constraint(
+            lessThanOrEqualTo: descriptionContainer.bottomAnchor, constant: -36
+        )
+        descMaxWidthConstraint = descMaxW
+        descMinHeightConstraint = descMinH
+        descMaxHeightConstraint = descMaxH
+        descPrefHeightConstraint = descHeight
+        descBottomConstraint = descBot
 
         NSLayoutConstraint.activate([
-            descriptionContainer.widthAnchor.constraint(lessThanOrEqualToConstant: 1080),
-            descriptionContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 88),
-            descriptionContainer.heightAnchor.constraint(lessThanOrEqualToConstant: 184),
+            descMaxW,
+            descMinH,
+            descMaxH,
             descHeight,
 
             descriptionLabel.leadingAnchor.constraint(equalTo: descriptionContainer.leadingAnchor),
             descriptionLabel.trailingAnchor.constraint(equalTo: descriptionContainer.trailingAnchor),
             descriptionLabel.topAnchor.constraint(equalTo: descriptionContainer.topAnchor),
-            descriptionLabel.bottomAnchor.constraint(lessThanOrEqualTo: descriptionContainer.bottomAnchor, constant: -36),
+            descBot,
 
             moreButton.leadingAnchor.constraint(equalTo: descriptionContainer.leadingAnchor),
             moreButton.bottomAnchor.constraint(equalTo: descriptionContainer.bottomAnchor),
@@ -171,6 +191,10 @@ final class HeroDetailsView: NSView {
 
         let descPrefWidth = descriptionContainer.widthAnchor.constraint(equalToConstant: 1080)
         descPrefWidth.priority = .defaultHigh
+        descPrefWidthConstraint = descPrefWidth
+
+        let titleMaxWidth = titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 1120)
+        titleMaxWidthConstraint = titleMaxWidth
 
         let mainBottom = mainStack.bottomAnchor.constraint(equalTo: bottomAnchor)
         mainBottom.priority = NSLayoutConstraint.Priority(745)
@@ -181,9 +205,102 @@ final class HeroDetailsView: NSView {
             mainStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             mainBottom,
 
-            titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 1120),
+            titleMaxWidth,
             descPrefWidth,
         ])
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        let scale = UIScale.factor(for: viewportSize)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        titleLabel.font = .systemFont(ofSize: round(42 * scale), weight: .bold)
+        titleMaxWidthConstraint?.constant = round(1120 * scale)
+        chipsStack.spacing = round(10 * scale)
+        statsStack.spacing = round(10 * scale)
+        actionsStack.spacing = round(12 * scale)
+        actionsStack.setCustomSpacing(round(22 * scale), after: optionsButton)
+        screenshotsStack.spacing = round(12 * scale)
+        mainStack.spacing = round(12 * scale)
+        mainStack.setCustomSpacing(round(14 * scale), after: chipsStack)
+        mainStack.setCustomSpacing(round(16 * scale), after: actionsStack)
+        mainStack.setCustomSpacing(round(18 * scale), after: descriptionContainer)
+
+        descMaxWidthConstraint?.constant = round(1080 * scale)
+        descPrefWidthConstraint?.constant = round(1080 * scale)
+        descMinHeightConstraint?.constant = round(88 * scale)
+        descMaxHeightConstraint?.constant = round(184 * scale)
+        descPrefHeightConstraint?.constant = round(184 * scale)
+        descBottomConstraint?.constant = -round(36 * scale)
+
+        playButton.updateScale(scale)
+        optionsButton.updateScale(scale)
+        moreButton.updateScale(scale)
+        for tile in screenshotTiles {
+            tile.updateScale(scale)
+        }
+        rebuildChips(lastChipTexts)
+        rebuildStatChips(lastStatItems)
+        applyDescription(lastDescriptionText)
+    }
+
+    private func rebuildChips(_ texts: [String]) {
+        for view in chipsStack.arrangedSubviews {
+            chipsStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        for text in texts {
+            chipsStack.addArrangedSubview(HeroChipBuilder.makeChip(text, scale: currentScale))
+        }
+        chipsStack.isHidden = texts.isEmpty
+    }
+
+    private func rebuildStatChips(_ items: [(symbol: String, text: String)]) {
+        for view in statsStack.arrangedSubviews {
+            statsStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        for item in items {
+            statsStack.addArrangedSubview(
+                HeroChipBuilder.makeStatChip(symbol: item.symbol, text: item.text, scale: currentScale)
+            )
+        }
+        statsStack.isHidden = items.isEmpty
+    }
+
+    private func applyDescription(_ desc: String) {
+        if desc.isEmpty {
+            descriptionLabel.stringValue = ""
+            descriptionLabel.isHidden = true
+            hasReadMore = false
+            moreButton.isHidden = true
+            return
+        }
+        let scale = currentScale
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = round(5 * scale)
+        style.paragraphSpacing = round(10 * scale)
+        style.lineBreakMode = .byWordWrapping
+        let font = NSFont.systemFont(ofSize: round(22 * scale), weight: .regular)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: Theme.nxWhite.withAlphaComponent(0.92),
+            .paragraphStyle: style,
+            .shadow: Self.makeTextShadow(),
+        ]
+        let attrStr = NSAttributedString(string: desc, attributes: attrs)
+        descriptionLabel.attributedStringValue = attrStr
+        descriptionLabel.isHidden = false
+
+        let scaledMax = round(1080 * scale)
+        let maxWidth = max(round(480 * scale), min(scaledMax, bounds.width > 0 ? bounds.width : round(1040 * scale)))
+        let measuredHeight = attrStr.boundingRect(
+            with: NSSize(width: maxWidth, height: 2000 * scale),
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        ).height
+        hasReadMore = measuredHeight > round(136 * scale)
+        moreButton.isHidden = !hasReadMore
     }
 
     func configure(
@@ -205,14 +322,7 @@ final class HeroDetailsView: NSView {
         let filteredChips = chips.filter { !$0.isEmpty }
         if filteredChips != lastChipTexts {
             lastChipTexts = filteredChips
-            for view in chipsStack.arrangedSubviews {
-                chipsStack.removeArrangedSubview(view)
-                view.removeFromSuperview()
-            }
-            for text in filteredChips {
-                chipsStack.addArrangedSubview(HeroChipBuilder.makeChip(text))
-            }
-            chipsStack.isHidden = filteredChips.isEmpty
+            rebuildChips(filteredChips)
         }
 
         var statItems: [(symbol: String, text: String)] = []
@@ -226,46 +336,12 @@ final class HeroDetailsView: NSView {
             zip(statItems, lastStatItems).contains { $0.symbol != $1.symbol || $0.text != $1.text }
         if statsChanged {
             lastStatItems = statItems
-            for view in statsStack.arrangedSubviews {
-                statsStack.removeArrangedSubview(view)
-                view.removeFromSuperview()
-            }
-            for item in statItems {
-                statsStack.addArrangedSubview(HeroChipBuilder.makeStatChip(symbol: item.symbol, text: item.text))
-            }
-            statsStack.isHidden = statItems.isEmpty
+            rebuildStatChips(statItems)
         }
 
         let desc = metadata?.cleanDescription ?? ""
-        if desc.isEmpty {
-            descriptionLabel.stringValue = ""
-            descriptionLabel.isHidden = true
-            hasReadMore = false
-            moreButton.isHidden = true
-        } else {
-            let style = NSMutableParagraphStyle()
-            style.lineSpacing = 5
-            style.paragraphSpacing = 10
-            style.lineBreakMode = .byWordWrapping
-            let font = NSFont.systemFont(ofSize: 22, weight: .regular)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: Theme.nxWhite.withAlphaComponent(0.92),
-                .paragraphStyle: style,
-                .shadow: Self.makeTextShadow(),
-            ]
-            let attrStr = NSAttributedString(string: desc, attributes: attrs)
-            descriptionLabel.attributedStringValue = attrStr
-            descriptionLabel.isHidden = false
-
-            let maxWidth = max(480, min(1080, bounds.width > 0 ? bounds.width : 1040))
-            let measuredHeight = attrStr.boundingRect(
-                with: NSSize(width: maxWidth, height: 2000),
-                options: [.usesLineFragmentOrigin, .usesFontLeading]
-            ).height
-            hasReadMore = measuredHeight > 136
-            moreButton.isHidden = !hasReadMore
-        }
+        lastDescriptionText = desc
+        applyDescription(desc)
 
         if titleChanged, transitionDirection != 0 {
             animateTextTransition(direction: transitionDirection)

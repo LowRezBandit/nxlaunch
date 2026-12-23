@@ -25,6 +25,7 @@ final class GameCardView: NSView, HoverResettable {
     private var shelfLift = false
     private var heroZoom = false
     private var useNeutralBorder = false
+    private var uiScale: CGFloat = 1.0
     private var trackingAreaRef: NSTrackingArea?
     private var cachedBorderColor: NSColor?
     private var cachedAverageColor: NSColor?
@@ -154,22 +155,29 @@ final class GameCardView: NSView, HoverResettable {
         return shelfLift ? 1.12 : 1.07
     }
 
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - uiScale) > 0.01 else { return }
+        uiScale = scale
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
+        let scale = uiScale
         let maxScale: CGFloat = heroZoom ? 1.12 : selectedScale
-        let baseSize = max(48, min(bounds.width / maxScale, bounds.height / maxScale))
-        let fontSize = min(24, max(15, round(baseSize * 0.115)))
+        let baseSize = max(48 * scale, min(bounds.width / maxScale, bounds.height / maxScale))
+        let fontSize = min(round(24 * scale), max(round(15 * scale), round(baseSize * 0.115)))
         let titleH = ceil(fontSize * 1.35)
-        let minGap = max(12, round(baseSize * 0.065))
+        let minGap = max(round(12 * scale), round(baseSize * 0.065))
         let iconSize = max(
-            48, floor(min(bounds.width / maxScale, (bounds.height - titleH - minGap) / maxScale))
+            48 * scale, floor(min(bounds.width / maxScale, (bounds.height - titleH - minGap) / maxScale))
         )
         let scaleExpand = ceil(iconSize * (maxScale - 1) / 2)
         let boxX = floor((bounds.width - iconSize) / 2)
         let boxY = titleH + minGap + scaleExpand
 
         // CALayer borders draw inward, so inset by border width + equal padding
-        let borderWidth = min(5.0, max(2.5, round(iconSize * 0.022 * 2) / 2))
+        let borderWidth = min(5.0 * scale, max(2.5 * scale, round(iconSize * 0.022 * 2) / 2))
         let inset = borderWidth * 2
         let imageSize = max(0, iconSize - inset * 2)
         // Match nxCompile's 185.4 / 824 = 0.225 squircle ratio with concentric outer ring corners
@@ -194,23 +202,23 @@ final class GameCardView: NSView, HoverResettable {
         titleClipView.isHidden = heroZoom
         titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
         let imgFrame = imageView.frame
-        let badgeFontSize = min(20, max(10.5, round(iconSize * 0.062)))
-        let dotSize = max(7, round(badgeFontSize * 0.65))
-        let badgeHPad = max(8, round(badgeFontSize * 0.85))
+        let badgeFontSize = min(round(20 * scale), max(round(10.5 * scale), round(iconSize * 0.062)))
+        let dotSize = max(round(7 * scale), round(badgeFontSize * 0.65))
+        let badgeHPad = max(round(8 * scale), round(badgeFontSize * 0.85))
         activeBadgeLabel.font = .systemFont(ofSize: badgeFontSize, weight: .bold)
-        activeBadgeStack.spacing = max(5, round(badgeFontSize * 0.45))
+        activeBadgeStack.spacing = max(round(5 * scale), round(badgeFontSize * 0.45))
         activeBadgeDotWidthConstraint?.constant = dotSize
         activeBadgeDotHeightConstraint?.constant = dotSize
         activeBadgeDot.layer?.cornerRadius = dotSize / 2
         activeBadgeLeadingConstraint?.constant = badgeHPad
         activeBadgeTrailingConstraint?.constant = -badgeHPad
-        let badgeH = ceil(badgeFontSize * 1.35) + max(8, round(badgeFontSize * 0.65))
+        let badgeH = ceil(badgeFontSize * 1.35) + max(round(8 * scale), round(badgeFontSize * 0.65))
         let contentW = ceil(activeBadgeStack.fittingSize.width)
-        let badgeW = min(max(0, imgFrame.width - 16), contentW + badgeHPad * 2)
+        let badgeW = min(max(0, imgFrame.width - 16 * scale), contentW + badgeHPad * 2)
         activeBadge.layer?.cornerRadius = badgeH / 2
         activeBadge.frame = NSRect(
             x: floor(imgFrame.midX - badgeW / 2),
-            y: imgFrame.minY + max(8, round(iconSize * 0.05)),
+            y: imgFrame.minY + max(round(8 * scale), round(iconSize * 0.05)),
             width: badgeW,
             height: badgeH
         )
@@ -267,12 +275,17 @@ final class GameCardView: NSView, HoverResettable {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
         addTrackingArea(area)
         trackingAreaRef = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -358,7 +371,8 @@ final class GameCardView: NSView, HoverResettable {
                 shelfLift: shelfLift,
                 useNeutralBorder: useNeutralBorder,
                 cachedBorderColor: cachedBorderColor,
-                animated: animated
+                animated: animated,
+                uiScale: uiScale
             )
         )
     }

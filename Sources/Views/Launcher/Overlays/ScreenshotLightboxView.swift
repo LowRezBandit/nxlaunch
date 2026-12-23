@@ -39,6 +39,18 @@ final class ScreenshotLightboxView: NSView {
     private var fullResCache: [Int: NSImage] = [:]
     private var fullResTask: Task<Void, Never>?
     private var prefetchTask: Task<Void, Never>?
+    private var currentScale: CGFloat = 1.0
+    private var lastStatus: ControllerStatus?
+    private var imgPrefWConstraint: NSLayoutConstraint?
+    private var imgMaxWConstraint: NSLayoutConstraint?
+    private var imgMaxHConstraint: NSLayoutConstraint?
+    private var prevLeadingConstraint: NSLayoutConstraint?
+    private var nextTrailingConstraint: NSLayoutConstraint?
+    private var closeTopConstraint: NSLayoutConstraint?
+    private var closeTrailingConstraint: NSLayoutConstraint?
+    private var counterTopConstraint: NSLayoutConstraint?
+    private var counterPadConstraints: [NSLayoutConstraint] = []
+    private var hintsBottomConstraint: NSLayoutConstraint?
     private(set) var currentIndex = 0
     var onClose: (() -> Void)?
 
@@ -71,10 +83,10 @@ final class ScreenshotLightboxView: NSView {
         imageView.layer?.masksToBounds = true
         imageView.layer?.borderWidth = 1
         imageView.layer?.borderColor = Theme.subtleBorder.cgColor
-        imageView.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        imageView.setContentHuggingPriority(.defaultLow, for: .vertical)
-        imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        imageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        imageView.setContentHuggingPriority(.init(1), for: .horizontal)
+        imageView.setContentHuggingPriority(.init(1), for: .vertical)
+        imageView.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        imageView.setContentCompressionResistancePriority(.init(1), for: .vertical)
         imageView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(imageView)
 
@@ -112,39 +124,98 @@ final class ScreenshotLightboxView: NSView {
         addSubview(hintsStack)
 
         let prefW = imageView.widthAnchor.constraint(equalTo: widthAnchor, constant: -180)
-        prefW.priority = .defaultLow
+        prefW.priority = NSLayoutConstraint.Priority(499)
+        let maxW = imageView.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -180)
+        let maxH = imageView.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -160)
+        let prevLead = prevButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 32)
+        let nextTrail = nextButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -32)
+        let closeTop = closeButton.topAnchor.constraint(equalTo: topAnchor, constant: 28)
+        let closeTrail = closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36)
+        let cLead = counterLabel.leadingAnchor.constraint(equalTo: counterPill.leadingAnchor, constant: 14)
+        let cTrail = counterLabel.trailingAnchor.constraint(equalTo: counterPill.trailingAnchor, constant: -14)
+        let cTop = counterLabel.topAnchor.constraint(equalTo: counterPill.topAnchor, constant: 6)
+        let cBot = counterLabel.bottomAnchor.constraint(equalTo: counterPill.bottomAnchor, constant: -6)
+        let counterTop = counterPill.topAnchor.constraint(equalTo: topAnchor, constant: 28)
+        let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -24)
+
+        imgPrefWConstraint = prefW
+        imgMaxWConstraint = maxW
+        imgMaxHConstraint = maxH
+        prevLeadingConstraint = prevLead
+        nextTrailingConstraint = nextTrail
+        closeTopConstraint = closeTop
+        closeTrailingConstraint = closeTrail
+        counterTopConstraint = counterTop
+        counterPadConstraints = [cLead, cTrail, cTop, cBot]
+        hintsBottomConstraint = hintsBot
 
         NSLayoutConstraint.activate([
             imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             imageView.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -10),
-            imageView.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -180),
-            imageView.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -160),
+            maxW,
+            maxH,
             prefW,
             imageView.widthAnchor.constraint(equalTo: imageView.heightAnchor, multiplier: 16.0 / 9.0),
 
             loadingSpinner.centerXAnchor.constraint(equalTo: imageView.centerXAnchor),
             loadingSpinner.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
 
-            prevButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 32),
+            prevLead,
             prevButton.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
 
-            nextButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -32),
+            nextTrail,
             nextButton.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
 
-            closeButton.topAnchor.constraint(equalTo: topAnchor, constant: 28),
-            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36),
+            closeTop,
+            closeTrail,
 
-            counterLabel.leadingAnchor.constraint(equalTo: counterPill.leadingAnchor, constant: 14),
-            counterLabel.trailingAnchor.constraint(equalTo: counterPill.trailingAnchor, constant: -14),
-            counterLabel.topAnchor.constraint(equalTo: counterPill.topAnchor, constant: 6),
-            counterLabel.bottomAnchor.constraint(equalTo: counterPill.bottomAnchor, constant: -6),
+            cLead,
+            cTrail,
+            cTop,
+            cBot,
 
-            counterPill.topAnchor.constraint(equalTo: topAnchor, constant: 28),
+            counterTop,
             counterPill.centerXAnchor.constraint(equalTo: centerXAnchor),
 
-            hintsStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -24),
+            hintsBot,
             hintsStack.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
+    }
+
+    override func layout() {
+        super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        imageView.layer?.cornerRadius = round(16 * scale)
+        imageView.layer?.borderWidth = max(1, round(scale))
+        imgPrefWConstraint?.constant = -round(180 * scale)
+        imgMaxWConstraint?.constant = -round(180 * scale)
+        imgMaxHConstraint?.constant = -round(160 * scale)
+
+        counterPill.layer?.cornerRadius = round(14 * scale)
+        counterPill.layer?.borderWidth = max(1, round(scale))
+        counterLabel.font = .monospacedDigitSystemFont(ofSize: round(15 * scale), weight: .semibold)
+        if counterPadConstraints.count == 4 {
+            counterPadConstraints[0].constant = round(14 * scale)
+            counterPadConstraints[1].constant = -round(14 * scale)
+            counterPadConstraints[2].constant = round(6 * scale)
+            counterPadConstraints[3].constant = -round(6 * scale)
+        }
+        counterTopConstraint?.constant = round(28 * scale)
+
+        prevButton.updateScale(scale)
+        nextButton.updateScale(scale)
+        closeButton.updateScale(scale)
+        prevLeadingConstraint?.constant = round(32 * scale)
+        nextTrailingConstraint?.constant = -round(32 * scale)
+        closeTopConstraint?.constant = round(28 * scale)
+        closeTrailingConstraint?.constant = -round(36 * scale)
+
+        hintsStack.spacing = round(24 * scale)
+        hintsBottomConstraint?.constant = -round(24 * scale)
+        updateHints(status: lastStatus)
     }
 
     struct PresentationRequest {
@@ -208,6 +279,7 @@ final class ScreenshotLightboxView: NSView {
     }
 
     func updateHints(status: ControllerStatus?) {
+        lastStatus = status
         let glyphs = status?.glyphs ?? ControllerGlyphs()
         let isController = status?.connected ?? false
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
@@ -216,7 +288,13 @@ final class ScreenshotLightboxView: NSView {
                 self?.onClose?()
             },
         ]
-        HintStackBuilder.populateHintStack(hintsStack, hints: hints, isControllerConnected: isController)
+        HintStackBuilder.populateHintStack(
+            hintsStack,
+            hints: hints,
+            isControllerConnected: isController,
+            fontSize: round(18 * currentScale),
+            glyphSize: round(24 * currentScale)
+        )
     }
 
     private func updateContent() {

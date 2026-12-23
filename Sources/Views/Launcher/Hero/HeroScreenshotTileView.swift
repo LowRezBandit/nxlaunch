@@ -8,6 +8,9 @@ final class HeroScreenshotTileView: NSView, HoverResettable {
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
     private var isFocused = false
+    private var uiScale: CGFloat = 1.0
+    private var widthConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
     var onActivate: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -46,9 +49,13 @@ final class HeroScreenshotTileView: NSView, HoverResettable {
         moreLabel.translatesAutoresizingMaskIntoConstraints = false
         moreScrim.addSubview(moreLabel)
 
+        let widthC = widthAnchor.constraint(equalToConstant: 180)
+        let heightC = heightAnchor.constraint(equalToConstant: 101)
+        widthConstraint = widthC
+        heightConstraint = heightC
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 180),
-            heightAnchor.constraint(equalToConstant: 101),
+            widthC,
+            heightC,
             imageView.leadingAnchor.constraint(equalTo: leadingAnchor),
             imageView.trailingAnchor.constraint(equalTo: trailingAnchor),
             imageView.topAnchor.constraint(equalTo: topAnchor),
@@ -60,6 +67,15 @@ final class HeroScreenshotTileView: NSView, HoverResettable {
             moreLabel.centerXAnchor.constraint(equalTo: moreScrim.centerXAnchor),
             moreLabel.centerYAnchor.constraint(equalTo: moreScrim.centerYAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        uiScale = scale
+        layer?.cornerRadius = round(10 * scale)
+        moreLabel.font = .systemFont(ofSize: round(24 * scale), weight: .bold)
+        widthConstraint?.constant = round(180 * scale)
+        heightConstraint?.constant = round(101 * scale)
+        applyVisualState(animated: false)
     }
 
     func setImage(_ image: NSImage?) {
@@ -87,7 +103,7 @@ final class HeroScreenshotTileView: NSView, HoverResettable {
         let borderColor: CGColor = isFocused
             ? Theme.nxWhite.cgColor
             : (isHovered ? Theme.nxWhite.withAlphaComponent(0.55).cgColor : NSColor(white: 1.0, alpha: 0.16).cgColor)
-        let borderWidth: CGFloat = isFocused ? 2.5 : 1.25
+        let borderWidth: CGFloat = (isFocused ? 2.5 : 1.25) * uiScale
 
         let apply = {
             self.layer?.borderColor = borderColor

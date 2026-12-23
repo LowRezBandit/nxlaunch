@@ -3,8 +3,10 @@ import AppKit
 final class AllGamesSideLabelView: NSView, HoverResettable {
     private let titleLabel = NSTextField(labelWithString: "All Games")
     private let countLabel = NSTextField(labelWithString: "")
+    private let stack = NSStackView()
     private var isHovered = false
     private var trackingAreaRef: NSTrackingArea?
+    private var currentScale: CGFloat = 1.0
     var onActivate: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -27,7 +29,8 @@ final class AllGamesSideLabelView: NSView, HoverResettable {
         countLabel.textColor = Theme.nxWhite.withAlphaComponent(0.72)
         countLabel.shadow = shadow
 
-        let stack = NSStackView(views: [titleLabel, countLabel])
+        stack.addArrangedSubview(titleLabel)
+        stack.addArrangedSubview(countLabel)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
@@ -40,6 +43,15 @@ final class AllGamesSideLabelView: NSView, HoverResettable {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        let scale = UIScale.factor(for: viewportSize)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        titleLabel.font = .systemFont(ofSize: round(32 * scale), weight: .bold)
+        countLabel.font = .systemFont(ofSize: round(15 * scale), weight: .medium)
+        stack.spacing = round(6 * scale)
     }
 
     @available(*, unavailable)
@@ -58,12 +70,17 @@ final class AllGamesSideLabelView: NSView, HoverResettable {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
         addTrackingArea(area)
         trackingAreaRef = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
     }
 
     override func mouseEntered(with event: NSEvent) {

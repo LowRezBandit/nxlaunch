@@ -5,11 +5,15 @@ import QuartzCore
 final class OnboardingIconStripView: NSView {
     private let headerLabel = NSTextField(labelWithString: "")
     private let iconsStack = NSStackView()
+    private let container = NSStackView()
     private var loadTask: Task<Void, Never>?
     private var currentKey: String?
+    private var currentScale: CGFloat = 1.0
+    private var iconsHeightConstraint: NSLayoutConstraint?
+    private var containerPadConstraints: [NSLayoutConstraint] = []
 
     private static let iconSize: CGFloat = 40
-    private static let maxVisibleIcons = 6
+    private static let maxVisibleIcons = 10
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -31,22 +35,71 @@ final class OnboardingIconStripView: NSView {
         iconsStack.alignment = .centerY
         iconsStack.translatesAutoresizingMaskIntoConstraints = false
 
-        let container = NSStackView(views: [headerLabel, iconsStack])
+        container.addArrangedSubview(headerLabel)
+        container.addArrangedSubview(iconsStack)
         container.orientation = .vertical
         container.spacing = 10
         container.alignment = .centerX
         container.translatesAutoresizingMaskIntoConstraints = false
         addSubview(container)
 
+        let top = container.topAnchor.constraint(equalTo: topAnchor, constant: 12)
+        let bot = container.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
+        let lead = container.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16)
+        let trail = container.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16)
+        let iconsH = iconsStack.heightAnchor.constraint(equalToConstant: Self.iconSize)
+        containerPadConstraints = [top, bot, lead, trail]
+        iconsHeightConstraint = iconsH
+
         NSLayoutConstraint.activate([
-            container.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            container.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
-            container.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16),
-            container.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
+            top,
+            bot,
+            lead,
+            trail,
             container.centerXAnchor.constraint(equalTo: centerXAnchor),
-            iconsStack.heightAnchor.constraint(equalToConstant: Self.iconSize),
+            iconsH,
         ])
         isHidden = true
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        layer?.cornerRadius = round(12 * scale)
+        headerLabel.font = .systemFont(ofSize: round(12 * scale), weight: .semibold)
+        iconsStack.spacing = round(8 * scale)
+        container.spacing = round(10 * scale)
+        iconsHeightConstraint?.constant = round(Self.iconSize * scale)
+        if containerPadConstraints.count == 4 {
+            containerPadConstraints[0].constant = round(12 * scale)
+            containerPadConstraints[1].constant = -round(12 * scale)
+            containerPadConstraints[2].constant = round(16 * scale)
+            containerPadConstraints[3].constant = -round(16 * scale)
+        }
+        for subview in iconsStack.arrangedSubviews {
+            let slotSize = round(Self.iconSize * scale)
+            if subview.subviews.first is NSImageView {
+                subview.layer?.cornerRadius = round(9 * scale)
+                for constraint in subview.constraints where constraint.secondItem == nil {
+                    if constraint.firstAttribute == .width || constraint.firstAttribute == .height {
+                        constraint.constant = slotSize
+                    }
+                }
+            } else if let label = subview.subviews.first as? NSTextField {
+                subview.layer?.cornerRadius = round(10 * scale)
+                label.font = .systemFont(ofSize: round(13 * scale), weight: .semibold)
+                if let hC = subview.constraints.first(where: { $0.firstAttribute == .height && $0.secondItem == nil }) {
+                    hC.constant = round(26 * scale)
+                }
+                for constraint in subview.constraints where constraint.firstItem === label {
+                    if constraint.firstAttribute == .leading {
+                        constraint.constant = round(9 * scale)
+                    } else if constraint.firstAttribute == .trailing {
+                        constraint.constant = -round(9 * scale)
+                    }
+                }
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -82,7 +135,7 @@ final class OnboardingIconStripView: NSView {
         for _ in visible {
             let slot = NSView()
             slot.wantsLayer = true
-            slot.layer?.cornerRadius = 9
+            slot.layer?.cornerRadius = round(9 * currentScale)
             slot.layer?.cornerCurve = .continuous
             slot.layer?.masksToBounds = true
             slot.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.06).cgColor
@@ -95,9 +148,10 @@ final class OnboardingIconStripView: NSView {
             imageView.translatesAutoresizingMaskIntoConstraints = false
             slot.addSubview(imageView)
 
+            let slotSize = round(Self.iconSize * currentScale)
             NSLayoutConstraint.activate([
-                slot.widthAnchor.constraint(equalToConstant: Self.iconSize),
-                slot.heightAnchor.constraint(equalToConstant: Self.iconSize),
+                slot.widthAnchor.constraint(equalToConstant: slotSize),
+                slot.heightAnchor.constraint(equalToConstant: slotSize),
                 imageView.topAnchor.constraint(equalTo: slot.topAnchor),
                 imageView.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
                 imageView.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
@@ -178,7 +232,7 @@ final class OnboardingIconStripView: NSView {
     private func makeOverflowBadge(count: Int) -> NSView {
         let pill = NSView()
         pill.wantsLayer = true
-        pill.layer?.cornerRadius = 10
+        pill.layer?.cornerRadius = round(10 * currentScale)
         pill.layer?.cornerCurve = .continuous
         pill.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.10).cgColor
         pill.layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
@@ -186,15 +240,16 @@ final class OnboardingIconStripView: NSView {
         pill.translatesAutoresizingMaskIntoConstraints = false
 
         let label = NSTextField(labelWithString: "+\(count)")
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        label.font = .systemFont(ofSize: round(13 * currentScale), weight: .semibold)
         label.textColor = Theme.nxWhite.withAlphaComponent(0.88)
         label.translatesAutoresizingMaskIntoConstraints = false
         pill.addSubview(label)
 
+        let pad = round(9 * currentScale)
         NSLayoutConstraint.activate([
-            pill.heightAnchor.constraint(equalToConstant: 26),
-            label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 9),
-            label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -9),
+            pill.heightAnchor.constraint(equalToConstant: round(26 * currentScale)),
+            label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: pad),
+            label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -pad),
             label.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
         ])
         return pill

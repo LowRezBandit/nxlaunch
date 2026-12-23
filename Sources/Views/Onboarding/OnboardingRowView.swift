@@ -6,6 +6,12 @@ final class OnboardingRowView: ModalRowView {
     private let checkIcon = NSImageView()
     private let toggleSwitch = ToggleSwitchView()
     private let badgeHighlighted: Bool
+    private var heightConstraint: NSLayoutConstraint?
+    private var titleLeadingConstraint: NSLayoutConstraint?
+    private var titleTrailingConstraint: NSLayoutConstraint?
+    private var trailingControlConstraint: NSLayoutConstraint?
+    private var badgeMinWidthConstraint: NSLayoutConstraint?
+    private var checkTrailingConstraint: NSLayoutConstraint?
 
     var onSelect: (() -> Void)? {
         didSet {
@@ -65,38 +71,73 @@ final class OnboardingRowView: ModalRowView {
         }
         addSubview(toggleSwitch)
 
+        let heightC = heightAnchor.constraint(equalToConstant: 50)
+        heightConstraint = heightC
         var constraints: [NSLayoutConstraint] = [
-            heightAnchor.constraint(equalToConstant: 50),
+            heightC,
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ]
 
         if isPrimary {
             constraints.append(titleLabel.centerXAnchor.constraint(equalTo: centerXAnchor))
         } else if toggleState != nil {
+            let lead = titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18)
+            let togTrail = toggleSwitch.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18)
+            let titleTrail = titleLabel.trailingAnchor.constraint(
+                lessThanOrEqualTo: toggleSwitch.leadingAnchor, constant: -12
+            )
+            titleLeadingConstraint = lead
+            trailingControlConstraint = togTrail
+            titleTrailingConstraint = titleTrail
             constraints.append(contentsOf: [
-                titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-                toggleSwitch.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+                lead,
+                togTrail,
                 toggleSwitch.centerYAnchor.constraint(equalTo: centerYAnchor),
-                titleLabel.trailingAnchor.constraint(
-                    lessThanOrEqualTo: toggleSwitch.leadingAnchor, constant: -12
-                ),
+                titleTrail,
             ])
         } else {
+            let lead = titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18)
+            let badgeTrail = badgeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18)
+            let badgeMinW = badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 108)
+            let checkTrail = checkIcon.trailingAnchor.constraint(equalTo: badgeLabel.leadingAnchor, constant: -8)
+            let titleTrail = titleLabel.trailingAnchor.constraint(
+                lessThanOrEqualTo: checkIcon.leadingAnchor, constant: -10
+            )
+            titleLeadingConstraint = lead
+            trailingControlConstraint = badgeTrail
+            badgeMinWidthConstraint = badgeMinW
+            checkTrailingConstraint = checkTrail
+            titleTrailingConstraint = titleTrail
             constraints.append(contentsOf: [
-                titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-                badgeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+                lead,
+                badgeTrail,
                 badgeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-                badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 108),
-                checkIcon.trailingAnchor.constraint(equalTo: badgeLabel.leadingAnchor, constant: -8),
+                badgeMinW,
+                checkTrail,
                 checkIcon.centerYAnchor.constraint(equalTo: centerYAnchor),
-                titleLabel.trailingAnchor.constraint(
-                    lessThanOrEqualTo: checkIcon.leadingAnchor, constant: -10
-                ),
+                titleTrail,
             ])
         }
 
         NSLayoutConstraint.activate(constraints)
         applyRowChrome()
+    }
+
+    override func updateScale(_ scale: CGFloat) {
+        super.updateScale(scale)
+        heightConstraint?.constant = round(50 * scale)
+        titleLeadingConstraint?.constant = round(18 * scale)
+        trailingControlConstraint?.constant = -round(18 * scale)
+        badgeMinWidthConstraint?.constant = round(108 * scale)
+        checkTrailingConstraint?.constant = -round(8 * scale)
+        titleTrailingConstraint?.constant = -round((toggleSwitch.isHidden ? 10 : 12) * scale)
+        titleLabel.font = .systemFont(
+            ofSize: round((isPrimaryStyle ? 19 : 20) * scale),
+            weight: isPrimaryStyle ? .semibold : .medium
+        )
+        badgeLabel.font = .systemFont(ofSize: round(14 * scale), weight: .semibold)
+        checkIcon.symbolConfiguration = .init(pointSize: round(16 * scale), weight: .semibold)
+        toggleSwitch.updateScale(scale)
     }
 
     func setSelected(_ selected: Bool) {

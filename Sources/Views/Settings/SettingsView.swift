@@ -75,8 +75,19 @@ final class SettingsView: NSView {
     private(set) var activeTab: Tab = .library
 
     private var rowViews: [SettingsRowView] = []
+    private var sectionHeaders: [ModalSectionHeaderLabel] = []
+    private var currentScale: CGFloat = 1.0
+    private var preferredCardWidthConstraint: NSLayoutConstraint?
     private var maxCardWidthConstraint: NSLayoutConstraint?
     private var maxCardHeightConstraint: NSLayoutConstraint?
+    private var titleTopConstraint: NSLayoutConstraint?
+    private var closeTrailingConstraint: NSLayoutConstraint?
+    private var tabBarTopConstraint: NSLayoutConstraint?
+    private var scrollTopConstraint: NSLayoutConstraint?
+    private var scrollLeadingConstraint: NSLayoutConstraint?
+    private var scrollTrailingConstraint: NSLayoutConstraint?
+    private var hintsTopConstraint: NSLayoutConstraint?
+    private var hintsBottomConstraint: NSLayoutConstraint?
     private var selectedRow = 0
     private var mouseGuard = MouseJitterGuard()
     var isBackupFolderRowSelected: Bool {
@@ -129,7 +140,7 @@ final class SettingsView: NSView {
         scrollView.wantsLayer = true
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
-        scrollView.hasVerticalScroller = true
+        scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
@@ -202,6 +213,7 @@ final class SettingsView: NSView {
         for section in SettingsConfigController.sections {
             let targetStack = stack(for: section.tab)
             let header = ModalSectionHeaderLabel(section.header)
+            sectionHeaders.append(header)
             if !targetStack.arrangedSubviews.isEmpty, let prev = targetStack.arrangedSubviews.last {
                 targetStack.setCustomSpacing(18, after: prev)
             }
@@ -238,6 +250,7 @@ final class SettingsView: NSView {
         let preferredWidth = card.widthAnchor.constraint(equalToConstant: 820)
         preferredWidth.priority = .defaultHigh
         let maxCardHeight = card.heightAnchor.constraint(lessThanOrEqualToConstant: max(200, bounds.height - 48))
+        preferredCardWidthConstraint = preferredWidth
         maxCardWidthConstraint = maxCardWidth
         maxCardHeightConstraint = maxCardHeight
         let preferredScrollHeight = scrollView.heightAnchor.constraint(equalTo: scrollContent.heightAnchor)
@@ -245,23 +258,40 @@ final class SettingsView: NSView {
         let minScrollContentHeight = scrollContent.heightAnchor.constraint(equalToConstant: 0)
         minScrollContentHeight.priority = .defaultLow
 
+        let titleTop = titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 28)
+        let closeTrail = closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28)
+        let tabTop = tabBar.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18)
+        let scrollTop = scrollView.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 20)
+        let scrollLead = scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 36)
+        let scrollTrail = scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -36)
+        let hintsTop = hintsStack.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 24)
+        let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -26)
+        titleTopConstraint = titleTop
+        closeTrailingConstraint = closeTrail
+        tabBarTopConstraint = tabTop
+        scrollTopConstraint = scrollTop
+        scrollLeadingConstraint = scrollLead
+        scrollTrailingConstraint = scrollTrail
+        hintsTopConstraint = hintsTop
+        hintsBottomConstraint = hintsBot
+
         NSLayoutConstraint.activate([
             maxCardWidth,
             preferredWidth,
             maxCardHeight,
 
-            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 28),
+            titleTop,
             titleLabel.centerXAnchor.constraint(equalTo: card.centerXAnchor),
 
-            closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
+            closeTrail,
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
 
-            tabBar.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 18),
+            tabTop,
             tabBar.centerXAnchor.constraint(equalTo: card.centerXAnchor),
 
-            scrollView.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 20),
-            scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 36),
-            scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -36),
+            scrollTop,
+            scrollLead,
+            scrollTrail,
             preferredScrollHeight,
 
             scrollContent.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
@@ -270,10 +300,10 @@ final class SettingsView: NSView {
             scrollContent.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
             minScrollContentHeight,
 
-            hintsStack.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 24),
+            hintsTop,
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
             hintsStack.widthAnchor.constraint(lessThanOrEqualTo: card.widthAnchor, constant: -48),
-            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -26),
+            hintsBot,
         ])
 
         for contentView in [libraryStack, appearanceStack, controllersStack, videoOptionsView] as [NSView] {
@@ -398,8 +428,40 @@ final class SettingsView: NSView {
     }
 
     override func layout() {
-        maxCardWidthConstraint?.constant = max(320, bounds.width - 64)
-        maxCardHeightConstraint?.constant = max(200, bounds.height - 48)
+        let scale = UIScale.factor(for: bounds.size)
+        if abs(scale - currentScale) > 0.01 {
+            currentScale = scale
+            preferredCardWidthConstraint?.constant = round(820 * scale)
+            titleLabel.font = .systemFont(ofSize: round(28 * scale), weight: .semibold)
+            titleTopConstraint?.constant = round(28 * scale)
+            closeButton.updateScale(scale)
+            closeTrailingConstraint?.constant = -round(28 * scale)
+            tabBar.spacing = round(10 * scale)
+            tabBarTopConstraint?.constant = round(18 * scale)
+            libraryTabButton.updateScale(scale)
+            appearanceTabButton.updateScale(scale)
+            videoTabButton.updateScale(scale)
+            controllersTabButton.updateScale(scale)
+            scrollTopConstraint?.constant = round(20 * scale)
+            scrollLeadingConstraint?.constant = round(36 * scale)
+            scrollTrailingConstraint?.constant = -round(36 * scale)
+            hintsStack.spacing = round(20 * scale)
+            hintsTopConstraint?.constant = round(24 * scale)
+            hintsBottomConstraint?.constant = -round(26 * scale)
+            for stack in [libraryStack, appearanceStack, controllersStack] {
+                stack.spacing = round(12 * scale)
+            }
+            for header in sectionHeaders {
+                header.updateScale(scale)
+            }
+            for row in rowViews {
+                row.updateScale(scale)
+            }
+            videoOptionsView.updateScale(scale)
+            updateHintsIfPossible()
+        }
+        maxCardWidthConstraint?.constant = max(320, bounds.width - max(64, round(64 * currentScale)))
+        maxCardHeightConstraint?.constant = max(200, bounds.height - max(48, round(48 * currentScale)))
         super.layout()
         mouseGuard.reset()
     }
@@ -599,7 +661,11 @@ final class SettingsView: NSView {
         }
 
         HintStackBuilder.populateHintStack(
-            hintsStack, hints: hints, isControllerConnected: controllerStatus.connected
+            hintsStack,
+            hints: hints,
+            isControllerConnected: controllerStatus.connected,
+            fontSize: round(18 * currentScale),
+            glyphSize: round(24 * currentScale)
         )
     }
 

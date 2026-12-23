@@ -23,7 +23,8 @@ struct SettingsViewTests {
             host.layoutSubtreeIfNeeded()
             settings.layoutSubtreeIfNeeded()
 
-            let card = findCard(in: settings)
+            let expectedRadius = round(24 * UIScale.factor(for: size))
+            let card = findCard(in: settings, cornerRadius: expectedRadius)
             let scrollView = card?.subviews.compactMap { $0 as? NSScrollView }.first
             #expect(card != nil)
             #expect(scrollView != nil)
@@ -55,7 +56,8 @@ struct SettingsViewTests {
             host.layoutSubtreeIfNeeded()
             settings.layoutSubtreeIfNeeded()
 
-            let card = findCard(in: settings)
+            let expectedRadius = round(24 * UIScale.factor(for: size))
+            let card = findCard(in: settings, cornerRadius: expectedRadius)
             #expect(card != nil)
             if let card {
                 #expect(card.frame.minY >= 0, "Card minY \(card.frame.minY) clipped below 0 at \(size)")
@@ -132,12 +134,12 @@ struct SettingsViewTests {
     }
 
     @MainActor
-    private func findCard(in view: NSView) -> NSView? {
+    private func findCard(in view: NSView, cornerRadius: CGFloat) -> NSView? {
         for subview in view.subviews {
-            if subview.layer?.cornerRadius == 24 {
+            if subview.layer?.cornerRadius == cornerRadius {
                 return subview
             }
-            if let nested = findCard(in: subview) {
+            if let nested = findCard(in: subview, cornerRadius: cornerRadius) {
                 return nested
             }
         }

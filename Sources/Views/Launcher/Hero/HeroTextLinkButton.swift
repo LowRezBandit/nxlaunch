@@ -5,6 +5,10 @@ final class HeroTextLinkButton: NSView, HoverResettable {
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
     private var isFocused = false
+    private var leadingConstraint: NSLayoutConstraint?
+    private var trailingConstraint: NSLayoutConstraint?
+    private var topConstraint: NSLayoutConstraint?
+    private var bottomConstraint: NSLayoutConstraint?
     var onActivate: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -30,13 +34,30 @@ final class HeroTextLinkButton: NSView, HoverResettable {
         setContentHuggingPriority(.required, for: .horizontal)
         setContentHuggingPriority(.required, for: .vertical)
 
+        let leadC = label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6)
+        let trailC = label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
+        let topC = label.topAnchor.constraint(equalTo: topAnchor, constant: 4)
+        let botC = label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)
+        leadingConstraint = leadC
+        trailingConstraint = trailC
+        topConstraint = topC
+        bottomConstraint = botC
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            leadC,
+            trailC,
+            topC,
+            botC,
         ])
         applyVisualState(animated: false)
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        layer?.cornerRadius = round(8 * scale)
+        label.font = .systemFont(ofSize: round(16 * scale), weight: .semibold)
+        leadingConstraint?.constant = round(6 * scale)
+        trailingConstraint?.constant = -round(8 * scale)
+        topConstraint?.constant = round(4 * scale)
+        bottomConstraint?.constant = -round(4 * scale)
     }
 
     func setFocused(_ focused: Bool) {

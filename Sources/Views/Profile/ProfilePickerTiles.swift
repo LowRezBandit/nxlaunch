@@ -48,6 +48,34 @@ final class NameOptionTile: NSView, HoverResettable {
         ])
     }
 
+    func updateScale(_ scale: CGFloat) {
+        layer?.cornerRadius = round(12 * scale)
+        layer?.borderWidth = max(1.5, round(2 * scale))
+        label.font = .systemFont(ofSize: round(19 * scale), weight: .semibold)
+        checkIcon.symbolConfiguration = .init(pointSize: round(15 * scale), weight: .semibold)
+        for constraint in constraints {
+            if constraint.firstItem === self, constraint.secondItem == nil {
+                if constraint.firstAttribute == .width {
+                    constraint.constant = round(176 * scale)
+                } else if constraint.firstAttribute == .height {
+                    constraint.constant = round(50 * scale)
+                }
+            } else if constraint.firstItem === label, constraint.firstAttribute == .leading {
+                constraint.constant = round(14 * scale)
+            } else if constraint.firstItem === label, constraint.firstAttribute == .trailing {
+                constraint.constant = -round(6 * scale)
+            } else if constraint.firstItem === checkIcon, constraint.firstAttribute == .trailing {
+                constraint.constant = -round(12 * scale)
+            }
+        }
+        let checkSize = round(17 * scale)
+        for constraint in checkIcon.constraints where constraint.secondItem == nil {
+            if constraint.firstAttribute == .width || constraint.firstAttribute == .height {
+                constraint.constant = checkSize
+            }
+        }
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -182,6 +210,38 @@ final class AvatarOptionTile: NSView, HoverResettable {
             checkIcon.widthAnchor.constraint(equalToConstant: 16),
             checkIcon.heightAnchor.constraint(equalToConstant: 16),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        layer?.cornerRadius = round(16 * scale)
+        layer?.borderWidth = max(1.5, round(2 * scale))
+        nameLabel.font = .systemFont(ofSize: round(13 * scale), weight: .semibold)
+        checkIcon.symbolConfiguration = .init(pointSize: round(16 * scale), weight: .semibold)
+        for constraint in constraints {
+            if constraint.firstItem === self, constraint.secondItem == nil {
+                if constraint.firstAttribute == .width {
+                    constraint.constant = round(132 * scale)
+                } else if constraint.firstAttribute == .height {
+                    constraint.constant = round(88 * scale)
+                }
+            } else if constraint.firstItem === checkIcon, constraint.firstAttribute == .top {
+                constraint.constant = round(6 * scale)
+            } else if constraint.firstItem === checkIcon, constraint.firstAttribute == .trailing {
+                constraint.constant = -round(6 * scale)
+            }
+        }
+        let checkSize = round(16 * scale)
+        for constraint in checkIcon.constraints where constraint.secondItem == nil {
+            if constraint.firstAttribute == .width || constraint.firstAttribute == .height {
+                constraint.constant = checkSize
+            }
+        }
+        let imgSize = round(44 * scale)
+        for constraint in imageView.constraints where constraint.secondItem == nil {
+            if constraint.firstAttribute == .width || constraint.firstAttribute == .height {
+                constraint.constant = imgSize
+            }
+        }
     }
 
     @available(*, unavailable)

@@ -2,10 +2,25 @@ import AppKit
 
 /// Step 5 ("Setup Complete") summary checklist showing library, profile, and experience choices.
 final class OnboardingCompleteView: NSView {
+    private let stack = NSStackView()
+    private let iconView = NSImageView()
+    private let titleLabel = NSTextField(labelWithString: "You're All Set!")
+    private let summaryCard = NSView()
+    private let rowsStack = NSStackView()
+    private let footnoteLabel = NSTextField(
+        wrappingLabelWithString:
+        "Change your profile anytime from the top-left Profile badge."
+    )
     private let libraryValueLabel = NSTextField(labelWithString: "")
     private let profileValueLabel = NSTextField(labelWithString: "")
     private let profileAvatarView = NSImageView()
     private let experienceValueLabel = NSTextField(labelWithString: "")
+    private var summaryCheckIcons: [NSImageView] = []
+    private var summaryKeyLabels: [NSTextField] = []
+    private var summaryKeyWidthConstraints: [NSLayoutConstraint] = []
+    private var avatarWidthConstraint: NSLayoutConstraint?
+    private var avatarHeightConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -45,7 +60,6 @@ final class OnboardingCompleteView: NSView {
     private func setup() {
         translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 0
@@ -53,7 +67,7 @@ final class OnboardingCompleteView: NSView {
         addSubview(stack)
 
         if let checkSym = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil) {
-            let iconView = NSImageView(image: checkSym)
+            iconView.image = checkSym
             iconView.contentTintColor = NSColor.systemGreen
             iconView.symbolConfiguration = .init(pointSize: 52, weight: .medium)
             iconView.translatesAutoresizingMaskIntoConstraints = false
@@ -61,53 +75,47 @@ final class OnboardingCompleteView: NSView {
             stack.setCustomSpacing(14, after: iconView)
         }
 
-        let title = NSTextField(labelWithString: "You're All Set!")
-        title.font = .systemFont(ofSize: 28, weight: .semibold)
-        title.textColor = .white
-        title.alignment = .center
-        stack.addArrangedSubview(title)
-        stack.setCustomSpacing(18, after: title)
+        titleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
+        titleLabel.textColor = .white
+        titleLabel.alignment = .center
+        stack.addArrangedSubview(titleLabel)
+        stack.setCustomSpacing(18, after: titleLabel)
 
-        let card = NSView()
-        card.wantsLayer = true
-        card.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.04).cgColor
-        card.layer?.borderColor = NSColor(white: 1.0, alpha: 0.10).cgColor
-        card.layer?.borderWidth = 1
-        card.layer?.cornerRadius = 14
-        card.layer?.cornerCurve = .continuous
-        card.translatesAutoresizingMaskIntoConstraints = false
+        summaryCard.wantsLayer = true
+        summaryCard.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.04).cgColor
+        summaryCard.layer?.borderColor = NSColor(white: 1.0, alpha: 0.10).cgColor
+        summaryCard.layer?.borderWidth = 1
+        summaryCard.layer?.cornerRadius = 14
+        summaryCard.layer?.cornerCurve = .continuous
+        summaryCard.translatesAutoresizingMaskIntoConstraints = false
 
-        let rowsStack = NSStackView()
         rowsStack.orientation = .vertical
         rowsStack.spacing = 12
         rowsStack.alignment = .leading
         rowsStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(rowsStack)
+        summaryCard.addSubview(rowsStack)
 
         rowsStack.addArrangedSubview(makeSummaryRow(label: "Library", valueLabel: libraryValueLabel, avatar: nil))
         rowsStack.addArrangedSubview(makeSummaryRow(label: "Profile", valueLabel: profileValueLabel, avatar: profileAvatarView))
         rowsStack.addArrangedSubview(makeSummaryRow(label: "Experience", valueLabel: experienceValueLabel, avatar: nil))
 
         NSLayoutConstraint.activate([
-            rowsStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 16),
-            rowsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
-            rowsStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 18),
-            rowsStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -18),
+            rowsStack.topAnchor.constraint(equalTo: summaryCard.topAnchor, constant: 16),
+            rowsStack.bottomAnchor.constraint(equalTo: summaryCard.bottomAnchor, constant: -16),
+            rowsStack.leadingAnchor.constraint(equalTo: summaryCard.leadingAnchor, constant: 18),
+            rowsStack.trailingAnchor.constraint(equalTo: summaryCard.trailingAnchor, constant: -18),
         ])
 
-        stack.addArrangedSubview(card)
-        card.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        stack.setCustomSpacing(16, after: card)
+        stack.addArrangedSubview(summaryCard)
+        summaryCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        stack.setCustomSpacing(16, after: summaryCard)
 
-        let footnoteText =
-            "Change your profile anytime from the top-left pill, or press Menu (+) / comma (,) to open Settings."
-        let footnote = NSTextField(wrappingLabelWithString: footnoteText)
-        footnote.font = .systemFont(ofSize: 14, weight: .regular)
-        footnote.textColor = NSColor(white: 1.0, alpha: 0.55)
-        footnote.isSelectable = false
-        footnote.alignment = .center
-        footnote.preferredMaxLayoutWidth = 540
-        stack.addArrangedSubview(footnote)
+        footnoteLabel.font = .systemFont(ofSize: 14, weight: .regular)
+        footnoteLabel.textColor = NSColor(white: 1.0, alpha: 0.55)
+        footnoteLabel.isSelectable = false
+        footnoteLabel.alignment = .center
+        footnoteLabel.preferredMaxLayoutWidth = 540
+        stack.addArrangedSubview(footnoteLabel)
 
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor),
@@ -115,6 +123,36 @@ final class OnboardingCompleteView: NSView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        if iconView.superview != nil {
+            iconView.symbolConfiguration = .init(pointSize: round(52 * scale), weight: .medium)
+            stack.setCustomSpacing(round(14 * scale), after: iconView)
+        }
+        titleLabel.font = .systemFont(ofSize: round(28 * scale), weight: .semibold)
+        stack.setCustomSpacing(round(18 * scale), after: titleLabel)
+        summaryCard.layer?.cornerRadius = round(14 * scale)
+        rowsStack.spacing = round(12 * scale)
+        stack.setCustomSpacing(round(16 * scale), after: summaryCard)
+        footnoteLabel.font = .systemFont(ofSize: round(14 * scale), weight: .regular)
+        footnoteLabel.preferredMaxLayoutWidth = round(540 * scale)
+        for icon in summaryCheckIcons {
+            icon.symbolConfiguration = .init(pointSize: round(16 * scale), weight: .semibold)
+        }
+        for key in summaryKeyLabels {
+            key.font = .systemFont(ofSize: round(15 * scale), weight: .semibold)
+        }
+        for wC in summaryKeyWidthConstraints {
+            wC.constant = round(86 * scale)
+        }
+        avatarWidthConstraint?.constant = round(22 * scale)
+        avatarHeightConstraint?.constant = round(22 * scale)
+        libraryValueLabel.font = .systemFont(ofSize: round(15 * scale), weight: .medium)
+        profileValueLabel.font = .systemFont(ofSize: round(15 * scale), weight: .medium)
+        experienceValueLabel.font = .systemFont(ofSize: round(15 * scale), weight: .medium)
     }
 
     private func makeSummaryRow(label: String, valueLabel: NSTextField, avatar: NSImageView?) -> NSView {
@@ -128,12 +166,16 @@ final class OnboardingCompleteView: NSView {
         check.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)
         check.symbolConfiguration = .init(pointSize: 16, weight: .semibold)
         check.contentTintColor = NSColor.systemGreen
+        summaryCheckIcons.append(check)
 
         let key = NSTextField(labelWithString: label)
         key.font = .systemFont(ofSize: 15, weight: .semibold)
         key.textColor = NSColor(white: 1.0, alpha: 0.65)
         key.translatesAutoresizingMaskIntoConstraints = false
-        key.widthAnchor.constraint(equalToConstant: 86).isActive = true
+        let keyW = key.widthAnchor.constraint(equalToConstant: 86)
+        keyW.isActive = true
+        summaryKeyLabels.append(key)
+        summaryKeyWidthConstraints.append(keyW)
 
         row.addArrangedSubview(check)
         row.addArrangedSubview(key)
@@ -141,8 +183,12 @@ final class OnboardingCompleteView: NSView {
         if let avatar {
             avatar.imageScaling = .scaleProportionallyUpOrDown
             avatar.translatesAutoresizingMaskIntoConstraints = false
-            avatar.widthAnchor.constraint(equalToConstant: 22).isActive = true
-            avatar.heightAnchor.constraint(equalToConstant: 22).isActive = true
+            let avW = avatar.widthAnchor.constraint(equalToConstant: 22)
+            let avH = avatar.heightAnchor.constraint(equalToConstant: 22)
+            avW.isActive = true
+            avH.isActive = true
+            avatarWidthConstraint = avW
+            avatarHeightConstraint = avH
             row.addArrangedSubview(avatar)
         }
 

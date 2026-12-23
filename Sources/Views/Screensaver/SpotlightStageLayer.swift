@@ -30,13 +30,16 @@ final class SpotlightStageLayer {
     }
 
     func layout(in bounds: CGRect, style: ScreensaverStyle, auraLayer: CAGradientLayer) {
+        let scale = UIScale.factor(for: bounds.size)
+        let edgeX = round(56 * scale)
+        let edgeY = round(48 * scale)
         let side: CGFloat =
             switch style {
             case .iconBounce, .random:
-                min(max(bounds.width * 0.22, 180), 280)
+                min(max(bounds.width * 0.22, 180 * scale), 280 * scale)
             case .attractMode, .constellation, .pixelDust, .colorAura, .starfield, .mosaicWall, .waves, .kaleidoscope,
                  .fireworks:
-                min(max(bounds.width * 0.125, 148), 184)
+                min(max(bounds.width * 0.125, 148 * scale), 184 * scale)
             }
         container.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         switch style {
@@ -47,16 +50,16 @@ final class SpotlightStageLayer {
             auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
         case .attractMode, .constellation, .pixelDust, .colorAura, .starfield, .mosaicWall, .waves, .kaleidoscope:
             container.position = CGPoint(
-                x: max(bounds.width - 56 - side * 0.5, side),
-                y: 48 + side * 0.5
+                x: max(bounds.width - edgeX - side * 0.5, side),
+                y: edgeY + side * 0.5
             )
             auraLayer.type = .radial
             auraLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
             auraLayer.endPoint = CGPoint(x: 1.15, y: 1.05)
         case .fireworks:
             container.position = CGPoint(
-                x: max(bounds.width - 56 - side * 0.5, side),
-                y: 48 + side * 0.5
+                x: max(bounds.width - edgeX - side * 0.5, side),
+                y: edgeY + side * 0.5
             )
             auraLayer.type = .axial
             auraLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
@@ -76,6 +79,7 @@ final class SpotlightStageLayer {
         }
         glowLayer.frame = container.bounds
         glowLayer.cornerRadius = side * 0.225
+        glowLayer.shadowRadius = round(48 * scale)
         glowLayer.shadowPath = CGPath(
             roundedRect: glowLayer.bounds,
             cornerWidth: glowLayer.cornerRadius,
@@ -85,6 +89,7 @@ final class SpotlightStageLayer {
         iconSlotLayer.frame = container.bounds
         iconLayer.frame = iconSlotLayer.bounds
         iconLayer.cornerRadius = side * 0.225
+        iconLayer.borderWidth = max(2, round(2.5 * scale * 2) / 2)
     }
 
     func setContents(icon: NSImage?, accent: NSColor) {

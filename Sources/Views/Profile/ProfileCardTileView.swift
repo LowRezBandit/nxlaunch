@@ -16,7 +16,18 @@ final class ProfileCardTileView: NSView, HoverResettable {
     private var isFocused = false
     private var isHovered = false
     private var isAddCard = false
+    private var currentScale: CGFloat = 1.0
     private var trackingAreaRef: NSTrackingArea?
+    private var widthConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
+    private var circleWidthConstraint: NSLayoutConstraint?
+    private var circleHeightConstraint: NSLayoutConstraint?
+    private var avatarInsets: [NSLayoutConstraint] = []
+    private var dotWidthConstraint: NSLayoutConstraint?
+    private var dotHeightConstraint: NSLayoutConstraint?
+    private var dotTrailingConstraint: NSLayoutConstraint?
+    private var dotBottomConstraint: NSLayoutConstraint?
+    private var titleMaxWidthConstraint: NSLayoutConstraint?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -79,23 +90,88 @@ final class ProfileCardTileView: NSView, HoverResettable {
         stack.addArrangedSubview(subtitleLabel)
         addSubview(stack)
 
+        let wC = widthAnchor.constraint(equalToConstant: 152)
+        let hC = heightAnchor.constraint(equalToConstant: 186)
+        let cWC = circleView.widthAnchor.constraint(equalToConstant: 84)
+        let cHC = circleView.heightAnchor.constraint(equalToConstant: 84)
+        let avLead = avatarView.leadingAnchor.constraint(equalTo: circleView.leadingAnchor, constant: 10)
+        let avTrail = avatarView.trailingAnchor.constraint(equalTo: circleView.trailingAnchor, constant: -10)
+        let avTop = avatarView.topAnchor.constraint(equalTo: circleView.topAnchor, constant: 10)
+        let avBot = avatarView.bottomAnchor.constraint(equalTo: circleView.bottomAnchor, constant: -10)
+        let dotW = activeDot.widthAnchor.constraint(equalToConstant: 12)
+        let dotH = activeDot.heightAnchor.constraint(equalToConstant: 12)
+        let dotTrail = activeDot.trailingAnchor.constraint(equalTo: circleView.trailingAnchor, constant: -1)
+        let dotBot = activeDot.bottomAnchor.constraint(equalTo: circleView.bottomAnchor, constant: -1)
+        let titleMaxW = titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 132)
+
+        widthConstraint = wC
+        heightConstraint = hC
+        circleWidthConstraint = cWC
+        circleHeightConstraint = cHC
+        avatarInsets = [avLead, avTrail, avTop, avBot]
+        dotWidthConstraint = dotW
+        dotHeightConstraint = dotH
+        dotTrailingConstraint = dotTrail
+        dotBottomConstraint = dotBot
+        titleMaxWidthConstraint = titleMaxW
+
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 152),
-            heightAnchor.constraint(equalToConstant: 186),
-            circleView.widthAnchor.constraint(equalToConstant: 84),
-            circleView.heightAnchor.constraint(equalToConstant: 84),
-            avatarView.leadingAnchor.constraint(equalTo: circleView.leadingAnchor, constant: 10),
-            avatarView.trailingAnchor.constraint(equalTo: circleView.trailingAnchor, constant: -10),
-            avatarView.topAnchor.constraint(equalTo: circleView.topAnchor, constant: 10),
-            avatarView.bottomAnchor.constraint(equalTo: circleView.bottomAnchor, constant: -10),
-            activeDot.widthAnchor.constraint(equalToConstant: 12),
-            activeDot.heightAnchor.constraint(equalToConstant: 12),
-            activeDot.trailingAnchor.constraint(equalTo: circleView.trailingAnchor, constant: -1),
-            activeDot.bottomAnchor.constraint(equalTo: circleView.bottomAnchor, constant: -1),
+            wC,
+            hC,
+            cWC,
+            cHC,
+            avLead,
+            avTrail,
+            avTop,
+            avBot,
+            dotW,
+            dotH,
+            dotTrail,
+            dotBot,
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 132),
+            titleMaxW,
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        layer?.cornerRadius = round(18 * scale)
+        layer?.borderWidth = max(1.5, round(2 * scale))
+        layer?.shadowOffset = CGSize(width: 0, height: -round(4 * scale))
+
+        let circleSize = round(84 * scale)
+        circleWidthConstraint?.constant = circleSize
+        circleHeightConstraint?.constant = circleSize
+        circleView.layer?.cornerRadius = circleSize / 2
+        circleView.layer?.borderWidth = max(2, round(3 * scale))
+
+        let avPad = round(10 * scale)
+        if avatarInsets.count == 4 {
+            avatarInsets[0].constant = avPad
+            avatarInsets[1].constant = -avPad
+            avatarInsets[2].constant = avPad
+            avatarInsets[3].constant = -avPad
+        }
+
+        let dotSize = round(12 * scale)
+        dotWidthConstraint?.constant = dotSize
+        dotHeightConstraint?.constant = dotSize
+        activeDot.layer?.cornerRadius = dotSize / 2
+        activeDot.layer?.borderWidth = max(1.5, round(2 * scale))
+        dotTrailingConstraint?.constant = -round(scale)
+        dotBottomConstraint?.constant = -round(scale)
+
+        titleLabel.font = .systemFont(ofSize: round(18 * scale), weight: .semibold)
+        subtitleLabel.font = .systemFont(ofSize: round(12 * scale), weight: .semibold)
+        stack.spacing = round(6 * scale)
+        stack.setCustomSpacing(round(12 * scale), after: circleView)
+
+        widthConstraint?.constant = round(152 * scale)
+        heightConstraint?.constant = round(186 * scale)
+        titleMaxWidthConstraint?.constant = round(132 * scale)
     }
 
     func configure(profile: PlayerProfile, isActive: Bool, isGameRunning: Bool = false) {

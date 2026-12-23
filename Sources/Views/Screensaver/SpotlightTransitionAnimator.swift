@@ -217,8 +217,9 @@ final class SpotlightTransitionAnimator {
         token: UUID,
         isActive: @escaping () -> Bool
     ) {
+        let scale = UIScale.factor(for: stage.container.superlayer?.bounds.size ?? .zero)
         var perspective = CATransform3DIdentity
-        perspective.m34 = -1.0 / 700.0
+        perspective.m34 = -1.0 / (700.0 * scale)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         stage.container.opacity = 1.0
@@ -322,8 +323,9 @@ final class SpotlightTransitionAnimator {
         let outgoing = makeOutgoingLayer(from: stage.iconLayer)
         outgoingLayer = outgoing
 
+        let scale = UIScale.factor(for: stage.container.superlayer?.bounds.size ?? .zero)
         var perspective = CATransform3DIdentity
-        perspective.m34 = -1.0 / 700.0
+        perspective.m34 = -1.0 / (700.0 * scale)
         let halfSide = stage.container.bounds.height * 0.5
 
         var outEnd = CATransform3DIdentity

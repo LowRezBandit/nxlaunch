@@ -18,12 +18,15 @@ final class ModalCardOverlayView: NSView {
     }
 
     private var animationGeneration = 0
+    private let baseCardCornerRadius: CGFloat
+    private var currentScale: CGFloat = 1.0
 
     init(
         scrimAlpha: CGFloat = 0.70,
         cardCornerRadius: CGFloat = 24,
         dismissOnBackdropClick: Bool = true
     ) {
+        baseCardCornerRadius = cardCornerRadius
         self.dismissOnBackdropClick = dismissOnBackdropClick
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -66,6 +69,14 @@ final class ModalCardOverlayView: NSView {
 
     override func layout() {
         super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        if abs(scale - currentScale) > 0.01 {
+            currentScale = scale
+            card.layer?.cornerRadius = round(baseCardCornerRadius * scale)
+            card.layer?.borderWidth = max(1, round(scale))
+            card.layer?.shadowRadius = round(28 * scale)
+            card.layer?.shadowOffset = CGSize(width: 0, height: -round(6 * scale))
+        }
         card.layer?.updateRoundedShadowPath()
     }
 

@@ -16,12 +16,18 @@ final class OnboardingExperienceView: NSView {
     var onSelectBackgroundStyle: ((LauncherBackgroundStyle) -> Void)?
 
     private let stack = NSStackView()
+    private let titleLabel = NSTextField(labelWithString: "Customize Experience")
+    private let subtitleLabel = NSTextField(
+        wrappingLabelWithString:
+        "Pick how nxLaunch looks and feels right out of the box. You can tweak everything anytime in Settings."
+    )
     private let fullscreenRow = SettingsRowView(title: "Full-Screen Mode")
-    private let backgroundRow = SettingsRowView(title: "Background Theme")
+    private let backgroundRow = SettingsRowView(title: "Background Color Theme")
     private let onlineMetadataRow = SettingsRowView(title: "Online Artwork & Details")
-    private let heroBackdropRow = SettingsRowView(title: "Hero Backdrop")
+    private let heroBackdropRow = SettingsRowView(title: "Hero Art Backdrop")
     private let soundsRow = SettingsRowView(title: "UI Sounds")
     private let hapticsRow = SettingsRowView(title: "Haptic Feedback")
+    private var currentScale: CGFloat = 1.0
 
     private var rows: [SettingsRowView] {
         [fullscreenRow, backgroundRow, onlineMetadataRow, heroBackdropRow, soundsRow, hapticsRow]
@@ -46,24 +52,20 @@ final class OnboardingExperienceView: NSView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
 
-        let title = NSTextField(labelWithString: "Customize Experience")
-        title.font = .systemFont(ofSize: 28, weight: .semibold)
-        title.textColor = .white
-        title.alignment = .center
+        titleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
+        titleLabel.textColor = .white
+        titleLabel.alignment = .center
 
-        let subtitle = NSTextField(
-            wrappingLabelWithString: "Pick how nxLaunch looks and feels right out of the box. You can tweak everything anytime in Settings."
-        )
-        subtitle.font = .systemFont(ofSize: 16, weight: .regular)
-        subtitle.textColor = NSColor(white: 1.0, alpha: 0.65)
-        subtitle.isSelectable = false
-        subtitle.alignment = .center
-        subtitle.preferredMaxLayoutWidth = 560
+        subtitleLabel.font = .systemFont(ofSize: 16, weight: .regular)
+        subtitleLabel.textColor = NSColor(white: 1.0, alpha: 0.65)
+        subtitleLabel.isSelectable = false
+        subtitleLabel.alignment = .center
+        subtitleLabel.preferredMaxLayoutWidth = 560
 
-        stack.addArrangedSubview(title)
-        stack.setCustomSpacing(6, after: title)
-        stack.addArrangedSubview(subtitle)
-        stack.setCustomSpacing(18, after: subtitle)
+        stack.addArrangedSubview(titleLabel)
+        stack.setCustomSpacing(6, after: titleLabel)
+        stack.addArrangedSubview(subtitleLabel)
+        stack.setCustomSpacing(18, after: subtitleLabel)
 
         for (index, row) in rows.enumerated() {
             let typedRow = Row(rawValue: index)
@@ -84,6 +86,20 @@ final class OnboardingExperienceView: NSView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        stack.spacing = round(10 * scale)
+        titleLabel.font = .systemFont(ofSize: round(28 * scale), weight: .semibold)
+        subtitleLabel.font = .systemFont(ofSize: round(16 * scale), weight: .regular)
+        subtitleLabel.preferredMaxLayoutWidth = round(560 * scale)
+        stack.setCustomSpacing(round(6 * scale), after: titleLabel)
+        stack.setCustomSpacing(round(18 * scale), after: subtitleLabel)
+        for row in rows {
+            row.updateScale(scale)
+        }
     }
 
     func update(config: LauncherConfig, selectedIndex: Int, animated: Bool = false) {

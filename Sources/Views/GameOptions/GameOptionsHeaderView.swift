@@ -8,6 +8,10 @@ final class GameOptionsHeaderView: NSView {
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let closeButton = ModalCloseButton(accessibilityDescription: "Close Game Options")
     private let divider = NSView()
+    private var iconWidthConstraint: NSLayoutConstraint?
+    private var iconHeightConstraint: NSLayoutConstraint?
+    private var dividerHeightConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
 
     var onClose: (() -> Void)?
 
@@ -69,11 +73,18 @@ final class GameOptionsHeaderView: NSView {
         addSubview(closeButton)
         addSubview(divider)
 
+        let iconW = iconContainer.widthAnchor.constraint(equalToConstant: 72)
+        let iconH = iconContainer.heightAnchor.constraint(equalToConstant: 72)
+        let divH = divider.heightAnchor.constraint(equalToConstant: 1)
+        iconWidthConstraint = iconW
+        iconHeightConstraint = iconH
+        dividerHeightConstraint = divH
+
         NSLayoutConstraint.activate([
             iconContainer.topAnchor.constraint(equalTo: topAnchor, constant: 28),
             iconContainer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 36),
-            iconContainer.widthAnchor.constraint(equalToConstant: 72),
-            iconContainer.heightAnchor.constraint(equalToConstant: 72),
+            iconW,
+            iconH,
 
             iconView.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: 2),
             iconView.bottomAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: -2),
@@ -98,9 +109,47 @@ final class GameOptionsHeaderView: NSView {
             divider.topAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: 22),
             divider.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 36),
             divider.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -36),
-            divider.heightAnchor.constraint(equalToConstant: 1),
+            divH,
             divider.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        iconWidthConstraint?.constant = round(72 * scale)
+        iconHeightConstraint?.constant = round(72 * scale)
+        iconContainer.layer?.cornerRadius = round(18 * scale)
+        iconContainer.layer?.borderWidth = max(1.5, round(2 * scale))
+        iconView.layer?.cornerRadius = round(16 * scale)
+        eyebrowLabel.font = .systemFont(ofSize: round(12 * scale), weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: round(23 * scale), weight: .bold)
+        subtitleLabel.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        dividerHeightConstraint?.constant = max(1, round(scale))
+        closeButton.updateScale(scale)
+        for constraint in constraints {
+            if constraint.firstItem === iconContainer, constraint.firstAttribute == .top {
+                constraint.constant = round(28 * scale)
+            } else if constraint.firstItem === iconContainer, constraint.firstAttribute == .leading {
+                constraint.constant = round(36 * scale)
+            } else if constraint.firstItem === eyebrowLabel, constraint.firstAttribute == .leading {
+                constraint.constant = round(18 * scale)
+            } else if constraint.firstItem === titleLabel, constraint.firstAttribute == .top {
+                constraint.constant = round(3 * scale)
+            } else if constraint.firstItem === subtitleLabel, constraint.firstAttribute == .top {
+                constraint.constant = round(4 * scale)
+            } else if constraint.firstItem === closeButton, constraint.firstAttribute == .top {
+                constraint.constant = round(20 * scale)
+            } else if constraint.firstItem === closeButton, constraint.firstAttribute == .trailing {
+                constraint.constant = -round(20 * scale)
+            } else if constraint.firstItem === divider, constraint.firstAttribute == .top {
+                constraint.constant = round(22 * scale)
+            } else if constraint.firstItem === divider, constraint.firstAttribute == .leading {
+                constraint.constant = round(36 * scale)
+            } else if constraint.firstItem === divider, constraint.firstAttribute == .trailing {
+                constraint.constant = -round(36 * scale)
+            }
+        }
     }
 
     func configure(title: String, icon: NSImage?, subtitle: String, profileName: String? = nil) {

@@ -25,6 +25,9 @@ final class ProfilePickerView: NSView {
     private var focusedItemIndex = 0
     private var committedName = ProfileNameCatalog.defaultName
     private var committedAvatarId = ProfileAvatar.defaultAvatar.id
+    private var currentScale: CGFloat = 1.0
+    private var minWidthConstraint: NSLayoutConstraint?
+    private var tabBarHeightConstraint: NSLayoutConstraint?
 
     private var columns: Int {
         mode == .avatar ? 4 : 3
@@ -68,12 +71,17 @@ final class ProfilePickerView: NSView {
         let gridGuide = NSLayoutGuide()
         addLayoutGuide(gridGuide)
 
+        let minW = widthAnchor.constraint(greaterThanOrEqualToConstant: 560)
+        let tabH = tabBar.heightAnchor.constraint(equalToConstant: 36)
+        minWidthConstraint = minW
+        tabBarHeightConstraint = tabH
+
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 560),
+            minW,
 
             tabBar.topAnchor.constraint(equalTo: topAnchor, constant: 6),
             tabBar.centerXAnchor.constraint(equalTo: centerXAnchor),
-            tabBar.heightAnchor.constraint(equalToConstant: 36),
+            tabH,
 
             gridGuide.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 18),
             gridGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -84,6 +92,30 @@ final class ProfilePickerView: NSView {
             gridStack.topAnchor.constraint(equalTo: gridGuide.topAnchor),
             gridStack.bottomAnchor.constraint(lessThanOrEqualTo: gridGuide.bottomAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        minWidthConstraint?.constant = round(560 * scale)
+        tabBarHeightConstraint?.constant = round(36 * scale)
+        tabBar.spacing = round(8 * scale)
+        let gridGap = round((mode == .avatar ? 12 : 10) * scale)
+        gridStack.spacing = gridGap
+        for rowView in gridStack.arrangedSubviews {
+            if let rowStack = rowView as? NSStackView {
+                rowStack.spacing = gridGap
+            }
+        }
+        for button in tabButtons {
+            button.updateScale(scale)
+        }
+        for tile in nameTiles {
+            tile.updateScale(scale)
+        }
+        for tile in avatarTiles {
+            tile.updateScale(scale)
+        }
     }
 
     func configureNamePicker(selectedName: String, accent: NSColor) {
@@ -228,6 +260,7 @@ final class ProfilePickerView: NSView {
 
         for (idx, title) in titles.enumerated() {
             let button = TabButtonView(title: title, accentColor: accentColor)
+            button.updateScale(currentScale)
             button.onClick = { [weak self] in
                 guard let self, activeTabIndex != idx else { return }
                 activeTabIndex = idx
@@ -267,16 +300,19 @@ final class ProfilePickerView: NSView {
     }
 
     private func buildNameGrid() {
+        let gap = round(10 * currentScale)
+        gridStack.spacing = gap
         let names = ProfileNameCategory.allCases[activeTabIndex].names
         let rows = (names.count + columns - 1) / columns
         for rowIdx in 0 ..< rows {
             let row = NSStackView()
             row.orientation = .horizontal
-            row.spacing = 10
+            row.spacing = gap
             for colIdx in 0 ..< columns {
                 let idx = rowIdx * columns + colIdx
                 guard names.indices.contains(idx) else { continue }
                 let tile = NameOptionTile(name: names[idx])
+                tile.updateScale(currentScale)
                 tile.onClick = { [weak self] in
                     self?.focusedItemIndex = idx
                     self?.confirm()
@@ -289,16 +325,19 @@ final class ProfilePickerView: NSView {
     }
 
     private func buildAvatarGrid() {
+        let gap = round(12 * currentScale)
+        gridStack.spacing = gap
         let avatars = ProfileAvatar.avatars(in: ProfileAvatarCategory.allCases[activeTabIndex])
         let rows = (avatars.count + columns - 1) / columns
         for rowIdx in 0 ..< rows {
             let row = NSStackView()
             row.orientation = .horizontal
-            row.spacing = 12
+            row.spacing = gap
             for colIdx in 0 ..< columns {
                 let idx = rowIdx * columns + colIdx
                 guard avatars.indices.contains(idx) else { continue }
                 let tile = AvatarOptionTile(avatar: avatars[idx])
+                tile.updateScale(currentScale)
                 tile.reloadImage()
                 tile.onClick = { [weak self] in
                     self?.focusedItemIndex = idx

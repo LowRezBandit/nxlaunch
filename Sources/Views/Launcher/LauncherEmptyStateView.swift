@@ -10,6 +10,9 @@ final class LauncherEmptyStateView: NSStackView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let pathPill = EmptyPathPillView()
     private let hintsStack = NSStackView()
+    private var currentScale: CGFloat = 1.0
+    private var lastGlyphs: ControllerGlyphs?
+    private var lastControllerConnected = false
 
     var hintsStackFrame: NSRect {
         hintsStack.frame
@@ -77,12 +80,36 @@ final class LauncherEmptyStateView: NSStackView {
     }
 
     func updateHints(glyphs: ControllerGlyphs, isControllerConnected: Bool) {
+        lastGlyphs = glyphs
+        lastControllerConnected = isControllerConnected
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
             (glyphs.a, "Choose Folder", "Choose Folder (Return)", { [weak self] in self?.onChooseFolder?() }),
             (glyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettings?() }),
             (glyphs.l3, "Rescan", "Rescan (R)", { [weak self] in self?.onRescan?() }),
         ]
-        HintStackBuilder.populateHintStack(hintsStack, hints: hints, isControllerConnected: isControllerConnected)
+        HintStackBuilder.populateHintStack(
+            hintsStack,
+            hints: hints,
+            isControllerConnected: isControllerConnected,
+            fontSize: round(17 * currentScale),
+            glyphSize: round(22 * currentScale)
+        )
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        let scale = UIScale.factor(for: viewportSize)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        spacing = round(14 * scale)
+        iconView.symbolConfiguration = .init(pointSize: round(44 * scale), weight: .regular)
+        titleLabel.font = .systemFont(ofSize: round(28 * scale), weight: .semibold)
+        pathPill.updateScale(scale)
+        hintsStack.spacing = round(28 * scale)
+        setCustomSpacing(round(24 * scale), after: pathPill)
+        if let lastGlyphs {
+            updateHints(glyphs: lastGlyphs, isControllerConnected: lastControllerConnected)
+        }
     }
 }
 
@@ -94,6 +121,12 @@ private final class EmptyPathPillView: NSView, HoverResettable {
     private let chevronView = NSImageView()
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
+    private var labelTopConstraint: NSLayoutConstraint?
+    private var labelBottomConstraint: NSLayoutConstraint?
+    private var labelLeadingConstraint: NSLayoutConstraint?
+    private var labelMaxWidthConstraint: NSLayoutConstraint?
+    private var chevronLeadingConstraint: NSLayoutConstraint?
+    private var chevronTrailingConstraint: NSLayoutConstraint?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -127,17 +160,44 @@ private final class EmptyPathPillView: NSView, HoverResettable {
 
         addSubview(pathLabel)
         addSubview(chevronView)
+        let topC = pathLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8)
+        let botC = pathLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
+        let leadC = pathLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14)
+        let maxWC = pathLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 690)
+        let chevLeadC = chevronView.leadingAnchor.constraint(equalTo: pathLabel.trailingAnchor, constant: 10)
+        let chevTrailC = chevronView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14)
+        labelTopConstraint = topC
+        labelBottomConstraint = botC
+        labelLeadingConstraint = leadC
+        labelMaxWidthConstraint = maxWC
+        chevronLeadingConstraint = chevLeadC
+        chevronTrailingConstraint = chevTrailC
         NSLayoutConstraint.activate([
-            pathLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            pathLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-            pathLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            pathLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 690),
+            topC,
+            botC,
+            leadC,
+            maxWC,
 
-            chevronView.leadingAnchor.constraint(equalTo: pathLabel.trailingAnchor, constant: 10),
-            chevronView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            chevLeadC,
+            chevTrailC,
             chevronView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         applyVisualState()
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        layer?.cornerRadius = round(10 * scale)
+        layer?.borderWidth = max(1.5, round(2 * scale))
+        pathLabel.font = .monospacedSystemFont(ofSize: round(15 * scale), weight: .medium)
+        chevronView.symbolConfiguration = .init(pointSize: round(14 * scale), weight: .medium)
+        let vPad = round(8 * scale)
+        let hPad = round(14 * scale)
+        labelTopConstraint?.constant = vPad
+        labelBottomConstraint?.constant = -vPad
+        labelLeadingConstraint?.constant = hPad
+        labelMaxWidthConstraint?.constant = round(690 * scale)
+        chevronLeadingConstraint?.constant = round(10 * scale)
+        chevronTrailingConstraint?.constant = -hPad
     }
 
     func setPath(_ path: String) {

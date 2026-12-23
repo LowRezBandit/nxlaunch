@@ -91,17 +91,20 @@ final class AllGamesCardView: NSView, HoverResettable {
 
     override func layout() {
         super.layout()
+        let scale = UIScale.factor(for: window?.contentView?.bounds.size ?? .zero)
         let maxScale: CGFloat = 1.12
-        let baseSize = max(48, min(bounds.width / maxScale, bounds.height / maxScale))
-        let fontSize = min(24, max(15, round(baseSize * 0.115)))
+        let baseSize = max(48 * scale, min(bounds.width / maxScale, bounds.height / maxScale))
+        let fontSize = min(round(24 * scale), max(round(15 * scale), round(baseSize * 0.115)))
         let titleH = ceil(fontSize * 1.35)
-        let minGap = max(12, round(baseSize * 0.065))
-        let iconSize = max(48, floor(min(bounds.width / maxScale, (bounds.height - titleH - minGap) / maxScale)))
+        let minGap = max(round(12 * scale), round(baseSize * 0.065))
+        let iconSize = max(
+            48 * scale, floor(min(bounds.width / maxScale, (bounds.height - titleH - minGap) / maxScale))
+        )
         let scaleExpand = ceil(iconSize * (maxScale - 1) / 2)
         let boxX = floor((bounds.width - iconSize) / 2)
         let boxY = titleH + minGap + scaleExpand
 
-        let borderWidth = min(5.0, max(2.5, round(iconSize * 0.022 * 2) / 2))
+        let borderWidth = min(5.0 * scale, max(2.5 * scale, round(iconSize * 0.022 * 2) / 2))
         let inset = borderWidth * 2
         let imageSize = max(0, iconSize - inset * 2)
         let imageRadius = imageSize * 0.225
@@ -115,8 +118,8 @@ final class AllGamesCardView: NSView, HoverResettable {
         innerTile.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
         innerTile.layer?.cornerRadius = imageRadius
         let collagePad = floor(imageSize * 0.12)
-        let collageGap = max(4, floor(imageSize * 0.06))
-        let slotSize = max(12, floor((imageSize - collagePad * 2 - collageGap) / 2))
+        let collageGap = max(round(4 * scale), floor(imageSize * 0.06))
+        let slotSize = max(round(12 * scale), floor((imageSize - collagePad * 2 - collageGap) / 2))
         let slotRadius = slotSize * 0.22
         let gridOriginX = floor((imageSize - (slotSize * 2 + collageGap)) / 2)
         let gridOriginY = floor((imageSize - (slotSize * 2 + collageGap)) / 2)
@@ -130,6 +133,8 @@ final class AllGamesCardView: NSView, HoverResettable {
         }
         borderContainerLayer.frame = cardBox.bounds
         borderMaskLayer.frame = cardBox.bounds
+        innerTile.layer?.borderWidth = max(1, round(scale))
+        iconView.symbolConfiguration = .init(pointSize: round(38 * scale), weight: .medium)
         borderMaskLayer.borderWidth = borderWidth
         borderMaskLayer.cornerRadius = outerRadius
         borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
@@ -177,12 +182,17 @@ final class AllGamesCardView: NSView, HoverResettable {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
         addTrackingArea(area)
         trackingAreaRef = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
     }
 
     override func mouseEntered(with event: NSEvent) {

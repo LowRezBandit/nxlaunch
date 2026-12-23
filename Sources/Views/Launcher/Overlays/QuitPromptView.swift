@@ -14,6 +14,15 @@ final class QuitPromptView: NSView {
     private let textStack = NSStackView()
     private var confirmTitle = "Quit"
     private var cancelTitle = "Cancel"
+    private var currentScale: CGFloat = 1.0
+    private var lastGlyphs = ControllerGlyphs()
+    private var lastControllerConnected = false
+    private var cardWidthConstraint: NSLayoutConstraint?
+    private var textTopConstraint: NSLayoutConstraint?
+    private var textLeadingConstraint: NSLayoutConstraint?
+    private var textTrailingConstraint: NSLayoutConstraint?
+    private var hintTopConstraint: NSLayoutConstraint?
+    private var hintBottomConstraint: NSLayoutConstraint?
     var onConfirmQuit: (() -> Void)?
     var onCancelQuit: (() -> Void)?
 
@@ -65,19 +74,52 @@ final class QuitPromptView: NSView {
         card.addSubview(textStack)
         card.addSubview(hintStack)
 
-        NSLayoutConstraint.activate([
-            card.widthAnchor.constraint(equalToConstant: 580),
+        let cardW = card.widthAnchor.constraint(equalToConstant: 580)
+        let textTop = textStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 32)
+        let textLead = textStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32)
+        let textTrail = textStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32)
+        let hintTop = hintStack.topAnchor.constraint(equalTo: textStack.bottomAnchor, constant: 24)
+        let hintBot = hintStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -28)
+        cardWidthConstraint = cardW
+        textTopConstraint = textTop
+        textLeadingConstraint = textLead
+        textTrailingConstraint = textTrail
+        hintTopConstraint = hintTop
+        hintBottomConstraint = hintBot
 
-            textStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 32),
-            textStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
-            textStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
+        NSLayoutConstraint.activate([
+            cardW,
+
+            textTop,
+            textLead,
+            textTrail,
             titleLabel.widthAnchor.constraint(lessThanOrEqualTo: textStack.widthAnchor),
             subtitleLabel.widthAnchor.constraint(lessThanOrEqualTo: textStack.widthAnchor),
 
-            hintStack.topAnchor.constraint(equalTo: textStack.bottomAnchor, constant: 24),
+            hintTop,
             hintStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            hintStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -28),
+            hintBot,
         ])
+    }
+
+    override func layout() {
+        super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        let targetW = round(580 * scale)
+        cardWidthConstraint?.constant = bounds.width > 0 ? min(targetW, bounds.width - 64) : targetW
+        titleLabel.font = .systemFont(ofSize: round(28 * scale), weight: .semibold)
+        subtitleLabel.font = .systemFont(ofSize: round(17 * scale), weight: .medium)
+        textStack.spacing = round(8 * scale)
+        hintStack.spacing = round(32 * scale)
+        textTopConstraint?.constant = round(32 * scale)
+        textLeadingConstraint?.constant = round(32 * scale)
+        textTrailingConstraint?.constant = -round(32 * scale)
+        hintTopConstraint?.constant = round(24 * scale)
+        hintBottomConstraint?.constant = -round(28 * scale)
+        updateHints(glyphs: lastGlyphs, isControllerConnected: lastControllerConnected)
     }
 
     func configure(
@@ -99,6 +141,8 @@ final class QuitPromptView: NSView {
     }
 
     func updateHints(glyphs: ControllerGlyphs, isControllerConnected: Bool) {
+        lastGlyphs = glyphs
+        lastControllerConnected = isControllerConnected
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
             HintStackBuilder.item(symbol: glyphs.a, label: confirmTitle, key: "Return") { [weak self] in
                 self?.onConfirmQuit?()
@@ -107,7 +151,13 @@ final class QuitPromptView: NSView {
                 self?.onCancelQuit?()
             },
         ]
-        HintStackBuilder.populateHintStack(hintStack, hints: hints, isControllerConnected: isControllerConnected)
+        HintStackBuilder.populateHintStack(
+            hintStack,
+            hints: hints,
+            isControllerConnected: isControllerConnected,
+            fontSize: round(18 * currentScale),
+            glyphSize: round(24 * currentScale)
+        )
     }
 
     func setVisible(_ visible: Bool) {

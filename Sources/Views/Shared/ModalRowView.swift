@@ -11,7 +11,14 @@ class ModalRowView: NSView, HoverResettable {
     let isPrimaryStyle: Bool
     private let trackMouseMoved: Bool
     private let showPointingHandCursor: Bool
+    private let emphasizeHoverBorder: Bool
+    private let baseCornerRadius: CGFloat
+    private(set) var uiScale: CGFloat = 1.0
     private var trackingAreaRef: NSTrackingArea?
+
+    var wantsPointingHandCursor: Bool {
+        isRowEnabled && showPointingHandCursor
+    }
 
     /// Optional custom border color used when the row is selected/focused (defaults to translucent white).
     var focusBorderColor: NSColor? {
@@ -22,11 +29,14 @@ class ModalRowView: NSView, HoverResettable {
         cornerRadius: CGFloat = 12,
         isPrimary: Bool = false,
         trackMouseMoved: Bool = false,
-        showPointingHandCursor: Bool = false
+        showPointingHandCursor: Bool = true,
+        emphasizeHoverBorder: Bool = false
     ) {
         isPrimaryStyle = isPrimary
         self.trackMouseMoved = trackMouseMoved
         self.showPointingHandCursor = showPointingHandCursor
+        self.emphasizeHoverBorder = emphasizeHoverBorder
+        baseCornerRadius = cornerRadius
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = cornerRadius
@@ -38,6 +48,13 @@ class ModalRowView: NSView, HoverResettable {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - uiScale) > 0.01 else { return }
+        uiScale = scale
+        layer?.cornerRadius = round(baseCornerRadius * scale)
+        layer?.borderWidth = max(1.5, round(2 * scale))
     }
 
     func setRowSelected(_ selected: Bool) {
@@ -68,7 +85,7 @@ class ModalRowView: NSView, HoverResettable {
             borderColor = (focusBorderColor ?? NSColor(white: 1.0, alpha: 0.65)).cgColor
         } else {
             bgColor = NSColor(white: 1.0, alpha: isHovered ? 0.06 : 0.03).cgColor
-            borderColor = (isHovered && showPointingHandCursor)
+            borderColor = (isHovered && emphasizeHoverBorder)
                 ? Theme.nxWhite.withAlphaComponent(0.30).cgColor
                 : NSColor(white: 1.0, alpha: 0.07).cgColor
         }
@@ -129,7 +146,7 @@ class ModalRowView: NSView, HoverResettable {
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        guard showPointingHandCursor, CursorActivity.canHover(self, with: event) else { return }
+        guard isRowEnabled, showPointingHandCursor, CursorActivity.canHover(self, with: event) else { return }
         NSCursor.pointingHand.set()
     }
 
@@ -141,18 +158,25 @@ class ModalRowView: NSView, HoverResettable {
 
 /// Shared uppercase tracked section header used across Settings, Video & Sound, Game Options, and Save Data.
 final class ModalSectionHeaderLabel: NSTextField {
+    private let headerTitle: String
+
     init(_ title: String) {
+        headerTitle = title.uppercased()
         super.init(frame: .zero)
         isEditable = false
         isSelectable = false
         isBezeled = false
         drawsBackground = false
+        updateScale(1.0)
+    }
+
+    func updateScale(_ scale: CGFloat) {
         attributedStringValue = NSAttributedString(
-            string: title.uppercased(),
+            string: headerTitle,
             attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                .font: NSFont.systemFont(ofSize: round(13 * scale), weight: .semibold),
                 .foregroundColor: NSColor(white: 1.0, alpha: 0.62),
-                .kern: 1.2,
+                .kern: 1.2 * scale,
             ]
         )
     }

@@ -119,6 +119,7 @@ final class FireworksRenderer: ScreensaverRenderer {
     private var elapsed: CFTimeInterval = 0
     private var horizonPulse: Float = 0
     private var burstCount = 0
+    private var uiScale: CGFloat = 1.0
 
     private static let maxSparks = 1000
     private static let gravity: CGFloat = 155
@@ -137,6 +138,7 @@ final class FireworksRenderer: ScreensaverRenderer {
         CATransaction.setDisableActions(true)
         clear()
 
+        uiScale = UIScale.factor(for: bounds.size)
         rootLayer.frame = bounds
         nightSky.build(in: bounds)
         rootLayer.addSublayer(nightSky.container)
@@ -168,6 +170,7 @@ final class FireworksRenderer: ScreensaverRenderer {
     }
 
     func layout(in bounds: CGRect) {
+        uiScale = UIScale.factor(for: bounds.size)
         rootLayer.frame = bounds
         nightSky.layout(in: bounds)
         horizonBounceLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.36)
@@ -360,8 +363,9 @@ final class FireworksRenderer: ScreensaverRenderer {
             }
         }
         let startY = max(0, targetY * initialYFraction)
-        let vx = CGFloat.random(in: -48 ... 48)
-        let vy = Self.launchVelocity(forRise: targetY - startY) * CGFloat.random(in: 0.96 ... 1.06)
+        let vx = CGFloat.random(in: -48 ... 48) * uiScale
+        let scaledRise = uiScale > 0 ? (targetY - startY) / uiScale : (targetY - startY)
+        let vy = Self.launchVelocity(forRise: scaledRise) * uiScale * CGFloat.random(in: 0.96 ... 1.06)
         let flickersAtEnd = !isDistant && Int.random(in: 0 ..< 10) < 4
 
         let maxTrailPoints = switch size {
@@ -369,15 +373,16 @@ final class FireworksRenderer: ScreensaverRenderer {
         case .medium: Int.random(in: 14 ... 28)
         case .grand: Int.random(in: 20 ... 40)
         }
-        let tailWidth = if isDistant {
+        let baseTailWidth = if isDistant {
             CGFloat.random(in: 1.5 ... 2.2)
         } else if size == .grand {
             CGFloat.random(in: 3.4 ... 4.4)
         } else {
             CGFloat.random(in: 2.4 ... 3.6)
         }
+        let tailWidth = baseTailWidth * uiScale
         let hasWobble = Int.random(in: 0 ..< 4) != 0
-        let wobbleAmplitude: CGFloat = hasWobble ? CGFloat.random(in: 2.2 ... 6.5) : 0
+        let wobbleAmplitude: CGFloat = hasWobble ? CGFloat.random(in: 2.2 ... 6.5) * uiScale : 0
         let wobbleFrequency = Double.random(in: 7.5 ... 15.0)
         let wobblePhase = Double.random(in: 0 ... (.pi * 2))
 
@@ -386,7 +391,7 @@ final class FireworksRenderer: ScreensaverRenderer {
         tail.strokeColor = nil
         tail.lineJoin = .round
 
-        let headSize: CGFloat = isDistant ? 9.0 : (size == .grand ? 18.0 : 14.0)
+        let headSize: CGFloat = (isDistant ? 9.0 : (size == .grand ? 18.0 : 14.0)) * uiScale
         let head = CALayer()
         head.bounds = CGRect(x: 0, y: 0, width: headSize, height: headSize)
         head.contents = glowCache.sprite(for: color)
@@ -430,7 +435,7 @@ final class FireworksRenderer: ScreensaverRenderer {
             var rocket = rockets[idx]
             rocket.age += Double(dt)
             rocket.vx *= dragFactor
-            rocket.vy = rocket.vy * dragFactor - Self.rocketGravity * dt
+            rocket.vy = rocket.vy * dragFactor - (Self.rocketGravity * uiScale) * dt
             rocket.x += rocket.vx * dt
             rocket.y += rocket.vy * dt
 
@@ -453,7 +458,7 @@ final class FireworksRenderer: ScreensaverRenderer {
                 baseWidth: rocket.tailWidth * speedRatio
             )
 
-            if rocket.y >= rocket.targetY || rocket.vy <= Self.rocketBurstVy {
+            if rocket.y >= rocket.targetY || rocket.vy <= Self.rocketBurstVy * uiScale {
                 rocket.headLayer.removeFromSuperlayer()
                 rocket.tailLayer.removeFromSuperlayer()
                 rockets.remove(at: idx)
@@ -503,12 +508,12 @@ final class FireworksRenderer: ScreensaverRenderer {
     private func explode(rocket: Rocket) {
         let origin = CGPoint(x: rocket.x, y: rocket.y)
         let distanceScale: CGFloat = rocket.isDistant ? 0.48 : 1.0
-        let baseSpeed = CGFloat.random(in: 240 ... 310) * rocket.size.speedScale * distanceScale
+        let baseSpeed = CGFloat.random(in: 240 ... 310) * rocket.size.speedScale * distanceScale * uiScale
         let count = rocket.isDistant ? max(18, Int.random(in: rocket.size.sparkRange) / 2) : Int.random(in: rocket.size.sparkRange)
         let flickers = rocket.flickersAtEnd
 
         if !rocket.isDistant, let flashSize = rocket.size.flashSize {
-            spawnFlash(at: origin, diameter: flashSize, color: rocket.color)
+            spawnFlash(at: origin, diameter: flashSize * uiScale, color: rocket.color)
             if rocket.size == .grand {
                 horizonBounceLayer.colors = [
                     rocket.color.withAlphaComponent(0.45).cgColor,
@@ -800,7 +805,8 @@ final class FireworksRenderer: ScreensaverRenderer {
         splitAge: CFTimeInterval? = nil
     ) {
         let layer = dequeueSparkLayer()
-        let renderSize = glow ? size * 2.6 : size
+        let scaledSize = size * uiScale
+        let renderSize = glow ? scaledSize * 2.6 : scaledSize
         let resolvedLifetime = Double.random(in: lifetime)
         let peakOpacity = Float.random(in: 0.86 ... 1.0)
         let flickerPhase = Double.random(in: 0 ... (.pi * 2))
@@ -813,7 +819,7 @@ final class FireworksRenderer: ScreensaverRenderer {
             layer.contents = glowCache.sprite(for: Self.whiteColor)
         } else {
             layer.contents = nil
-            layer.cornerRadius = size * 0.5
+            layer.cornerRadius = scaledSize * 0.5
             layer.backgroundColor = color.cgColor
         }
         layer.position = origin
@@ -832,7 +838,7 @@ final class FireworksRenderer: ScreensaverRenderer {
                 drag: drag,
                 gravity: gravity,
                 sparkDrag: Self.sparkDrag,
-                worldGravity: Self.gravity,
+                worldGravity: Self.gravity * uiScale,
                 peakOpacity: peakOpacity,
                 flickersAtEnd: flickersAtEnd,
                 flickerPhase: flickerPhase

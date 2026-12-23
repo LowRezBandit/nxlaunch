@@ -49,6 +49,8 @@ final class GameSavesModalView: NSView {
     private var items: [RowItem] = []
     private var rowViews: [SaveDataRowView] = []
     private var selectedIndex = 0
+    private var currentScale: CGFloat = 1.0
+    private var scaledConstraints: [String: NSLayoutConstraint] = [:]
     private var customBackupDir: String?
     private var isGameRunning = false
     private var pendingSuccessBanner: String?
@@ -99,7 +101,7 @@ final class GameSavesModalView: NSView {
 
         scrollView.wantsLayer = true
         scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = true
+        scrollView.hasVerticalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -132,14 +134,25 @@ final class GameSavesModalView: NSView {
         [titleLabel, subtitleLabel, closeButton, statusLabel, progressBanner, scrollView, noteDivider, noteLabel, hintsStack]
             .forEach { card.addSubview($0) }
 
-        NSLayoutConstraint.activate([
-            card.widthAnchor.constraint(equalToConstant: 780),
-            card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -64),
+        let cardW = card.widthAnchor.constraint(equalToConstant: 780)
+        let cardMaxH = card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -64)
+        let titleTop = titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 24)
+        let closeTrail = closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24)
+        let scrollH = scrollView.heightAnchor.constraint(equalToConstant: 360)
+        let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22)
+        scaledConstraints = [
+            "cardW": cardW, "cardMaxH": cardMaxH, "titleTop": titleTop,
+            "closeTrail": closeTrail, "scrollH": scrollH, "hintsBot": hintsBot,
+        ]
 
-            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 24),
+        NSLayoutConstraint.activate([
+            cardW,
+            cardMaxH,
+
+            titleTop,
             titleLabel.centerXAnchor.constraint(equalTo: card.centerXAnchor),
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            closeTrail,
 
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
             subtitleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
@@ -156,7 +169,7 @@ final class GameSavesModalView: NSView {
             scrollView.topAnchor.constraint(equalTo: progressBanner.bottomAnchor, constant: 10),
             scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
-            scrollView.heightAnchor.constraint(equalToConstant: 360),
+            scrollH,
 
             documentView.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
             documentView.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
@@ -177,8 +190,25 @@ final class GameSavesModalView: NSView {
 
             hintsStack.topAnchor.constraint(equalTo: noteLabel.bottomAnchor, constant: 14),
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22),
+            hintsBot,
         ])
+    }
+
+    override func layout() {
+        super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        GameSavesModalLayout.applyScale(
+            scale,
+            to: .init(
+                card: card, viewportWidth: bounds.width, scaledConstraints: scaledConstraints,
+                titleLabel: titleLabel, subtitleLabel: subtitleLabel, statusLabel: statusLabel,
+                noteLabel: noteLabel, closeButton: closeButton, progressBanner: progressBanner,
+                scrollView: scrollView, noteDivider: noteDivider, rowsStack: rowsStack, hintsStack: hintsStack
+            )
+        )
+        updateHints()
     }
 
     func present(
@@ -818,6 +848,7 @@ final class GameSavesModalView: NSView {
                 rowsStack.addArrangedSubview(spacer)
             }
             let header = ModalSectionHeaderLabel(section.title)
+            header.updateScale(currentScale)
             rowsStack.addArrangedSubview(header)
             for item in section.items {
                 let index = items.count
@@ -826,6 +857,7 @@ final class GameSavesModalView: NSView {
                     title: item.title, subtitle: item.subtitle, badge: item.badge,
                     artwork: item.artwork, showChevron: item.showChevron, accent: item.accent
                 )
+                row.updateScale(currentScale)
                 row.onSelect = { [weak self] in
                     guard let self, mouseGuard.shouldAcceptHover(), selectedIndex != index else { return }
                     selectedIndex = index
@@ -862,28 +894,14 @@ final class GameSavesModalView: NSView {
     }
 
     private func updateHints() {
-        let hints = if isBusy {
-            [
-                HintStackBuilder.item(symbol: controllerStatus.glyphs.b, label: "Cancel", key: "Esc"),
-            ]
+        let isOverviewRoot = if case .overview = screen, !cameFromAllPlayers {
+            true
         } else {
-            [
-                HintStackBuilder.item(symbol: "dpad", label: "Navigate", key: "Arrows"),
-                HintStackBuilder.item(symbol: controllerStatus.glyphs.a, label: "Select", key: "Return"),
-                HintStackBuilder.item(
-                    symbol: controllerStatus.glyphs.b,
-                    label: {
-                        if case .overview = screen, !cameFromAllPlayers {
-                            return "Close"
-                        }
-                        return "Back"
-                    }(),
-                    key: "Esc"
-                ),
-            ]
+            false
         }
-        HintStackBuilder.populateHintStack(
-            hintsStack, hints: hints, isControllerConnected: controllerStatus.connected
+        GameSavesModalLayout.populateHints(
+            in: hintsStack, isBusy: isBusy, isOverviewRoot: isOverviewRoot,
+            status: controllerStatus, scale: currentScale
         )
     }
 }

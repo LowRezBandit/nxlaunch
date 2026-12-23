@@ -13,8 +13,13 @@ final class ProfileStartupView: NSView {
     private let bottomAccentLayer = CAGradientLayer()
     private let titleLabel = NSTextField(labelWithString: "Who's playing?")
     private let greetingLabel = NSTextField(labelWithString: "")
+    private let headerStack = NSStackView()
+    private let centerStack = NSStackView()
     private let cardsRow = NSStackView()
     private let hintBar = NSStackView()
+    private var currentScale: CGFloat = 1.0
+    private var centerYConstraint: NSLayoutConstraint?
+    private var hintBottomConstraint: NSLayoutConstraint?
 
     private weak var store: ProfileStore?
     private var controllerStatus = ControllerStatus(connected: false, glyphs: ControllerGlyphs())
@@ -84,7 +89,8 @@ final class ProfileStartupView: NSView {
         greetingLabel.textColor = Theme.mutedText
         greetingLabel.alignment = .center
 
-        let headerStack = NSStackView(views: [titleLabel, greetingLabel])
+        headerStack.addArrangedSubview(titleLabel)
+        headerStack.addArrangedSubview(greetingLabel)
         headerStack.orientation = .vertical
         headerStack.alignment = .centerX
         headerStack.spacing = 8
@@ -94,7 +100,8 @@ final class ProfileStartupView: NSView {
         cardsRow.alignment = .centerY
         cardsRow.translatesAutoresizingMaskIntoConstraints = false
 
-        let centerStack = NSStackView(views: [headerStack, cardsRow])
+        centerStack.addArrangedSubview(headerStack)
+        centerStack.addArrangedSubview(cardsRow)
         centerStack.orientation = .vertical
         centerStack.alignment = .centerX
         centerStack.spacing = 40
@@ -107,21 +114,46 @@ final class ProfileStartupView: NSView {
         hintBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(hintBar)
 
+        let centerY = centerStack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -56)
+        let hintBottom = hintBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -40)
+        centerYConstraint = centerY
+        hintBottomConstraint = hintBottom
+
         NSLayoutConstraint.activate([
             centerStack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            centerStack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -56),
+            centerY,
             cardsRow.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 48),
             cardsRow.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -48),
 
-            hintBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -40),
+            hintBottom,
             hintBar.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
     }
 
     override func layout() {
         super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        if abs(scale - currentScale) > 0.01 {
+            currentScale = scale
+            titleLabel.font = .systemFont(ofSize: round(36 * scale), weight: .bold)
+            greetingLabel.font = .systemFont(ofSize: round(18 * scale), weight: .medium)
+            headerStack.spacing = round(8 * scale)
+            cardsRow.spacing = round(24 * scale)
+            centerStack.spacing = round(40 * scale)
+            hintBar.spacing = round(28 * scale)
+            centerYConstraint?.constant = -round(56 * scale)
+            hintBottomConstraint?.constant = -round(40 * scale)
+            for tile in cardTiles {
+                tile.updateScale(scale)
+            }
+            rebuildHints()
+        }
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        var perspective = CATransform3DIdentity
+        perspective.m34 = -1.0 / (1200.0 * UIScale.factor(for: bounds.size))
+        mosaicContainer.sublayerTransform = perspective
         mosaicContainer.frame = bounds
         scrimLayer.frame = bounds
         bottomAccentLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.32)
@@ -369,6 +401,7 @@ final class ProfileStartupView: NSView {
 
         for (idx, profile) in store.profiles.enumerated() {
             let tile = ProfileCardTileView()
+            tile.updateScale(currentScale)
             tile.configure(profile: profile, isActive: false, isGameRunning: false)
             tile.onClick = { [weak self] in
                 guard let self else { return }
@@ -382,6 +415,7 @@ final class ProfileStartupView: NSView {
         if store.canAddProfile {
             let addIdx = cardTiles.count
             let addTile = ProfileCardTileView()
+            addTile.updateScale(currentScale)
             addTile.configureAsAdd()
             addTile.onClick = { [weak self] in
                 guard let self else { return }
@@ -443,6 +477,12 @@ final class ProfileStartupView: NSView {
                 self?.requestQuit()
             },
         ]
-        HintStackBuilder.populateHintStack(hintBar, hints: hints, isControllerConnected: controllerStatus.connected)
+        HintStackBuilder.populateHintStack(
+            hintBar,
+            hints: hints,
+            isControllerConnected: controllerStatus.connected,
+            fontSize: round(18 * currentScale),
+            glyphSize: round(24 * currentScale)
+        )
     }
 }

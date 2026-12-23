@@ -25,7 +25,19 @@ final class OnboardingView: NSView {
     private let stepLabel = NSTextField(labelWithString: "")
     private let stepDotsStack = NSStackView()
     private var stepDots: [NSView] = []
-    private let skipButton = NSButton()
+    private var stepDotWidthConstraints: [NSLayoutConstraint] = []
+    private var stepDotHeightConstraints: [NSLayoutConstraint] = []
+    private var currentScale: CGFloat = 1.0
+    private var cardWidthConstraint: NSLayoutConstraint?
+    private var stepTopConstraint: NSLayoutConstraint?
+    private var stepLeadingConstraint: NSLayoutConstraint?
+    private var skipTrailingConstraint: NSLayoutConstraint?
+    private var contentTopConstraint: NSLayoutConstraint?
+    private var contentLeadingConstraint: NSLayoutConstraint?
+    private var contentTrailingConstraint: NSLayoutConstraint?
+    private var hintsTopConstraint: NSLayoutConstraint?
+    private var hintsBottomConstraint: NSLayoutConstraint?
+    private let skipButton = PointingHandButton()
     private let contentStack = NSStackView()
     private let hintsStack = NSStackView()
     private let welcomeView = OnboardingWelcomeView()
@@ -65,6 +77,7 @@ final class OnboardingView: NSView {
     override func layout() {
         super.layout()
         mouseGuard.reset()
+        applyScaleIfNeeded()
     }
 
     private func setup() {
@@ -101,8 +114,12 @@ final class OnboardingView: NSView {
             dot.wantsLayer = true
             dot.layer?.cornerRadius = 3
             dot.translatesAutoresizingMaskIntoConstraints = false
-            dot.widthAnchor.constraint(equalToConstant: 20).isActive = true
-            dot.heightAnchor.constraint(equalToConstant: 6).isActive = true
+            let wC = dot.widthAnchor.constraint(equalToConstant: 20)
+            let hC = dot.heightAnchor.constraint(equalToConstant: 6)
+            wC.isActive = true
+            hC.isActive = true
+            stepDotWidthConstraints.append(wC)
+            stepDotHeightConstraints.append(hC)
             stepDotsStack.addArrangedSubview(dot)
             stepDots.append(dot)
         }
@@ -111,6 +128,8 @@ final class OnboardingView: NSView {
         skipButton.isBordered = false
         skipButton.title = "Skip"
         skipButton.font = .systemFont(ofSize: 14, weight: .medium)
+        skipButton.restTintColor = NSColor(white: 1.0, alpha: 0.55)
+        skipButton.hoverTintColor = .white
         skipButton.contentTintColor = NSColor(white: 1.0, alpha: 0.55)
         skipButton.target = self
         skipButton.action = #selector(handleSkip)
@@ -133,26 +152,90 @@ final class OnboardingView: NSView {
         card.addSubview(contentStack)
         card.addSubview(hintsStack)
 
-        NSLayoutConstraint.activate([
-            card.widthAnchor.constraint(equalToConstant: 720),
+        let cardW = card.widthAnchor.constraint(equalToConstant: 720)
+        let stepTop = stepLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 24)
+        let stepLead = stepLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32)
+        let skipTrail = skipButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28)
+        let contentTop = contentStack.topAnchor.constraint(equalTo: stepLabel.bottomAnchor, constant: 24)
+        let contentLead = contentStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32)
+        let contentTrail = contentStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32)
+        let hintsTop = hintsStack.topAnchor.constraint(equalTo: contentStack.bottomAnchor, constant: 24)
+        let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24)
 
-            stepLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 24),
-            stepLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
+        cardWidthConstraint = cardW
+        stepTopConstraint = stepTop
+        stepLeadingConstraint = stepLead
+        skipTrailingConstraint = skipTrail
+        contentTopConstraint = contentTop
+        contentLeadingConstraint = contentLead
+        contentTrailingConstraint = contentTrail
+        hintsTopConstraint = hintsTop
+        hintsBottomConstraint = hintsBot
+
+        NSLayoutConstraint.activate([
+            cardW,
+
+            stepTop,
+            stepLead,
 
             stepDotsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
             stepDotsStack.centerYAnchor.constraint(equalTo: stepLabel.centerYAnchor),
 
-            skipButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
+            skipTrail,
             skipButton.centerYAnchor.constraint(equalTo: stepLabel.centerYAnchor),
 
-            contentStack.topAnchor.constraint(equalTo: stepLabel.bottomAnchor, constant: 24),
-            contentStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
-            contentStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
+            contentTop,
+            contentLead,
+            contentTrail,
 
-            hintsStack.topAnchor.constraint(equalTo: contentStack.bottomAnchor, constant: 24),
+            hintsTop,
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+            hintsBot,
         ])
+    }
+
+    private func applyScaleIfNeeded() {
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        let targetW = round(720 * scale)
+        cardWidthConstraint?.constant = bounds.width > 0 ? min(targetW, bounds.width - 64) : targetW
+        stepLabel.font = .systemFont(ofSize: round(13 * scale), weight: .semibold)
+        stepDotsStack.spacing = round(6 * scale)
+        for i in stepDots.indices {
+            stepDots[i].layer?.cornerRadius = round(3 * scale)
+            if i < stepDotWidthConstraints.count {
+                stepDotWidthConstraints[i].constant = round(20 * scale)
+            }
+            if i < stepDotHeightConstraints.count {
+                stepDotHeightConstraints[i].constant = round(6 * scale)
+            }
+        }
+        skipButton.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        contentStack.spacing = round(12 * scale)
+        hintsStack.spacing = round(20 * scale)
+
+        stepTopConstraint?.constant = round(24 * scale)
+        stepLeadingConstraint?.constant = round(32 * scale)
+        skipTrailingConstraint?.constant = -round(28 * scale)
+        contentTopConstraint?.constant = round(24 * scale)
+        contentLeadingConstraint?.constant = round(32 * scale)
+        contentTrailingConstraint?.constant = -round(32 * scale)
+        hintsTopConstraint?.constant = round(24 * scale)
+        hintsBottomConstraint?.constant = -round(24 * scale)
+
+        welcomeView.updateScale(scale)
+        folderView.updateScale(scale)
+        profileView.updateScale(scale)
+        experienceView.updateScale(scale)
+        completeView.updateScale(scale)
+        for view in contentStack.arrangedSubviews {
+            if let row = view as? OnboardingRowView {
+                row.updateScale(scale)
+            }
+        }
+        updateHints()
     }
 
     func present(
@@ -566,6 +649,7 @@ final class OnboardingView: NSView {
             toggleState: toggleState,
             isPrimary: isPrimary
         )
+        row.updateScale(currentScale)
         row.onSelect = { [weak self] in
             guard let self, shouldAcceptMouseHover(), selectedIndex != index else { return }
             selectedIndex = index
@@ -614,7 +698,11 @@ final class OnboardingView: NSView {
         hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.a, label: "Select", key: "Return"))
         hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.b, label: backLabel, key: "Esc"))
         HintStackBuilder.populateHintStack(
-            hintsStack, hints: hints, isControllerConnected: controllerStatus.connected
+            hintsStack,
+            hints: hints,
+            isControllerConnected: controllerStatus.connected,
+            fontSize: round(18 * currentScale),
+            glyphSize: round(24 * currentScale)
         )
     }
 }

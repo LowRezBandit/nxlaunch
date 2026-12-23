@@ -6,6 +6,9 @@ final class FooterIconButton: NSView, HoverResettable {
 
     private let iconView = NSImageView()
     private var trackingAreaRef: NSTrackingArea?
+    private var widthConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -18,12 +21,30 @@ final class FooterIconButton: NSView, HoverResettable {
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
 
+        let widthC = widthAnchor.constraint(equalToConstant: 38)
+        let heightC = heightAnchor.constraint(equalToConstant: 34)
+        widthConstraint = widthC
+        heightConstraint = heightC
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 38),
-            heightAnchor.constraint(equalToConstant: 34),
+            widthC,
+            heightC,
             iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        currentScale = scale
+        layer?.cornerRadius = round(8 * scale)
+        widthConstraint?.constant = round(38 * scale)
+        heightConstraint?.constant = round(34 * scale)
+        if let image = iconView.image,
+           let configured = image.withSymbolConfiguration(
+               .init(pointSize: round(19 * scale), weight: .medium)
+           )
+        {
+            iconView.image = configured
+        }
     }
 
     @available(*, unavailable)

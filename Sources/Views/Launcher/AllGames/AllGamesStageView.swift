@@ -13,6 +13,15 @@ final class AllGamesStageView: NSView {
     private var lastGridSize: CGSize = .zero
     private var lastGridCardCount: Int = -1
     private var lastGridLayout: GridLayout?
+    private var currentScale: CGFloat = 1.0
+    private var scrollTopConstraint: NSLayoutConstraint?
+    private var scrollLeadingConstraint: NSLayoutConstraint?
+    private var scrollTrailingConstraint: NSLayoutConstraint?
+    private var scrollBottomConstraint: NSLayoutConstraint?
+    private var trackTrailingConstraint: NSLayoutConstraint?
+    private var trackTopConstraint: NSLayoutConstraint?
+    private var trackBottomConstraint: NSLayoutConstraint?
+    private var trackWidthConstraint: NSLayoutConstraint?
 
     var onSelectionChanged: ((GameEntry) -> Void)?
     var onCardActivated: (() -> Void)?
@@ -71,20 +80,66 @@ final class AllGamesStageView: NSView {
         }
         addSubview(pageIndicator)
 
-        NSLayoutConstraint.activate([
-            scrollController.scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 86),
-            scrollController.scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
-            scrollController.scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
-            scrollController.scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -76),
+        let scrollTop = scrollController.scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 86)
+        let scrollLeading = scrollController.scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20)
+        let scrollTrailing = scrollController.scrollView.trailingAnchor.constraint(
+            equalTo: trailingAnchor, constant: -20
+        )
+        let scrollBottom = scrollController.scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -76)
+        let trackTrailing = scrollController.scrollTrack.trailingAnchor.constraint(
+            equalTo: trailingAnchor, constant: -24
+        )
+        let trackTop = scrollController.scrollTrack.topAnchor.constraint(
+            equalTo: scrollController.scrollView.topAnchor, constant: 24
+        )
+        let trackBottom = scrollController.scrollTrack.bottomAnchor.constraint(
+            equalTo: scrollController.scrollView.bottomAnchor, constant: -24
+        )
+        let trackWidth = scrollController.scrollTrack.widthAnchor.constraint(equalToConstant: 4)
+        scrollTopConstraint = scrollTop
+        scrollLeadingConstraint = scrollLeading
+        scrollTrailingConstraint = scrollTrailing
+        scrollBottomConstraint = scrollBottom
+        trackTrailingConstraint = trackTrailing
+        trackTopConstraint = trackTop
+        trackBottomConstraint = trackBottom
+        trackWidthConstraint = trackWidth
 
-            scrollController.scrollTrack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24),
-            scrollController.scrollTrack.topAnchor.constraint(equalTo: scrollController.scrollView.topAnchor, constant: 24),
-            scrollController.scrollTrack.bottomAnchor.constraint(equalTo: scrollController.scrollView.bottomAnchor, constant: -24),
-            scrollController.scrollTrack.widthAnchor.constraint(equalToConstant: 4),
+        NSLayoutConstraint.activate([
+            scrollTop,
+            scrollLeading,
+            scrollTrailing,
+            scrollBottom,
+
+            trackTrailing,
+            trackTop,
+            trackBottom,
+            trackWidth,
 
             pageIndicator.centerXAnchor.constraint(equalTo: scrollController.scrollTrack.centerXAnchor),
             pageIndicator.centerYAnchor.constraint(equalTo: scrollController.scrollView.centerYAnchor),
         ])
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        let scale = UIScale.factor(for: viewportSize)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        scrollTopConstraint?.constant = round(86 * scale)
+        scrollLeadingConstraint?.constant = round(20 * scale)
+        scrollTrailingConstraint?.constant = -round(20 * scale)
+        scrollBottomConstraint?.constant = -round(76 * scale)
+        trackTrailingConstraint?.constant = -round(24 * scale)
+        trackTopConstraint?.constant = round(24 * scale)
+        trackBottomConstraint?.constant = -round(24 * scale)
+        trackWidthConstraint?.constant = max(4, round(4 * scale))
+        pageIndicator.updateScale(scale)
+        for card in cards {
+            card.updateScale(scale)
+        }
+        lastGridSize = .zero
+        needsLayout = true
     }
 
     func setGames(
@@ -251,12 +306,14 @@ final class AllGamesStageView: NSView {
                 area: area,
                 cardCount: cards.count,
                 gridLayout: gridLayout,
-                isPaginated: isPaginated
+                isPaginated: isPaginated,
+                scale: currentScale
             )
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             scrollController.gridContainer.frame = NSRect(origin: .zero, size: metrics.containerSize)
             for (i, card) in cards.enumerated() where i < metrics.cardFrames.count {
+                card.updateScale(currentScale)
                 card.frame = metrics.cardFrames[i]
             }
             CATransaction.commit()
@@ -281,7 +338,8 @@ final class AllGamesStageView: NSView {
             viewHeight: area.height,
             maxScrollY: maxY,
             currentY: currentY,
-            isPaginated: isPaginated
+            isPaginated: isPaginated,
+            scale: currentScale
         )
         scrollController.scrollTo(
             LauncherScrollController.ScrollRequest(
@@ -289,7 +347,7 @@ final class AllGamesStageView: NSView {
                 maxExtent: maxY,
                 selectedCardEdge: cardFrame.maxY,
                 isShelf: false,
-                gridPadY: LauncherGridLayout.gridPadY,
+                gridPadY: round(LauncherGridLayout.gridPadY * currentScale),
                 animated: animated,
                 flashIndicator: !isPaginated
             )
@@ -310,7 +368,7 @@ final class AllGamesStageView: NSView {
                 maxExtent: maxY,
                 selectedCardEdge: nextY,
                 isShelf: false,
-                gridPadY: LauncherGridLayout.gridPadY,
+                gridPadY: round(LauncherGridLayout.gridPadY * currentScale),
                 animated: false,
                 flashIndicator: !isPaginated
             )

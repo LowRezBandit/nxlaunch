@@ -4,10 +4,12 @@ import AppKit
 final class ShortcutChipButton: NSView, HoverResettable {
     private let label = NSTextField(labelWithString: "")
     private let iconView = NSImageView()
+    private let row = NSStackView()
     private let onTap: () -> Void
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
     private var isFocused = false
+    private var padConstraints: [NSLayoutConstraint] = []
 
     init(title: String, symbol: String, onTap: @escaping () -> Void) {
         self.onTap = onTap
@@ -18,7 +20,6 @@ final class ShortcutChipButton: NSView, HoverResettable {
         layer?.borderWidth = 1
         translatesAutoresizingMaskIntoConstraints = false
 
-        let row = NSStackView()
         row.orientation = .horizontal
         row.spacing = 6
         row.alignment = .centerY
@@ -33,13 +34,28 @@ final class ShortcutChipButton: NSView, HoverResettable {
         row.addArrangedSubview(iconView)
         row.addArrangedSubview(label)
 
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
-        ])
+        let lead = row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10)
+        let trail = row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
+        let top = row.topAnchor.constraint(equalTo: topAnchor, constant: 5)
+        let bot = row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5)
+        padConstraints = [lead, trail, top, bot]
+        NSLayoutConstraint.activate([lead, trail, top, bot])
         applyStyle()
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        layer?.cornerRadius = round(8 * scale)
+        row.spacing = round(6 * scale)
+        iconView.symbolConfiguration = .init(pointSize: round(12 * scale), weight: .medium)
+        label.font = .systemFont(ofSize: round(13 * scale), weight: .medium)
+        if padConstraints.count == 4 {
+            let hPad = round(10 * scale)
+            let vPad = round(5 * scale)
+            padConstraints[0].constant = hPad
+            padConstraints[1].constant = -hPad
+            padConstraints[2].constant = vPad
+            padConstraints[3].constant = -vPad
+        }
     }
 
     @available(*, unavailable)
@@ -54,12 +70,17 @@ final class ShortcutChipButton: NSView, HoverResettable {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
         addTrackingArea(area)
         trackingAreaRef = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -105,6 +126,13 @@ final class FolderPickerRowView: ModalRowView {
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
+    private var heightConstraint: NSLayoutConstraint?
+    private var iconWidthConstraint: NSLayoutConstraint?
+    private var subtitleMaxWidthConstraint: NSLayoutConstraint?
+    private var iconLeadingConstraint: NSLayoutConstraint?
+    private var titleLeadingConstraint: NSLayoutConstraint?
+    private var titleTrailingConstraint: NSLayoutConstraint?
+    private var subtitleTrailingConstraint: NSLayoutConstraint?
 
     var onSelect: (() -> Void)? {
         didSet {
@@ -139,21 +167,49 @@ final class FolderPickerRowView: ModalRowView {
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(subtitleLabel)
 
+        let hC = heightAnchor.constraint(equalToConstant: 42)
+        let iconLead = iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14)
+        let iconW = iconView.widthAnchor.constraint(equalToConstant: 20)
+        let titleLead = titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10)
+        let titleTrail = titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: subtitleLabel.leadingAnchor, constant: -10)
+        let subTrail = subtitleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14)
+        let subMaxW = subtitleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 220)
+        heightConstraint = hC
+        iconLeadingConstraint = iconLead
+        iconWidthConstraint = iconW
+        titleLeadingConstraint = titleLead
+        titleTrailingConstraint = titleTrail
+        subtitleTrailingConstraint = subTrail
+        subtitleMaxWidthConstraint = subMaxW
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 42),
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            hC,
+            iconLead,
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 20),
+            iconW,
 
-            titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10),
+            titleLead,
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: subtitleLabel.leadingAnchor, constant: -10),
+            titleTrail,
 
-            subtitleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            subTrail,
             subtitleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            subtitleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 220),
+            subMaxW,
         ])
         applyRowChrome()
+    }
+
+    override func updateScale(_ scale: CGFloat) {
+        super.updateScale(scale)
+        heightConstraint?.constant = round(42 * scale)
+        iconLeadingConstraint?.constant = round(14 * scale)
+        iconWidthConstraint?.constant = round(20 * scale)
+        titleLeadingConstraint?.constant = round(10 * scale)
+        titleTrailingConstraint?.constant = -round(10 * scale)
+        subtitleTrailingConstraint?.constant = -round(14 * scale)
+        subtitleMaxWidthConstraint?.constant = round(220 * scale)
+        iconView.symbolConfiguration = .init(pointSize: round(15 * scale), weight: .medium)
+        titleLabel.font = .systemFont(ofSize: round(16 * scale), weight: isPrimaryStyle ? .semibold : .medium)
+        subtitleLabel.font = .systemFont(ofSize: round(13 * scale), weight: .medium)
     }
 
     func setSelected(_ selected: Bool) {

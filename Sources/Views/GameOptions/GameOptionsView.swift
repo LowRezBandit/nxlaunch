@@ -33,6 +33,13 @@ final class GameOptionsView: NSView {
     private var navItems: [NavItem] = []
     private var rowViewsByNavIndex: [Int: OptionRowView] = [:]
     private var selectedIndex = 0
+    private var currentScale: CGFloat = 1.0
+    private var preferredWidthConstraint: NSLayoutConstraint?
+    private var preferredHeightConstraint: NSLayoutConstraint?
+    private var maxWidthConstraint: NSLayoutConstraint?
+    private var maxHeightConstraint: NSLayoutConstraint?
+    private var noteMinHeightConstraint: NSLayoutConstraint?
+    private var hintsBottomConstraint: NSLayoutConstraint?
     private var isAdvancedExpanded = false
     private var isControllerConnected = false
     private var currentGlyphs = ControllerGlyphs()
@@ -108,6 +115,15 @@ final class GameOptionsView: NSView {
         let maxCardHeight = card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -64)
         let preferredHeight = card.heightAnchor.constraint(equalToConstant: 760)
         preferredHeight.priority = .defaultHigh
+        let noteMinH = noteLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 54)
+        let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24)
+
+        maxWidthConstraint = maxCardWidth
+        preferredWidthConstraint = preferredWidth
+        maxHeightConstraint = maxCardHeight
+        preferredHeightConstraint = preferredHeight
+        noteMinHeightConstraint = noteMinH
+        hintsBottomConstraint = hintsBot
 
         NSLayoutConstraint.activate([
             maxCardWidth,
@@ -141,11 +157,54 @@ final class GameOptionsView: NSView {
             noteLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 36),
             noteLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -36),
             noteLabel.bottomAnchor.constraint(equalTo: hintsStack.topAnchor, constant: -16),
-            noteLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 54),
+            noteMinH,
 
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+            hintsBot,
         ])
+    }
+
+    override func layout() {
+        super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        preferredWidthConstraint?.constant = round(820 * scale)
+        preferredHeightConstraint?.constant = round(760 * scale)
+        maxWidthConstraint?.constant = -round(64 * scale)
+        maxHeightConstraint?.constant = -round(64 * scale)
+        headerView.updateScale(scale)
+        rowsStack.spacing = round(8 * scale)
+        noteLabel.font = .systemFont(ofSize: round(15 * scale), weight: .regular)
+        noteMinHeightConstraint?.constant = round(54 * scale)
+        hintsStack.spacing = round(24 * scale)
+        hintsBottomConstraint?.constant = -round(24 * scale)
+        for constraint in card.constraints {
+            if constraint.firstItem === scrollView, constraint.firstAttribute == .top {
+                constraint.constant = round(16 * scale)
+            } else if constraint.firstItem === scrollView, constraint.firstAttribute == .bottom {
+                constraint.constant = -round(16 * scale)
+            } else if constraint.firstItem === noteDivider, constraint.firstAttribute == .bottom {
+                constraint.constant = -round(12 * scale)
+            } else if constraint.firstItem === noteLabel, constraint.firstAttribute == .bottom {
+                constraint.constant = -round(16 * scale)
+            } else if constraint.firstItem === scrollView || constraint.firstItem === noteDivider || constraint.firstItem === noteLabel {
+                if constraint.firstAttribute == .leading {
+                    constraint.constant = round(36 * scale)
+                } else if constraint.firstAttribute == .trailing {
+                    constraint.constant = -round(36 * scale)
+                }
+            }
+        }
+        for view in rowsStack.arrangedSubviews {
+            if let header = view as? ModalSectionHeaderLabel {
+                header.updateScale(scale)
+            } else if let row = view as? OptionRowView {
+                row.updateScale(scale)
+            }
+        }
+        updateHints()
     }
 
     func present(
@@ -487,14 +546,16 @@ final class GameOptionsView: NSView {
             rowsStack.setCustomSpacing(20, after: last)
         }
         let header = ModalSectionHeaderLabel(title)
+        header.updateScale(currentScale)
         rowsStack.addArrangedSubview(header)
-        rowsStack.setCustomSpacing(6, after: header)
+        rowsStack.setCustomSpacing(round(6 * currentScale), after: header)
     }
 
     private func addSettingRow(_ setting: GameSetting, store: GameOptionsStore) {
         let navIndex = navItems.count
         navItems.append(.setting(setting))
         let row = OptionRowView(title: setting.label)
+        row.updateScale(currentScale)
         configureSettingRow(row, setting: setting, navIndex: navIndex, store: store, animated: false)
         wireRowCallbacks(row, navIndex: navIndex)
         rowsStack.addArrangedSubview(row)
@@ -541,6 +602,7 @@ final class GameOptionsView: NSView {
         let navIndex = navItems.count
         navItems.append(item)
         let row = OptionRowView(title: title)
+        row.updateScale(currentScale)
         row.configureAction(valueText: valueText, accentValue: accentValue)
         wireRowCallbacks(row, navIndex: navIndex)
         rowsStack.addArrangedSubview(row)
@@ -552,6 +614,7 @@ final class GameOptionsView: NSView {
         let navIndex = navItems.count
         navItems.append(.envEntry(entry))
         let row = OptionRowView(title: entry.key)
+        row.updateScale(currentScale)
         row.configureLocked(valueText: "\(entry.value)  (\(entry.source.rawValue))")
         wireRowCallbacks(row, navIndex: navIndex)
         rowsStack.addArrangedSubview(row)
@@ -726,7 +789,11 @@ final class GameOptionsView: NSView {
             HintStackBuilder.item(symbol: currentGlyphs.b, label: "Back", key: "Esc", action: { [weak self] in self?.onClose?() })
         )
         HintStackBuilder.populateHintStack(
-            hintsStack, hints: hints, isControllerConnected: isControllerConnected, fontSize: 18, glyphSize: 22
+            hintsStack,
+            hints: hints,
+            isControllerConnected: isControllerConnected,
+            fontSize: round(18 * currentScale),
+            glyphSize: round(22 * currentScale)
         )
     }
 }

@@ -12,10 +12,16 @@ final class TabButtonView: NSView, HoverResettable {
 
     private let label = NSTextField(labelWithString: "")
     private let style: Style
+    private let baseMinWidth: CGFloat?
     private var isSelected = false
     private var isHovered = false
     private var accentColor: NSColor
     private var trackingAreaRef: NSTrackingArea?
+    private var heightConstraint: NSLayoutConstraint?
+    private var minWidthConstraint: NSLayoutConstraint?
+    private var leadingConstraint: NSLayoutConstraint?
+    private var trailingConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
 
     init(
         title: String,
@@ -25,6 +31,7 @@ final class TabButtonView: NSView, HoverResettable {
     ) {
         self.accentColor = accentColor
         self.style = style
+        baseMinWidth = minWidth
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 18
@@ -41,18 +48,42 @@ final class TabButtonView: NSView, HoverResettable {
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
 
+        let hC = heightAnchor.constraint(equalToConstant: 36)
+        let lC = label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 20)
+        let tC = label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20)
+        heightConstraint = hC
+        leadingConstraint = lC
+        trailingConstraint = tC
         var constraints = [
-            heightAnchor.constraint(equalToConstant: 36),
+            hC,
             label.centerXAnchor.constraint(equalTo: centerXAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 20),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20),
+            lC,
+            tC,
         ]
         if let minWidth {
-            constraints.append(widthAnchor.constraint(greaterThanOrEqualToConstant: minWidth))
+            let minWC = widthAnchor.constraint(greaterThanOrEqualToConstant: minWidth)
+            minWidthConstraint = minWC
+            constraints.append(minWC)
         }
         NSLayoutConstraint.activate(constraints)
         applyVisualState()
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        let h = round(36 * scale)
+        heightConstraint?.constant = h
+        layer?.cornerRadius = h / 2
+        layer?.borderWidth = max(1.5, round(2 * scale))
+        label.font = .systemFont(ofSize: round(17 * scale), weight: .semibold)
+        let pad = round(20 * scale)
+        leadingConstraint?.constant = pad
+        trailingConstraint?.constant = -pad
+        if let baseMinWidth {
+            minWidthConstraint?.constant = round(baseMinWidth * scale)
+        }
     }
 
     @available(*, unavailable)

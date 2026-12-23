@@ -3,7 +3,9 @@ import AppKit
 /// Displays the connected keyboard/controller icons and battery status in the launcher footer.
 final class InputStatusStripView: NSStackView {
     private var lastSignature: String?
+    private var lastStatus: ControllerStatus?
     private var batteryDisplayMode: BatteryDisplayMode = .battery
+    private var currentScale: CGFloat = 1.0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -26,7 +28,16 @@ final class InputStatusStripView: NSStackView {
         refresh(status: status)
     }
 
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        spacing = round(10 * scale)
+        lastSignature = nil
+        refresh(status: lastStatus)
+    }
+
     func refresh(status: ControllerStatus?) {
+        lastStatus = status
         let connected = status?.connected ?? false
         let controllers = status?.controllers ?? []
         let signature = "\(connected)|\(batteryDisplayMode.rawValue)|" +
@@ -189,7 +200,7 @@ final class InputStatusStripView: NSStackView {
                     percent: controller.batteryPercent,
                     isCharging: controller.isCharging,
                     tint: tint,
-                    pointSize: 18
+                    pointSize: round(18 * currentScale)
                 ),
                 nil,
                 tint
@@ -197,7 +208,7 @@ final class InputStatusStripView: NSStackView {
         case .percentage:
             let boltImage = controller.isCharging
                 ? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+                .withSymbolConfiguration(.init(pointSize: round(15 * currentScale), weight: .medium))
                 : nil
             return (boltImage, controller.batteryText, tint)
         }
@@ -225,20 +236,20 @@ final class InputStatusStripView: NSStackView {
     private func makeControllerStatusItem(_ appearance: ControllerStatusAppearance) -> NSView {
         let stack = NSStackView()
         stack.orientation = .horizontal
-        stack.spacing = 4
+        stack.spacing = round(4 * currentScale)
         stack.alignment = .centerY
 
         if let leadingSymbol = appearance.leadingSymbol {
             let icon = NSImageView()
             icon.image = NSImage(systemSymbolName: leadingSymbol, accessibilityDescription: nil)
             icon.contentTintColor = appearance.leadingTint
-            icon.symbolConfiguration = .init(pointSize: 21, weight: .medium)
+            icon.symbolConfiguration = .init(pointSize: round(21 * currentScale), weight: .medium)
             stack.addArrangedSubview(icon)
         }
 
         if let leadingText = appearance.leadingText, !leadingText.isEmpty {
             let label = NSTextField(labelWithString: leadingText)
-            label.font = .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
+            label.font = .monospacedDigitSystemFont(ofSize: round(16 * currentScale), weight: .semibold)
             label.textColor = appearance.leadingTint
             stack.addArrangedSubview(label)
         }
@@ -252,7 +263,7 @@ final class InputStatusStripView: NSStackView {
 
         if let batteryText = appearance.batteryText, !batteryText.isEmpty {
             let label = NSTextField(labelWithString: batteryText)
-            label.font = .monospacedDigitSystemFont(ofSize: 16, weight: .medium)
+            label.font = .monospacedDigitSystemFont(ofSize: round(16 * currentScale), weight: .medium)
             label.textColor = appearance.batteryTint
             stack.addArrangedSubview(label)
         }
@@ -263,18 +274,18 @@ final class InputStatusStripView: NSStackView {
     private func makeInputStatusItem(symbolName: String, text: String?, tint: NSColor) -> NSView {
         let stack = NSStackView()
         stack.orientation = .horizontal
-        stack.spacing = 5
+        stack.spacing = round(5 * currentScale)
         stack.alignment = .centerY
 
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         icon.contentTintColor = tint
-        icon.symbolConfiguration = .init(pointSize: 21, weight: .medium)
+        icon.symbolConfiguration = .init(pointSize: round(21 * currentScale), weight: .medium)
         stack.addArrangedSubview(icon)
 
         if let text, !text.isEmpty {
             let label = NSTextField(labelWithString: text)
-            label.font = .monospacedDigitSystemFont(ofSize: 18, weight: .medium)
+            label.font = .monospacedDigitSystemFont(ofSize: round(18 * currentScale), weight: .medium)
             label.textColor = tint
             stack.addArrangedSubview(label)
         }

@@ -17,6 +17,20 @@ final class LaunchOverlayView: NSView {
     private let profileNameLabel = NSTextField(labelWithString: "")
     private let cancelHintStack = NSStackView()
     private var isReturningFromLaunch = false
+    private var currentScale: CGFloat = 1.0
+    private var lastGlyphs = ControllerGlyphs()
+    private var lastControllerConnected = false
+    private var iconCenterYConstraint: NSLayoutConstraint?
+    private var iconWidthConstraint: NSLayoutConstraint?
+    private var iconHeightConstraint: NSLayoutConstraint?
+    private var titleTopConstraint: NSLayoutConstraint?
+    private var titleMaxWidthConstraint: NSLayoutConstraint?
+    private var sweepWidthConstraint: NSLayoutConstraint?
+    private var sweepHeightConstraint: NSLayoutConstraint?
+    private var statusTopConstraint: NSLayoutConstraint?
+    private var avatarWidthConstraint: NSLayoutConstraint?
+    private var avatarHeightConstraint: NSLayoutConstraint?
+    private var cancelBottomConstraint: NSLayoutConstraint?
     var onCancelLaunch: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -109,34 +123,82 @@ final class LaunchOverlayView: NSView {
         addSubview(statusStack)
         addSubview(cancelHintStack)
 
+        let avW = profileAvatarView.widthAnchor.constraint(equalToConstant: 22)
+        let avH = profileAvatarView.heightAnchor.constraint(equalToConstant: 22)
+        let iconCY = iconView.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -48)
+        let iconW = iconView.widthAnchor.constraint(equalToConstant: 440)
+        let iconH = iconView.heightAnchor.constraint(equalToConstant: 440)
+        let titleTop = titleLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 24)
+        let titleMaxW = titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 960)
+        let sweepW = sweepBar.widthAnchor.constraint(equalToConstant: 220)
+        let sweepH = sweepBar.heightAnchor.constraint(equalToConstant: 4)
+        let statusTop = statusStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 14)
+        let cancelBot = cancelHintStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -40)
+
+        avatarWidthConstraint = avW
+        avatarHeightConstraint = avH
+        iconCenterYConstraint = iconCY
+        iconWidthConstraint = iconW
+        iconHeightConstraint = iconH
+        titleTopConstraint = titleTop
+        titleMaxWidthConstraint = titleMaxW
+        sweepWidthConstraint = sweepW
+        sweepHeightConstraint = sweepH
+        statusTopConstraint = statusTop
+        cancelBottomConstraint = cancelBot
+
         NSLayoutConstraint.activate([
-            profileAvatarView.widthAnchor.constraint(equalToConstant: 22),
-            profileAvatarView.heightAnchor.constraint(equalToConstant: 22),
+            avW,
+            avH,
 
             iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -48),
-            iconView.widthAnchor.constraint(equalToConstant: 440),
-            iconView.heightAnchor.constraint(equalToConstant: 440),
+            iconCY,
+            iconW,
+            iconH,
 
-            titleLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 24),
+            titleTop,
             titleLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 80),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -80),
-            titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 960),
+            titleMaxW,
 
-            sweepBar.widthAnchor.constraint(equalToConstant: 220),
-            sweepBar.heightAnchor.constraint(equalToConstant: 4),
+            sweepW,
+            sweepH,
 
-            statusStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 14),
+            statusTop,
             statusStack.centerXAnchor.constraint(equalTo: centerXAnchor),
 
-            cancelHintStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -40),
+            cancelBot,
             cancelHintStack.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
     }
 
     override func layout() {
         super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        if abs(scale - currentScale) > 0.01 {
+            currentScale = scale
+            iconView.layer?.cornerRadius = round(36 * scale)
+            titleLabel.font = .systemFont(ofSize: round(34 * scale), weight: .bold)
+            statusLabel.font = .systemFont(ofSize: round(19 * scale), weight: .medium)
+            profileNameLabel.font = .systemFont(ofSize: round(19 * scale), weight: .medium)
+            launchStatusRow.spacing = round(6 * scale)
+            launchStatusRow.setCustomSpacing(round(8 * scale), after: statusLabel)
+            statusStack.spacing = round(14 * scale)
+            avatarWidthConstraint?.constant = round(22 * scale)
+            avatarHeightConstraint?.constant = round(22 * scale)
+            iconCenterYConstraint?.constant = -round(48 * scale)
+            iconWidthConstraint?.constant = round(440 * scale)
+            iconHeightConstraint?.constant = round(440 * scale)
+            titleTopConstraint?.constant = round(24 * scale)
+            titleMaxWidthConstraint?.constant = round(960 * scale)
+            sweepWidthConstraint?.constant = round(220 * scale)
+            sweepHeightConstraint?.constant = max(4, round(4 * scale))
+            statusTopConstraint?.constant = round(14 * scale)
+            cancelBottomConstraint?.constant = -round(40 * scale)
+            updateCancelHint(glyphs: lastGlyphs, isControllerConnected: lastControllerConnected)
+        }
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         contentContainer.frame = bounds
@@ -147,13 +209,13 @@ final class LaunchOverlayView: NSView {
 
         let w = max(1, bounds.width)
         let h = max(1, bounds.height)
-        // Center radial effects behind iconView (offset +48pt in AppKit coords).
-        let centerY = 0.5 + (48.0 / h)
+        // Center radial effects behind iconView (offset +48pt*scale in AppKit coords).
+        let centerY = 0.5 + (48.0 * scale / h)
         vignetteLayer.startPoint = CGPoint(x: 0.5, y: centerY)
         vignetteLayer.endPoint = CGPoint(x: 1.08, y: centerY + 0.58)
 
-        let glowRadiusX = 340.0 / w
-        let glowRadiusY = 340.0 / h
+        let glowRadiusX = (340.0 * scale) / w
+        let glowRadiusY = (340.0 * scale) / h
         glowLayer.startPoint = CGPoint(x: 0.5, y: centerY)
         glowLayer.endPoint = CGPoint(x: 0.5 + glowRadiusX, y: centerY + glowRadiusY)
         iconView.layer?.updateRoundedShadowPath()
@@ -161,12 +223,14 @@ final class LaunchOverlayView: NSView {
     }
 
     func updateCancelHint(glyphs: ControllerGlyphs, isControllerConnected: Bool) {
+        lastGlyphs = glyphs
+        lastControllerConnected = isControllerConnected
         HintStackBuilder.populateHintStack(
             cancelHintStack,
             hints: [(glyphs.b, "Cancel", "Cancel (Esc)", { [weak self] in self?.onCancelLaunch?() })],
             isControllerConnected: isControllerConnected,
-            fontSize: 16,
-            glyphSize: 19
+            fontSize: round(16 * currentScale),
+            glyphSize: round(19 * currentScale)
         )
     }
 

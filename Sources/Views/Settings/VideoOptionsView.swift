@@ -66,6 +66,10 @@ final class VideoOptionsView: NSView {
     private let statusLabel = NSTextField(labelWithString: "")
     private let stack = NSStackView()
     private var rowViews: [SettingsRowView] = []
+    private var sectionHeaders: [ModalSectionHeaderLabel] = []
+    private var infoHeightConstraint: NSLayoutConstraint?
+    private var statusHeightConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
     private var selectedRow = 0
     private var mouseGuard = MouseJitterGuard()
 
@@ -116,6 +120,7 @@ final class VideoOptionsView: NSView {
 
         for (sectionIndex, section) in sections.enumerated() {
             let header = ModalSectionHeaderLabel(section.header)
+            sectionHeaders.append(header)
             if sectionIndex > 0, let prev = rowViews.last {
                 stack.setCustomSpacing(18, after: prev)
             }
@@ -132,6 +137,10 @@ final class VideoOptionsView: NSView {
         stack.setCustomSpacing(14, after: rowViews[rowViews.count - 1])
         stack.addArrangedSubview(statusLabel)
 
+        let infoH = infoLabel.heightAnchor.constraint(equalToConstant: 20)
+        let statusH = statusLabel.heightAnchor.constraint(equalToConstant: 18)
+        infoHeightConstraint = infoH
+        statusHeightConstraint = statusH
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -139,12 +148,29 @@ final class VideoOptionsView: NSView {
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             infoLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
             // Fixed heights so loading / error text never shifts adjacent rows.
-            infoLabel.heightAnchor.constraint(equalToConstant: 20),
+            infoH,
             statusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            statusLabel.heightAnchor.constraint(equalToConstant: 18),
+            statusH,
         ])
 
         refreshRows(animated: false)
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        stack.spacing = round(12 * scale)
+        stack.setCustomSpacing(round(18 * scale), after: infoLabel)
+        infoLabel.font = .systemFont(ofSize: round(15 * scale), weight: .medium)
+        statusLabel.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        infoHeightConstraint?.constant = round(20 * scale)
+        statusHeightConstraint?.constant = round(18 * scale)
+        for header in sectionHeaders {
+            header.updateScale(scale)
+        }
+        for row in rowViews {
+            row.updateScale(scale)
+        }
     }
 
     private func makeRowView(row: Row, title: String) -> SettingsRowView {

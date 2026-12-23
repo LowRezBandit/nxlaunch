@@ -24,6 +24,8 @@ final class LauncherStatusBarView: NSView {
 
     private var batteryDisplayMode: BatteryDisplayMode = .battery
     private var pathMonitor: NWPathMonitor?
+    private var currentScale: CGFloat = 1.0
+    private var profileLeadingConstraint: NSLayoutConstraint?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -85,8 +87,10 @@ final class LauncherStatusBarView: NSView {
         headerStatusStack.addArrangedSubview(clockLabel)
         addSubview(headerStatusStack)
 
+        let profileLeading = profileAvatarButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48)
+        profileLeadingConstraint = profileLeading
         NSLayoutConstraint.activate([
-            profileAvatarButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
+            profileLeading,
             profileAvatarButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             headerStatusStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             headerStatusStack.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -119,6 +123,18 @@ final class LauncherStatusBarView: NSView {
 
     func updateLayout(for viewportSize: CGSize) {
         profileAvatarButton.updateLayout(for: viewportSize)
+        let scale = UIScale.factor(for: viewportSize)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        profileLeadingConstraint?.constant = round(48 * scale)
+        headerStatusStack.spacing = round(18 * scale)
+        clockLabel.font = .monospacedDigitSystemFont(ofSize: round(20 * scale), weight: .medium)
+        wifiIconView.symbolConfiguration = .init(pointSize: round(19 * scale), weight: .medium)
+        macBatteryIconView.symbolConfiguration = .init(pointSize: round(21 * scale), weight: .medium)
+        macBatteryLabel.font = .monospacedDigitSystemFont(ofSize: round(18 * scale), weight: .medium)
+        macBatteryStack.spacing = round(6 * scale)
+        settingsButton.updateScale(scale)
     }
 
     func setProfileAvatar(_ avatar: ProfileAvatar) {
@@ -288,6 +304,10 @@ private final class StatusBarIconButton: NSView, HoverResettable {
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
     private var isFocused = false
+    private var widthConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
+    private var iconWidthConstraint: NSLayoutConstraint?
+    private var iconHeightConstraint: NSLayoutConstraint?
 
     init(symbolName: String, tooltip: String) {
         super.init(frame: .zero)
@@ -305,11 +325,19 @@ private final class StatusBarIconButton: NSView, HoverResettable {
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
 
+        let widthC = widthAnchor.constraint(equalToConstant: 32)
+        let heightC = heightAnchor.constraint(equalToConstant: 32)
+        let iconWC = iconView.widthAnchor.constraint(equalToConstant: 22)
+        let iconHC = iconView.heightAnchor.constraint(equalToConstant: 22)
+        widthConstraint = widthC
+        heightConstraint = heightC
+        iconWidthConstraint = iconWC
+        iconHeightConstraint = iconHC
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 32),
-            heightAnchor.constraint(equalToConstant: 32),
-            iconView.widthAnchor.constraint(equalToConstant: 22),
-            iconView.heightAnchor.constraint(equalToConstant: 22),
+            widthC,
+            heightC,
+            iconWC,
+            iconHC,
             iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -319,6 +347,18 @@ private final class StatusBarIconButton: NSView, HoverResettable {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        let size = round(32 * scale)
+        let iconSize = round(22 * scale)
+        widthConstraint?.constant = size
+        heightConstraint?.constant = size
+        iconWidthConstraint?.constant = iconSize
+        iconHeightConstraint?.constant = iconSize
+        layer?.cornerRadius = round(8 * scale)
+        layer?.borderWidth = max(1.5, round(2 * scale))
+        iconView.symbolConfiguration = .init(pointSize: round(18 * scale), weight: .medium)
     }
 
     func setFocused(_ focused: Bool) {

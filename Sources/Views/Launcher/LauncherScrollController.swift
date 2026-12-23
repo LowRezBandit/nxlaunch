@@ -394,9 +394,10 @@ final class LauncherScrollController: NSObject {
             return
         }
 
-        let topFadePt: CGFloat = topVisibleRowSelected ? (gridPadY - 2) : 48.0
+        let scale = UIScale.factor(for: bounds.size)
+        let topFadePt: CGFloat = topVisibleRowSelected ? (gridPadY - 2) : (48.0 * scale)
         let topFrac = min(0.10, topFadePt / bounds.height)
-        let bottomFrac = min(0.09, 36.0 / bounds.height)
+        let bottomFrac = min(0.09, (36.0 * scale) / bounds.height)
         let topMidFrac = topFrac * 0.45
         let topMidColor =
             (hasMoreAbove ? NSColor(white: 1.0, alpha: 0.7) : NSColor.white).cgColor

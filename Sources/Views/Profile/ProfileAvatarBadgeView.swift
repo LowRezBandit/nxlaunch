@@ -20,6 +20,7 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
     private var avatarHeightConstraint: NSLayoutConstraint?
     private var stackLeadingConstraint: NSLayoutConstraint?
     private var stackTrailingConstraint: NSLayoutConstraint?
+    private var imageInsetConstraints: [NSLayoutConstraint] = []
 
     private static let pillHeight: CGFloat = 52
     private static let avatarSize: CGFloat = 38
@@ -85,14 +86,28 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
         stackLeadingConstraint = stackLeading
         stackTrailingConstraint = stackTrailing
 
+        let imgLeading = imageView.leadingAnchor.constraint(
+            equalTo: avatarContainer.leadingAnchor, constant: Self.imageInset
+        )
+        let imgTrailing = imageView.trailingAnchor.constraint(
+            equalTo: avatarContainer.trailingAnchor, constant: -Self.imageInset
+        )
+        let imgTop = imageView.topAnchor.constraint(
+            equalTo: avatarContainer.topAnchor, constant: Self.imageInset
+        )
+        let imgBottom = imageView.bottomAnchor.constraint(
+            equalTo: avatarContainer.bottomAnchor, constant: -Self.imageInset
+        )
+        imageInsetConstraints = [imgLeading, imgTrailing, imgTop, imgBottom]
+
         NSLayoutConstraint.activate([
             pillHeight,
             avatarW,
             avatarH,
-            imageView.leadingAnchor.constraint(equalTo: avatarContainer.leadingAnchor, constant: Self.imageInset),
-            imageView.trailingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: -Self.imageInset),
-            imageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor, constant: Self.imageInset),
-            imageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor, constant: -Self.imageInset),
+            imgLeading,
+            imgTrailing,
+            imgTop,
+            imgBottom,
             stackLeading,
             stackTrailing,
             contentStack.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -103,17 +118,28 @@ final class ProfileAvatarBadgeView: NSView, HoverResettable {
 
     func updateLayout(for viewportSize: CGSize) {
         guard viewportSize.width > 0, viewportSize.height > 0 else { return }
-        let scale = min(max(viewportSize.height / 1080.0, 0.88), 1.5)
+        let scale = UIScale.factor(for: viewportSize)
         guard abs(scale - currentScale) > 0.01 else { return }
         currentScale = scale
 
         let height = round(Self.pillHeight * scale)
         let avatarSize = round(Self.avatarSize * scale)
+        let borderWidth = max(1.5, round(2 * scale * 2) / 2)
+        let inset = round(Self.imageInset * scale)
         heightConstraint?.constant = height
         layer?.cornerRadius = height / 2
+        layer?.borderWidth = borderWidth
+        layer?.shadowRadius = round(8 * scale)
         avatarWidthConstraint?.constant = avatarSize
         avatarHeightConstraint?.constant = avatarSize
         avatarContainer.layer?.cornerRadius = avatarSize / 2
+        avatarContainer.layer?.borderWidth = borderWidth
+        if imageInsetConstraints.count == 4 {
+            imageInsetConstraints[0].constant = inset
+            imageInsetConstraints[1].constant = -inset
+            imageInsetConstraints[2].constant = inset
+            imageInsetConstraints[3].constant = -inset
+        }
         nameLabel.font = .systemFont(ofSize: round(17 * scale), weight: .semibold)
         contentStack.spacing = round(10 * scale)
         stackLeadingConstraint?.constant = round(7 * scale)

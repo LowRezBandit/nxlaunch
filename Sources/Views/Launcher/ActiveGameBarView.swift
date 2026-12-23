@@ -167,7 +167,7 @@ final class ActiveGameBarView: NSView {
 
     func updateLayout(for viewportSize: CGSize) {
         guard viewportSize.width > 0, viewportSize.height > 0 else { return }
-        let scale = min(max(viewportSize.height / 1080.0, 0.88), 1.5)
+        let scale = UIScale.factor(for: viewportSize)
         titleMaxWidthConstraint?.constant = floor(min(viewportSize.width * 0.24, 280 * scale))
         guard abs(scale - currentScale) > 0.01 else { return }
         currentScale = scale

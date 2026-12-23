@@ -1,8 +1,13 @@
 import AppKit
 
-final class ToggleSwitchView: NSView {
+final class ToggleSwitchView: NSView, HoverResettable {
     private let thumb = NSView()
     private var isOn = false
+    private var isHovered = false
+    private var trackingAreaRef: NSTrackingArea?
+    private var widthConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
     var onToggle: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -22,10 +27,26 @@ final class ToggleSwitchView: NSView {
         thumb.layer?.shadowPath = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 20, height: 20), transform: nil)
         addSubview(thumb)
 
-        NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 46),
-            heightAnchor.constraint(equalToConstant: 26),
-        ])
+        let wC = widthAnchor.constraint(equalToConstant: 46)
+        let hC = heightAnchor.constraint(equalToConstant: 26)
+        widthConstraint = wC
+        heightConstraint = hC
+        NSLayoutConstraint.activate([wC, hC])
+        applyState(animated: false)
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        let h = round(26 * scale)
+        let thumbSize = round(20 * scale)
+        widthConstraint?.constant = round(46 * scale)
+        heightConstraint?.constant = h
+        layer?.cornerRadius = h / 2
+        thumb.layer?.cornerRadius = thumbSize / 2
+        thumb.layer?.shadowPath = CGPath(
+            ellipseIn: CGRect(x: 0, y: 0, width: thumbSize, height: thumbSize), transform: nil
+        )
         applyState(animated: false)
     }
 
@@ -42,9 +63,11 @@ final class ToggleSwitchView: NSView {
     private func applyState(animated: Bool) {
         let trackColor =
             isOn
-                ? NSColor(white: 1.0, alpha: 0.42).cgColor
-                : NSColor(white: 1.0, alpha: 0.16).cgColor
-        let thumbFrame = NSRect(x: isOn ? 23 : 3, y: 3, width: 20, height: 20)
+                ? NSColor(white: 1.0, alpha: isHovered ? 0.52 : 0.42).cgColor
+                : NSColor(white: 1.0, alpha: isHovered ? 0.26 : 0.16).cgColor
+        let inset = round(3 * currentScale)
+        let thumbSize = round(20 * currentScale)
+        let thumbFrame = NSRect(x: isOn ? round(23 * currentScale) : inset, y: inset, width: thumbSize, height: thumbSize)
 
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
@@ -58,6 +81,42 @@ final class ToggleSwitchView: NSView {
             layer?.backgroundColor = trackColor
             thumb.frame = thumbFrame
         }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        NSCursor.pointingHand.set()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard CursorActivity.canHover(self, with: event) else { return }
+        isHovered = true
+        applyState(animated: true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        clearHoverState()
+    }
+
+    func clearHoverState() {
+        guard isHovered else { return }
+        isHovered = false
+        applyState(animated: true)
     }
 
     override func mouseDown(with event: NSEvent) {

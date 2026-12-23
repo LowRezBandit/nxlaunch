@@ -3,10 +3,10 @@ import AppKit
 final class SettingsRowView: ModalRowView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let valueStack = NSStackView()
-    private let prevButton = NSButton()
+    private let prevButton = PointingHandButton()
     private let valueLabel = NSTextField(labelWithString: "")
-    private let nextButton = NSButton()
-    private let browseButton = NSButton()
+    private let nextButton = PointingHandButton()
+    private let browseButton = PointingHandButton()
     private let chevronView = NSImageView()
     private let toggleSwitch = ToggleSwitchView()
     private let backgroundPicker = BackgroundPickerView()
@@ -17,6 +17,13 @@ final class SettingsRowView: ModalRowView {
 
     private var onStep: ((Int) -> Void)?
     private var onBrowse: (() -> Void)?
+    private var heightConstraint: NSLayoutConstraint?
+    private var titleLeadingConstraint: NSLayoutConstraint?
+    private var valueLeadingConstraint: NSLayoutConstraint?
+    private var valueTrailingConstraint: NSLayoutConstraint?
+    private var valueMaxWidthConstraint: NSLayoutConstraint?
+    private var pickerTrailingConstraint: NSLayoutConstraint?
+    private var toggleTrailingConstraint: NSLayoutConstraint?
 
     init(title: String) {
         super.init(cornerRadius: 12)
@@ -30,6 +37,7 @@ final class SettingsRowView: ModalRowView {
         prevButton.title = ""
         prevButton.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Previous")
         prevButton.symbolConfiguration = .init(pointSize: 14, weight: .semibold)
+        prevButton.hoverTintColor = .white
         prevButton.target = self
         prevButton.action = #selector(handlePrev)
 
@@ -38,6 +46,7 @@ final class SettingsRowView: ModalRowView {
         nextButton.title = ""
         nextButton.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Next")
         nextButton.symbolConfiguration = .init(pointSize: 14, weight: .semibold)
+        nextButton.hoverTintColor = .white
         nextButton.target = self
         nextButton.action = #selector(handleNext)
 
@@ -46,6 +55,7 @@ final class SettingsRowView: ModalRowView {
         browseButton.title = ""
         browseButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: "Choose Custom Folder")
         browseButton.symbolConfiguration = .init(pointSize: 14, weight: .medium)
+        browseButton.hoverTintColor = .white
         browseButton.target = self
         browseButton.action = #selector(handleBrowse)
         browseButton.isHidden = true
@@ -80,23 +90,58 @@ final class SettingsRowView: ModalRowView {
         addSubview(toggleSwitch)
         addSubview(backgroundPicker)
 
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 50),
+        let hC = heightAnchor.constraint(equalToConstant: 50)
+        let titleLead = titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18)
+        let valLead = valueStack.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: 16)
+        let valTrail = valueStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18)
+        let valMaxW = valueLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 360)
+        let pickTrail = backgroundPicker.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18)
+        let togTrail = toggleSwitch.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18)
+        heightConstraint = hC
+        titleLeadingConstraint = titleLead
+        valueLeadingConstraint = valLead
+        valueTrailingConstraint = valTrail
+        valueMaxWidthConstraint = valMaxW
+        pickerTrailingConstraint = pickTrail
+        toggleTrailingConstraint = togTrail
 
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+        NSLayoutConstraint.activate([
+            hC,
+
+            titleLead,
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
 
-            valueStack.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: 16),
-            valueStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            valLead,
+            valTrail,
             valueStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            valueLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
+            valMaxW,
 
-            backgroundPicker.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            pickTrail,
             backgroundPicker.centerYAnchor.constraint(equalTo: centerYAnchor),
 
-            toggleSwitch.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            togTrail,
             toggleSwitch.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+    }
+
+    override func updateScale(_ scale: CGFloat) {
+        super.updateScale(scale)
+        heightConstraint?.constant = round(50 * scale)
+        titleLabel.font = .systemFont(ofSize: round(20 * scale), weight: .medium)
+        valueLabel.font = .systemFont(ofSize: round(18 * scale), weight: .medium)
+        valueStack.spacing = round(6 * scale)
+        prevButton.symbolConfiguration = .init(pointSize: round(14 * scale), weight: .semibold)
+        nextButton.symbolConfiguration = .init(pointSize: round(14 * scale), weight: .semibold)
+        browseButton.symbolConfiguration = .init(pointSize: round(14 * scale), weight: .medium)
+        chevronView.symbolConfiguration = .init(pointSize: round(13 * scale), weight: .semibold)
+        titleLeadingConstraint?.constant = round(18 * scale)
+        valueLeadingConstraint?.constant = round(16 * scale)
+        valueTrailingConstraint?.constant = -round(18 * scale)
+        valueMaxWidthConstraint?.constant = round(360 * scale)
+        pickerTrailingConstraint?.constant = -round(18 * scale)
+        toggleTrailingConstraint?.constant = -round(18 * scale)
+        toggleSwitch.updateScale(scale)
+        backgroundPicker.updateScale(scale)
     }
 
     @available(*, unavailable)
@@ -172,20 +217,18 @@ final class SettingsRowView: ModalRowView {
     }
 
     override func updateContentStyle() {
+        let controlTint = NSColor(white: 1.0, alpha: isRowSelected ? 0.75 : 0.45)
         if isRowSelected {
             titleLabel.textColor = .white
             valueLabel.textColor = Theme.nxWhite.withAlphaComponent(0.95)
-            prevButton.contentTintColor = NSColor(white: 1.0, alpha: 0.75)
-            nextButton.contentTintColor = NSColor(white: 1.0, alpha: 0.75)
-            browseButton.contentTintColor = NSColor(white: 1.0, alpha: 0.75)
             chevronView.contentTintColor = NSColor(white: 1.0, alpha: 0.80)
         } else {
             titleLabel.textColor = NSColor(white: 1.0, alpha: 0.78)
             valueLabel.textColor = NSColor(white: 1.0, alpha: 0.60)
-            prevButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
-            nextButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
-            browseButton.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
             chevronView.contentTintColor = NSColor(white: 1.0, alpha: 0.45)
         }
+        prevButton.restTintColor = controlTint
+        nextButton.restTintColor = controlTint
+        browseButton.restTintColor = controlTint
     }
 }

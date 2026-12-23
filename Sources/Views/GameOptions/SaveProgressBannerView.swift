@@ -6,6 +6,7 @@ final class SaveProgressBannerView: NSView {
     private let spinner = NSProgressIndicator()
     private let label = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
+    private var heightConstraint: NSLayoutConstraint?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -51,8 +52,10 @@ final class SaveProgressBannerView: NSView {
         addSubview(label)
         addSubview(bar)
 
+        let hC = heightAnchor.constraint(equalToConstant: 52)
+        heightConstraint = hC
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 52),
+            hC,
 
             spinner.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             spinner.topAnchor.constraint(equalTo: topAnchor, constant: 10),
@@ -68,6 +71,12 @@ final class SaveProgressBannerView: NSView {
             bar.topAnchor.constraint(equalTo: spinner.bottomAnchor, constant: 8),
             bar.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -8),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        heightConstraint?.constant = round(52 * scale)
+        layer?.cornerRadius = round(10 * scale)
+        label.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
     }
 
     func showIndeterminate(_ message: String) {

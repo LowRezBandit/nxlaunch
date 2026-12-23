@@ -57,6 +57,14 @@ final class LauncherFooterView: NSView {
     private var fullModeWidth: CGFloat = 0
     private var fullFooterWidth: CGFloat = 0
     private var lastHintContext: HintContext?
+    private var currentScale: CGFloat = 1.0
+    private var dividerWidthConstraint: NSLayoutConstraint?
+    private var dividerHeightConstraint: NSLayoutConstraint?
+    private var bottomLeftLeadingConstraint: NSLayoutConstraint?
+    private var bottomLeftTrailingConstraint: NSLayoutConstraint?
+    private var footerTrailingConstraint: NSLayoutConstraint?
+    private var footerBottomConstraint: NSLayoutConstraint?
+    private var lastCurrentPage = 0
 
     /// Expose frames for layout verification tests.
     var bottomLeftFrame: NSRect {
@@ -91,9 +99,13 @@ final class LauncherFooterView: NSView {
         dividerView.wantsLayer = true
         dividerView.layer?.backgroundColor = Theme.subtleBorder.cgColor
         dividerView.translatesAutoresizingMaskIntoConstraints = false
+        let divW = dividerView.widthAnchor.constraint(equalToConstant: 1)
+        let divH = dividerView.heightAnchor.constraint(equalToConstant: 18)
+        dividerWidthConstraint = divW
+        dividerHeightConstraint = divH
         NSLayoutConstraint.activate([
-            dividerView.widthAnchor.constraint(equalToConstant: 1),
-            dividerView.heightAnchor.constraint(equalToConstant: 18),
+            divW,
+            divH,
         ])
 
         sortButton.onActivate = { [weak self] in self?.onToggleSort?() }
@@ -154,20 +166,58 @@ final class LauncherFooterView: NSView {
         pageStatusLeadingConstraint = pageLeading
         pageStatusTrailingConstraint = pageTrailing
 
+        let blLead = bottomLeftStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48)
+        let blTrail = bottomLeftStack.trailingAnchor.constraint(
+            lessThanOrEqualTo: footerStack.leadingAnchor, constant: -18
+        )
+        let footTrail = footerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48)
+        let footBot = footerStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -22)
+        bottomLeftLeadingConstraint = blLead
+        bottomLeftTrailingConstraint = blTrail
+        footerTrailingConstraint = footTrail
+        footerBottomConstraint = footBot
+
         NSLayoutConstraint.activate([
-            bottomLeftStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
+            blLead,
             bottomLeftStack.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
-            bottomLeftStack.trailingAnchor.constraint(
-                lessThanOrEqualTo: footerStack.leadingAnchor, constant: -18
-            ),
+            blTrail,
 
             pageCenterX,
             centerSlot.centerYAnchor.constraint(equalTo: footerStack.centerYAnchor),
 
             footerStack.topAnchor.constraint(equalTo: topAnchor),
-            footerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48),
-            footerStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -22),
+            footTrail,
+            footBot,
         ])
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        let scale = UIScale.factor(for: viewportSize)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        dividerWidthConstraint?.constant = max(1, round(scale))
+        dividerHeightConstraint?.constant = round(18 * scale)
+        modeIconsStack.spacing = round(6 * scale)
+        bottomLeftStack.spacing = round(14 * scale)
+        bottomLeftLeadingConstraint?.constant = round(48 * scale)
+        bottomLeftTrailingConstraint?.constant = -round(18 * scale)
+        pageStatusLeadingConstraint?.constant = round(18 * scale)
+        pageStatusTrailingConstraint?.constant = round(18 * scale)
+        footerStack.spacing = round(20 * scale)
+        footerTrailingConstraint?.constant = -round(48 * scale)
+        footerBottomConstraint?.constant = -round(22 * scale)
+
+        inputStatusStrip.updateScale(scale)
+        sortButton.updateScale(scale)
+        pageDotsView.updateScale(scale)
+        if let totalPages = cachedTotalPages, totalPages > 1 {
+            setPageStatus(currentPage: lastCurrentPage, totalPages: totalPages, showDots: prefersDots)
+        }
+        if let lastHintContext {
+            self.lastHintContext = nil
+            rebuildHints(lastHintContext)
+        }
     }
 
     override func layout() {
@@ -186,6 +236,7 @@ final class LauncherFooterView: NSView {
     }
 
     func setPageStatus(currentPage: Int, totalPages: Int?, showDots: Bool = false) {
+        lastCurrentPage = currentPage
         cachedTotalPages = totalPages
         prefersDots = showDots
         guard let totalPages, totalPages > 1 else {
@@ -198,8 +249,8 @@ final class LauncherFooterView: NSView {
             needsLayout = true
             return
         }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 18, weight: .semibold)
-        let mutedFont = NSFont.monospacedDigitSystemFont(ofSize: 18, weight: .medium)
+        let font = NSFont.monospacedDigitSystemFont(ofSize: round(18 * currentScale), weight: .semibold)
+        let mutedFont = NSFont.monospacedDigitSystemFont(ofSize: round(18 * currentScale), weight: .medium)
         let attr = NSMutableAttributedString(
             string: "\(currentPage)",
             attributes: [.font: font, .foregroundColor: Theme.nxWhite]
@@ -248,7 +299,7 @@ final class LauncherFooterView: NSView {
         guard lastHintContext != context else { return }
         lastHintContext = context
         hasGames = context.hasGames
-        let sortImage = HintStackBuilder.sortModeIcon(for: context.sortMode)
+        let sortImage = HintStackBuilder.sortModeIcon(for: context.sortMode, scale: currentScale)
         sortButton.setImage(sortImage, tooltip: "Sort: \(context.sortMode.label) (Tab)")
 
         let shouldShowModeIcons = context.hasGames && context.isAllGamesOpen
@@ -257,12 +308,12 @@ final class LauncherFooterView: NSView {
         modeIconsStack.isHidden = !shouldShowModeIcons
         fullModeWidth = shouldShowModeIcons ? modeIconsStack.fittingSize.width : 0
 
-        footerStack.spacing = 20
+        footerStack.spacing = round(20 * currentScale)
         populateFooterHints(context)
         fullFooterWidth = footerStack.fittingSize.width
 
         compactionTier = .full
-        bottomLeftStack.spacing = 14
+        bottomLeftStack.spacing = round(14 * currentScale)
         applyCenterPaginationMode(forceCompactText: false)
         applyCompactionIfNeeded()
     }
@@ -361,7 +412,7 @@ final class LauncherFooterView: NSView {
         }
         HintStackBuilder.populateHintStack(
             footerStack, hints: footerHints, isControllerConnected: context.isControllerConnected,
-            fontSize: 18, glyphSize: 22
+            fontSize: round(18 * currentScale), glyphSize: round(22 * currentScale)
         )
     }
 
@@ -369,23 +420,25 @@ final class LauncherFooterView: NSView {
         let width = bounds.width
         guard width > 0 else { return }
 
-        let horizontalMargins: CGFloat = 96
+        let scale = currentScale
+        let horizontalMargins = round(96 * scale)
         let hasDots = prefersDots && (cachedTotalPages ?? 0) <= 8 && !centerSlot.isHidden
+        let reservePad = round(36 * scale)
         let dotsReserve: CGFloat =
             centerSlot.isHidden
-                ? 18
+                ? round(18 * scale)
                 : ((hasDots ? pageDotsView.fittingSize.width : pageStatusLabel.intrinsicContentSize.width)
-                    + 36)
+                    + reservePad)
         let textReserve: CGFloat =
             centerSlot.isHidden
-                ? 18
-                : (pageStatusLabel.intrinsicContentSize.width + 36)
+                ? round(18 * scale)
+                : (pageStatusLabel.intrinsicContentSize.width + reservePad)
 
         let inputWidth = inputStatusStrip.fittingSize.width
-        let leftWidth = inputWidth + (showModeIcons ? (14 + 1 + 14 + fullModeWidth) : 0)
+        let leftWidth = inputWidth + (showModeIcons ? (round(29 * scale) + fullModeWidth) : 0)
         let fullRequired = horizontalMargins + leftWidth + dotsReserve + fullFooterWidth
 
-        let compactFooterWidth = max(0, fullFooterWidth - 16)
+        let compactFooterWidth = max(0, fullFooterWidth - round(16 * scale))
         let compactRequired = horizontalMargins + leftWidth + dotsReserve + compactFooterWidth
 
         let targetTier: CompactionTier =
@@ -414,20 +467,20 @@ final class LauncherFooterView: NSView {
         case .full:
             dividerView.isHidden = !showModeIcons
             modeIconsStack.isHidden = !showModeIcons
-            bottomLeftStack.spacing = 14
-            footerStack.spacing = 20
+            bottomLeftStack.spacing = round(14 * scale)
+            footerStack.spacing = round(20 * scale)
             applyCenterPaginationMode(forceCompactText: false)
         case .compact:
             dividerView.isHidden = !showModeIcons
             modeIconsStack.isHidden = !showModeIcons
-            bottomLeftStack.spacing = 10
-            footerStack.spacing = 12
+            bottomLeftStack.spacing = round(10 * scale)
+            footerStack.spacing = round(12 * scale)
             applyCenterPaginationMode(forceCompactText: false)
         case .narrow:
             dividerView.isHidden = shouldHideModeIcons
             modeIconsStack.isHidden = shouldHideModeIcons
-            bottomLeftStack.spacing = 10
-            footerStack.spacing = 12
+            bottomLeftStack.spacing = round(10 * scale)
+            footerStack.spacing = round(12 * scale)
             applyCenterPaginationMode(forceCompactText: true)
         }
     }

@@ -193,6 +193,10 @@ final class ClickableDotView: NSView, HoverResettable {
 }
 
 final class ClickableHintView: NSView, HoverResettable {
+    var wantsPointingHandCursor: Bool {
+        onTap != nil
+    }
+
     private let onTap: (() -> Void)?
     private let label: NSTextField
     private var suffixLabel: NSTextField?
@@ -365,9 +369,11 @@ final class PageIndicatorView: NSView {
     private let stack = NSStackView()
     private var dots: [ClickableDotView] = []
     private var activeConstraints: [NSLayoutConstraint] = []
+    private var fixedConstraints: [NSLayoutConstraint] = []
     private var currentPageCount = 0
     private var activePage = 0
     private var currentAxis: NSUserInterfaceLayoutOrientation = .vertical
+    private var currentScale: CGFloat = 1.0
     var onSelectPage: ((Int) -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -390,6 +396,24 @@ final class PageIndicatorView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        stack.spacing = round(9 * scale)
+        let dotSize = round(8 * scale)
+        let activeLength = round(24 * scale)
+        let radius = dotSize / 2
+        for (i, dot) in dots.enumerated() {
+            dot.layer?.cornerRadius = radius
+            if i < fixedConstraints.count {
+                fixedConstraints[i].constant = dotSize
+            }
+            if i < activeConstraints.count {
+                activeConstraints[i].constant = (i == activePage) ? activeLength : dotSize
+            }
+        }
+    }
+
     func update(currentPage: Int, totalPages: Int, axis: NSUserInterfaceLayoutOrientation) {
         guard totalPages > 1 else {
             isHidden = true
@@ -397,11 +421,14 @@ final class PageIndicatorView: NSView {
         }
         isHidden = false
 
+        let dotSize = round(8 * currentScale)
+        let activeLength = round(24 * currentScale)
         let clampedPage = max(0, min(totalPages - 1, currentPage))
         if totalPages != currentPageCount || axis != currentAxis {
             currentPageCount = totalPages
             currentAxis = axis
             stack.orientation = axis
+            stack.spacing = round(9 * currentScale)
             stack.alignment = axis == .vertical ? .centerX : .centerY
             for dot in dots {
                 stack.removeArrangedSubview(dot)
@@ -409,32 +436,35 @@ final class PageIndicatorView: NSView {
             }
             dots.removeAll()
             activeConstraints.removeAll()
+            fixedConstraints.removeAll()
 
             for i in 0 ..< totalPages {
                 let dot = ClickableDotView(pageIndex: i) { [weak self] page in
                     self?.onSelectPage?(page)
                 }
-                dot.layer?.cornerRadius = 4
+                dot.layer?.cornerRadius = dotSize / 2
                 dot.translatesAutoresizingMaskIntoConstraints = false
                 let isActive = i == clampedPage
                 let primaryConstraint: NSLayoutConstraint
+                let fixedConstraint: NSLayoutConstraint
                 if axis == .vertical {
-                    primaryConstraint = dot.heightAnchor.constraint(equalToConstant: isActive ? 24 : 8)
-                    NSLayoutConstraint.activate([
-                        dot.widthAnchor.constraint(equalToConstant: 8),
-                        primaryConstraint,
-                    ])
+                    fixedConstraint = dot.widthAnchor.constraint(equalToConstant: dotSize)
+                    primaryConstraint = dot.heightAnchor.constraint(
+                        equalToConstant: isActive ? activeLength : dotSize
+                    )
+                    NSLayoutConstraint.activate([fixedConstraint, primaryConstraint])
                 } else {
-                    primaryConstraint = dot.widthAnchor.constraint(equalToConstant: isActive ? 24 : 8)
-                    NSLayoutConstraint.activate([
-                        primaryConstraint,
-                        dot.heightAnchor.constraint(equalToConstant: 8),
-                    ])
+                    primaryConstraint = dot.widthAnchor.constraint(
+                        equalToConstant: isActive ? activeLength : dotSize
+                    )
+                    fixedConstraint = dot.heightAnchor.constraint(equalToConstant: dotSize)
+                    NSLayoutConstraint.activate([primaryConstraint, fixedConstraint])
                 }
                 dot.setActive(isActive)
                 stack.addArrangedSubview(dot)
                 dots.append(dot)
                 activeConstraints.append(primaryConstraint)
+                fixedConstraints.append(fixedConstraint)
             }
             activePage = clampedPage
             return
@@ -448,7 +478,7 @@ final class PageIndicatorView: NSView {
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             for (i, dot) in dots.enumerated() {
                 let isActive = i == clampedPage
-                activeConstraints[i].constant = isActive ? 24 : 8
+                activeConstraints[i].constant = isActive ? activeLength : dotSize
                 dot.setActive(isActive)
             }
             layoutSubtreeIfNeeded()
@@ -461,8 +491,12 @@ class ModalIconButton: NSView, HoverResettable {
     var onTap: (() -> Void)?
 
     private let iconView = NSImageView()
+    private let basePointSize: CGFloat
+    private let baseButtonSize: CGFloat
     private let restAlpha: CGFloat
     private let hoverAlpha: CGFloat
+    private var widthConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
     private var isPressed = false
@@ -476,6 +510,8 @@ class ModalIconButton: NSView, HoverResettable {
         hoverAlpha: CGFloat = 1.0,
         toolTip: String? = nil
     ) {
+        basePointSize = pointSize
+        baseButtonSize = buttonSize
         self.restAlpha = restAlpha
         self.hoverAlpha = hoverAlpha
         super.init(frame: .zero)
@@ -494,12 +530,24 @@ class ModalIconButton: NSView, HoverResettable {
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
 
+        let widthC = widthAnchor.constraint(equalToConstant: buttonSize)
+        let heightC = heightAnchor.constraint(equalToConstant: buttonSize)
+        widthConstraint = widthC
+        heightConstraint = heightC
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: buttonSize),
-            heightAnchor.constraint(equalToConstant: buttonSize),
+            widthC,
+            heightC,
             iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        let size = round(baseButtonSize * scale)
+        widthConstraint?.constant = size
+        heightConstraint?.constant = size
+        layer?.cornerRadius = size / 2
+        iconView.symbolConfiguration = .init(pointSize: round(basePointSize * scale), weight: .medium)
     }
 
     @available(*, unavailable)
@@ -597,82 +645,5 @@ final class ModalCloseButton: ModalIconButton {
             hoverAlpha: 0.90,
             toolTip: "Close (Esc)"
         )
-    }
-}
-
-@MainActor
-protocol HoverResettable: AnyObject {
-    func clearHoverState()
-}
-
-@MainActor
-enum CursorActivity {
-    private(set) static var isHidden = false
-    private static var isSystemCursorHidden = false
-    private static var accumulatedMovement: CGFloat = 0
-    private static var hiddenAt: Date = .distantPast
-
-    /// Deliberate pointer distance (in points) required to reveal the cursor after suppression.
-    private static let revealDistanceThreshold: CGFloat = 28
-    /// Brief window after hiding during which macOS may emit synthetic activation/focus `mouseMoved` events.
-    private static let syntheticGracePeriod: TimeInterval = 0.20
-
-    static func hideUntilMouseMoves() {
-        isHidden = true
-        accumulatedMovement = 0
-        hiddenAt = Date()
-        clearAllHoverStates()
-        if !isSystemCursorHidden {
-            NSCursor.hide()
-            isSystemCursorHidden = true
-        }
-    }
-
-    static func handleMouseEvent(_ event: NSEvent) {
-        switch event.type {
-        case .leftMouseDown, .rightMouseDown:
-            markMouseActive()
-        case .mouseMoved:
-            guard isHidden, Date().timeIntervalSince(hiddenAt) >= syntheticGracePeriod else { return }
-            accumulatedMovement += hypot(event.deltaX, event.deltaY)
-            if accumulatedMovement >= revealDistanceThreshold {
-                markMouseActive()
-            }
-        default:
-            break
-        }
-    }
-
-    static func clearAllHoverStates() {
-        for window in NSApp.windows {
-            window.contentView?.clearHoverStatesRecursively()
-        }
-    }
-
-    static func canHover(_ view: NSView, with event: NSEvent) -> Bool {
-        guard !isHidden, let contentView = view.window?.contentView else { return false }
-        let pt = contentView.convert(event.locationInWindow, from: nil)
-        guard let hit = contentView.hitTest(pt) else { return false }
-        return hit.isDescendant(of: view)
-    }
-
-    static func markMouseActive() {
-        accumulatedMovement = 0
-        isHidden = false
-        if isSystemCursorHidden {
-            NSCursor.unhide()
-            isSystemCursorHidden = false
-        }
-    }
-}
-
-private extension NSView {
-    func clearHoverStatesRecursively() {
-        if let resettable = self as? HoverResettable {
-            resettable.clearHoverState()
-        }
-        for subview in subviews {
-            subview.clearHoverStatesRecursively()
-        }
     }
 }

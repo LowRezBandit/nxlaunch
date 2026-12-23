@@ -31,6 +31,13 @@ final class FolderPickerView: NSView {
     private var focusedShortcutIndex = 0
     private var rowViews: [FolderPickerRowView] = []
     private var selectedIndex = 0
+    private var currentScale: CGFloat = 1.0
+    private var cardWidthConstraint: NSLayoutConstraint?
+    private var scrollHeightConstraint: NSLayoutConstraint?
+    private var titleTopConstraint: NSLayoutConstraint?
+    private var closeTrailingConstraint: NSLayoutConstraint?
+    private var hintsTopConstraint: NSLayoutConstraint?
+    private var hintsBottomConstraint: NSLayoutConstraint?
     private var controllerStatus = ControllerStatus(connected: false, batteryText: nil, glyphs: ControllerGlyphs())
     private var loadTask: Task<Void, Never>?
     private var mouseGuard = MouseJitterGuard()
@@ -52,6 +59,56 @@ final class FolderPickerView: NSView {
     override func layout() {
         super.layout()
         mouseGuard.reset()
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        let targetW = round(720 * scale)
+        cardWidthConstraint?.constant = bounds.width > 0 ? min(targetW, bounds.width - 64) : targetW
+        titleLabel.font = .systemFont(ofSize: round(24 * scale), weight: .semibold)
+        titleTopConstraint?.constant = round(22 * scale)
+        closeButton.updateScale(scale)
+        closeTrailingConstraint?.constant = -round(24 * scale)
+        pathPill.layer?.cornerRadius = round(10 * scale)
+        pathLabel.font = .monospacedSystemFont(ofSize: round(13 * scale), weight: .medium)
+        shortcutsStack.spacing = round(8 * scale)
+        for constraint in pathPill.constraints where constraint.firstItem === pathLabel {
+            switch constraint.firstAttribute {
+            case .top: constraint.constant = round(8 * scale)
+            case .bottom: constraint.constant = -round(8 * scale)
+            case .leading: constraint.constant = round(12 * scale)
+            case .trailing: constraint.constant = -round(12 * scale)
+            default: break
+            }
+        }
+        for constraint in card.constraints {
+            if constraint.firstItem === pathPill, constraint.firstAttribute == .top {
+                constraint.constant = round(14 * scale)
+            } else if constraint.firstItem === shortcutsStack, constraint.firstAttribute == .top {
+                constraint.constant = round(10 * scale)
+            } else if constraint.firstItem === scrollView, constraint.firstAttribute == .top {
+                constraint.constant = round(12 * scale)
+            } else if constraint.firstItem === pathPill || constraint.firstItem === shortcutsStack || constraint.firstItem === scrollView {
+                if constraint.firstAttribute == .leading {
+                    constraint.constant = round(28 * scale)
+                } else if constraint.firstAttribute == .trailing {
+                    constraint.constant = -round(28 * scale)
+                }
+            }
+        }
+        for btn in shortcutButtons {
+            btn.updateScale(scale)
+        }
+        listStack.spacing = round(6 * scale)
+        scrollHeightConstraint?.constant = round(320 * scale)
+        statusLabel.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        hintsStack.spacing = round(18 * scale)
+        hintsTopConstraint?.constant = round(18 * scale)
+        hintsBottomConstraint?.constant = -round(22 * scale)
+        for row in rowViews {
+            row.updateScale(scale)
+        }
+        updateHints()
     }
 
     private func setup() {
@@ -108,7 +165,7 @@ final class FolderPickerView: NSView {
 
         scrollView.wantsLayer = true
         scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = true
+        scrollView.hasVerticalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -141,13 +198,26 @@ final class FolderPickerView: NSView {
         card.addSubview(statusLabel)
         card.addSubview(hintsStack)
 
-        NSLayoutConstraint.activate([
-            card.widthAnchor.constraint(equalToConstant: 720),
+        let cardW = card.widthAnchor.constraint(equalToConstant: 720)
+        let titleTop = titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 22)
+        let closeTrail = closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24)
+        let scrollH = scrollView.heightAnchor.constraint(equalToConstant: 320)
+        let hintsTop = hintsStack.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 18)
+        let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22)
+        cardWidthConstraint = cardW
+        titleTopConstraint = titleTop
+        closeTrailingConstraint = closeTrail
+        scrollHeightConstraint = scrollH
+        hintsTopConstraint = hintsTop
+        hintsBottomConstraint = hintsBot
 
-            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 22),
+        NSLayoutConstraint.activate([
+            cardW,
+
+            titleTop,
             titleLabel.centerXAnchor.constraint(equalTo: card.centerXAnchor),
 
-            closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            closeTrail,
             closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
 
             pathPill.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 14),
@@ -165,7 +235,7 @@ final class FolderPickerView: NSView {
             scrollView.topAnchor.constraint(equalTo: shortcutsStack.bottomAnchor, constant: 12),
             scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28),
             scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
-            scrollView.heightAnchor.constraint(equalToConstant: 320),
+            scrollH,
 
             listContainer.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
             listStack.topAnchor.constraint(equalTo: listContainer.topAnchor),
@@ -176,9 +246,9 @@ final class FolderPickerView: NSView {
             statusLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             statusLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor, constant: 24),
 
-            hintsStack.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 18),
+            hintsTop,
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22),
+            hintsBot,
         ])
     }
 
@@ -385,6 +455,7 @@ final class FolderPickerView: NSView {
                 symbol: entry.symbol,
                 isPrimary: entry.isPrimary
             )
+            row.updateScale(currentScale)
             row.onSelect = { [weak self] in
                 guard let self, mouseGuard.shouldAcceptHover(), selectedIndex != idx else { return }
                 selectedIndex = idx
@@ -441,8 +512,8 @@ final class FolderPickerView: NSView {
             hintsStack,
             hints: hints,
             isControllerConnected: controllerStatus.connected,
-            fontSize: 15,
-            glyphSize: 19
+            fontSize: round(15 * currentScale),
+            glyphSize: round(19 * currentScale)
         )
     }
 }

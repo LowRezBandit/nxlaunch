@@ -13,6 +13,11 @@ final class LauncherView: NSView {
     private let footerView = LauncherFooterView()
     private let pageIndicator = PageIndicatorView()
     private var pageIndicatorVerticalConstraints: [NSLayoutConstraint] = []
+    private var statusBarTrailingConstraint: NSLayoutConstraint?
+    private var statusBarHeightConstraint: NSLayoutConstraint?
+    private var activeBarLeadingConstraint: NSLayoutConstraint?
+    private var emptyStateMaxWidthConstraint: NSLayoutConstraint?
+    private var lastViewportScale: CGFloat = 1.0
     private var lastPlayedTimestamps: [String: Double] = [:]
     private var activeProfile: PlayerProfile = .defaultProfile()
 
@@ -251,6 +256,7 @@ final class LauncherView: NSView {
 
         setupFooterAndHero()
         homeShelf.install(in: self, statusBar: statusBar, footerView: footerView)
+        addSubview(heroStage.detailsView, positioned: .above, relativeTo: scrollController.scrollView)
         allGamesTransition.install(
             in: self,
             scrollView: scrollController.scrollView,
@@ -272,20 +278,30 @@ final class LauncherView: NSView {
 
         let activeBarCenterY = activeGameBar.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor)
         activeBarCenterY.priority = .defaultHigh
+        let statusTrailing = statusBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48)
+        let statusHeight = statusBar.heightAnchor.constraint(equalToConstant: 82)
+        let activeBarLeading = activeGameBar.leadingAnchor.constraint(
+            equalTo: statusBar.avatarTrailingAnchor, constant: 16
+        )
+        let emptyMaxWidth = emptyStateView.widthAnchor.constraint(lessThanOrEqualToConstant: 900)
+        statusBarTrailingConstraint = statusTrailing
+        statusBarHeightConstraint = statusHeight
+        activeBarLeadingConstraint = activeBarLeading
+        emptyStateMaxWidthConstraint = emptyMaxWidth
 
         NSLayoutConstraint.activate([
             statusBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            statusBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48),
+            statusTrailing,
             statusBar.topAnchor.constraint(equalTo: topAnchor),
-            statusBar.heightAnchor.constraint(equalToConstant: 82),
+            statusHeight,
 
-            activeGameBar.leadingAnchor.constraint(equalTo: statusBar.avatarTrailingAnchor, constant: 16),
+            activeBarLeading,
             activeBarCenterY,
             activeGameBar.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 12),
 
             emptyStateView.centerXAnchor.constraint(equalTo: centerXAnchor),
             emptyStateView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            emptyStateView.widthAnchor.constraint(lessThanOrEqualToConstant: 900),
+            emptyMaxWidth,
 
             footerView.leadingAnchor.constraint(equalTo: leadingAnchor),
             footerView.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -355,9 +371,23 @@ final class LauncherView: NSView {
         CATransaction.setDisableActions(true)
         ambientBackground.frame = bounds
         CATransaction.commit()
+        let scale = UIScale.factor(for: bounds.size)
+        if abs(scale - lastViewportScale) > 0.01 {
+            lastViewportScale = scale
+            statusBarTrailingConstraint?.constant = -round(48 * scale)
+            statusBarHeightConstraint?.constant = round(82 * scale)
+            activeBarLeadingConstraint?.constant = round(16 * scale)
+            emptyStateMaxWidthConstraint?.constant = round(900 * scale)
+        }
         overlays.updateLayout(for: bounds.size)
         activeGameBar.updateLayout(for: bounds.size)
         statusBar.updateLayout(for: bounds.size)
+        heroStage.detailsView.updateLayout(for: bounds.size)
+        footerView.updateLayout(for: bounds.size)
+        allGamesTransition.sideLabelView.updateLayout(for: bounds.size)
+        allGamesTransition.stage.updateLayout(for: bounds.size)
+        pageIndicator.updateScale(scale)
+        emptyStateView.updateLayout(for: bounds.size)
         if layoutGrid() {
             needsLayout = true
             super.layout()

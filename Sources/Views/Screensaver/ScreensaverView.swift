@@ -123,6 +123,7 @@ final class ScreensaverView: NSView {
         activeRenderer?.layout(in: bounds)
         spotlightStage.layout(in: bounds, style: currentStyle, auraLayer: auraLayer)
         CATransaction.commit()
+        hudView.updateLayout(for: bounds.size)
     }
 
     func start(

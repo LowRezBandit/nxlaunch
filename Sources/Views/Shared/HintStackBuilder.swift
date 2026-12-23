@@ -82,45 +82,46 @@ enum HintStackBuilder {
         }
     }
 
-    static func sortModeIcon(for mode: SortMode) -> NSImage? {
+    static func sortModeIcon(for mode: SortMode, scale: CGFloat = 1.0) -> NSImage? {
         switch mode {
         case .recent:
             NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: "Sort: Recent")?
-                .withSymbolConfiguration(.init(pointSize: 19, weight: .medium))
+                .withSymbolConfiguration(.init(pointSize: round(19 * scale), weight: .medium))
         case .alphabetical:
-            makeAlphabeticalSortIcon(first: "A", second: "Z")
+            makeAlphabeticalSortIcon(first: "A", second: "Z", scale: scale)
         case .reverseAlphabetical:
-            makeAlphabeticalSortIcon(first: "Z", second: "A")
+            makeAlphabeticalSortIcon(first: "Z", second: "A", scale: scale)
         }
     }
 
-    private static func makeAlphabeticalSortIcon(first: String, second: String) -> NSImage {
-        let size = NSSize(width: 34, height: 22)
+    private static func makeAlphabeticalSortIcon(first: String, second: String, scale: CGFloat) -> NSImage {
+        let size = NSSize(width: round(34 * scale), height: round(22 * scale))
         let image = NSImage(size: size, flipped: false) { bounds in
-            let font = NSFont.systemFont(ofSize: 12.5, weight: .bold)
+            let font = NSFont.systemFont(ofSize: 12.5 * scale, weight: .bold)
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: font,
                 .foregroundColor: NSColor.black,
             ]
             let firstAttr = NSAttributedString(string: first, attributes: attrs)
             let secondAttr = NSAttributedString(string: second, attributes: attrs)
-            let firstSize = firstAttr.size()
             let secondSize = secondAttr.size()
-            let textY = (bounds.height - firstSize.height) * 0.5 + 0.5
-            firstAttr.draw(at: NSPoint(x: 1.5, y: textY))
-            secondAttr.draw(at: NSPoint(x: bounds.width - secondSize.width - 1.5, y: textY))
+            let firstSize = firstAttr.size()
+            let textY = (bounds.height - firstSize.height) * 0.5 + 0.5 * scale
+            let edgePad = 1.5 * scale
+            firstAttr.draw(at: NSPoint(x: edgePad, y: textY))
+            secondAttr.draw(at: NSPoint(x: bounds.width - secondSize.width - edgePad, y: textY))
 
             NSColor.black.setStroke()
             let midX = bounds.midX
             let arrow = NSBezierPath()
-            arrow.lineWidth = 1.6
+            arrow.lineWidth = 1.6 * scale
             arrow.lineCapStyle = .round
             arrow.lineJoinStyle = .round
-            arrow.move(to: NSPoint(x: midX, y: 15.5))
-            arrow.line(to: NSPoint(x: midX, y: 6.5))
-            arrow.move(to: NSPoint(x: midX - 2.8, y: 9.3))
-            arrow.line(to: NSPoint(x: midX, y: 6.5))
-            arrow.line(to: NSPoint(x: midX + 2.8, y: 9.3))
+            arrow.move(to: NSPoint(x: midX, y: 15.5 * scale))
+            arrow.line(to: NSPoint(x: midX, y: 6.5 * scale))
+            arrow.move(to: NSPoint(x: midX - 2.8 * scale, y: 9.3 * scale))
+            arrow.line(to: NSPoint(x: midX, y: 6.5 * scale))
+            arrow.line(to: NSPoint(x: midX + 2.8 * scale, y: 9.3 * scale))
             arrow.stroke()
             return true
         }

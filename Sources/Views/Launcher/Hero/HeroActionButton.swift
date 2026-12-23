@@ -9,10 +9,19 @@ final class HeroActionButton: NSView, HoverResettable {
     private var isHovered = false
     private var isFocused = false
     private let iconOnly: Bool
+    private let symbolName: String
+    private var uiScale: CGFloat = 1.0
+    private var widthConstraint: NSLayoutConstraint?
+    private var heightConstraint: NSLayoutConstraint?
+    private var minWidthConstraint: NSLayoutConstraint?
+    private var maxWidthConstraint: NSLayoutConstraint?
+    private var stackLeadingConstraint: NSLayoutConstraint?
+    private var stackTrailingConstraint: NSLayoutConstraint?
     var onActivate: (() -> Void)?
 
     init(title: String?, symbol: String) {
         iconOnly = (title == nil)
+        symbolName = symbol
         super.init(frame: .zero)
         setup(title: title, symbol: symbol)
     }
@@ -59,27 +68,64 @@ final class HeroActionButton: NSView, HoverResettable {
         setContentCompressionResistancePriority(.required, for: .horizontal)
 
         if iconOnly {
+            let widthC = widthAnchor.constraint(equalToConstant: 50)
+            let heightC = heightAnchor.constraint(equalToConstant: 50)
+            widthConstraint = widthC
+            heightConstraint = heightC
             NSLayoutConstraint.activate([
-                widthAnchor.constraint(equalToConstant: 50),
-                heightAnchor.constraint(equalToConstant: 50),
+                widthC,
+                heightC,
                 stack.centerXAnchor.constraint(equalTo: centerXAnchor),
                 stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         } else {
+            let heightC = heightAnchor.constraint(equalToConstant: 50)
+            let minWC = widthAnchor.constraint(greaterThanOrEqualToConstant: 164)
+            let maxWC = widthAnchor.constraint(lessThanOrEqualToConstant: 260)
             let preferredWidth = widthAnchor.constraint(equalToConstant: 164)
             preferredWidth.priority = .defaultHigh
+            let leadC = stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 28)
+            let trailC = stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -28)
+            heightConstraint = heightC
+            minWidthConstraint = minWC
+            maxWidthConstraint = maxWC
+            widthConstraint = preferredWidth
+            stackLeadingConstraint = leadC
+            stackTrailingConstraint = trailC
             NSLayoutConstraint.activate([
-                heightAnchor.constraint(equalToConstant: 50),
-                widthAnchor.constraint(greaterThanOrEqualToConstant: 164),
-                widthAnchor.constraint(lessThanOrEqualToConstant: 260),
+                heightC,
+                minWC,
+                maxWC,
                 preferredWidth,
-                stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 28),
-                stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -28),
+                leadC,
+                trailC,
                 stack.centerXAnchor.constraint(equalTo: centerXAnchor),
                 stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         }
 
+        applyVisualState(animated: false)
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        uiScale = scale
+        layer?.cornerRadius = round(13 * scale)
+        layer?.shadowRadius = round(12 * scale)
+        stack.spacing = round(10 * scale)
+        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: label.stringValue)?
+            .withSymbolConfiguration(.init(pointSize: round((iconOnly ? 19 : 18) * scale), weight: .semibold))
+        label.font = .systemFont(ofSize: round(19 * scale), weight: .semibold)
+        heightConstraint?.constant = round(50 * scale)
+        if iconOnly {
+            widthConstraint?.constant = round(50 * scale)
+        } else {
+            minWidthConstraint?.constant = round(164 * scale)
+            maxWidthConstraint?.constant = round(260 * scale)
+            widthConstraint?.constant = round(164 * scale)
+            let pad = round(28 * scale)
+            stackLeadingConstraint?.constant = pad
+            stackTrailingConstraint?.constant = -pad
+        }
         applyVisualState(animated: false)
     }
 
@@ -103,26 +149,26 @@ final class HeroActionButton: NSView, HoverResettable {
         if isFocused {
             bgColor = Theme.nxWhite.cgColor
             borderColor = Theme.nxWhite.cgColor
-            borderWidth = 2.5
+            borderWidth = 2.5 * uiScale
             textColor = .black
             shadowOpacity = 0.45
         } else if !iconOnly {
             // Primary Play CTA: inverted white pill at rest & hover
             bgColor = Theme.nxWhite.withAlphaComponent(isHovered ? 1.0 : 0.92).cgColor
             borderColor = Theme.nxWhite.withAlphaComponent(isHovered ? 1.0 : 0.92).cgColor
-            borderWidth = 1.0
+            borderWidth = 1.0 * uiScale
             textColor = .black
             shadowOpacity = 0
         } else if isHovered {
             bgColor = Theme.surface.withAlphaComponent(0.96).cgColor
             borderColor = Theme.nxWhite.withAlphaComponent(0.45).cgColor
-            borderWidth = 1.25
+            borderWidth = 1.25 * uiScale
             textColor = Theme.nxWhite
             shadowOpacity = 0
         } else {
             bgColor = Theme.surface.withAlphaComponent(0.82).cgColor
             borderColor = Theme.subtleBorder.cgColor
-            borderWidth = 1.0
+            borderWidth = 1.0 * uiScale
             textColor = Theme.nxWhite.withAlphaComponent(0.92)
             shadowOpacity = 0
         }

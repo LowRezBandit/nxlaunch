@@ -4,6 +4,13 @@ import AppKit
 final class OnboardingFolderView: NSView {
     private let stack = NSStackView()
     private let iconStrip = OnboardingIconStripView()
+    private var currentScale: CGFloat = 1.0
+
+    func updateScale(_ scale: CGFloat) {
+        currentScale = scale
+        stack.spacing = round(12 * scale)
+        iconStrip.updateScale(scale)
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -47,21 +54,21 @@ final class OnboardingFolderView: NSView {
         }
 
         let title = NSTextField(labelWithString: "Choose Your Games Folder")
-        title.font = .systemFont(ofSize: 28, weight: .semibold)
+        title.font = .systemFont(ofSize: round(28 * currentScale), weight: .semibold)
         title.textColor = .white
         title.alignment = .center
 
         let subtitle = NSTextField(wrappingLabelWithString: subtitleText)
-        subtitle.font = .systemFont(ofSize: 16, weight: .regular)
+        subtitle.font = .systemFont(ofSize: round(16 * currentScale), weight: .regular)
         subtitle.textColor = NSColor(white: 1.0, alpha: 0.65)
         subtitle.isSelectable = false
         subtitle.alignment = .center
-        subtitle.preferredMaxLayoutWidth = 580
+        subtitle.preferredMaxLayoutWidth = round(580 * currentScale)
 
         stack.addArrangedSubview(title)
-        stack.setCustomSpacing(6, after: title)
+        stack.setCustomSpacing(round(6 * currentScale), after: title)
         stack.addArrangedSubview(subtitle)
-        stack.setCustomSpacing(16, after: subtitle)
+        stack.setCustomSpacing(round(16 * currentScale), after: subtitle)
 
         var builtRows: [OnboardingRowView] = []
         let activeDir = config.gamesDir.first

@@ -22,6 +22,7 @@ enum GameCardAnimator {
         let useNeutralBorder: Bool
         let cachedBorderColor: NSColor?
         let animated: Bool
+        var uiScale: CGFloat = 1.0
     }
 
     @MainActor
@@ -46,7 +47,8 @@ enum GameCardAnimator {
     @MainActor
     static func applySelectionTransform(targets: SelectionTargets, state: SelectionState) {
         let scale: CGFloat = state.isSelected ? state.selectedScale : (state.isHovered ? 1.02 : 1.0)
-        let liftY: CGFloat = (state.isSelected && state.shelfLift) ? 4 : 0
+        let uiScale = state.uiScale
+        let liftY: CGFloat = (state.isSelected && state.shelfLift) ? round(4 * uiScale) : 0
         let highlight = state.useNeutralBorder ? Theme.nxWhite : (state.cachedBorderColor ?? Theme.cream)
         let midStep = highlight.withBrightnessFactor(0.74)
         let deepStep = highlight.withBrightnessFactor(0.48)
@@ -90,7 +92,7 @@ enum GameCardAnimator {
             y: size.height * (1 - scale) / 2 + liftY
         ).scaledBy(x: scale, y: scale)
         let targetShadowColor = state.isSelected ? selectedBorder : NSColor.black.cgColor
-        let targetShadowRadius: CGFloat = state.isSelected ? 22 : (state.isHovered ? 13 : 10)
+        let targetShadowRadius: CGFloat = (state.isSelected ? 22 : (state.isHovered ? 13 : 10)) * uiScale
         let targetShadowOpacity: Float = state.isSelected ? 0.55 : (state.isHovered ? 0.55 : 0.45)
 
         let apply = {
@@ -100,7 +102,7 @@ enum GameCardAnimator {
             targets.cardLayer?.shadowPath = shadowPath
             targets.cardLayer?.shadowColor = targetShadowColor
             targets.cardLayer?.shadowRadius = targetShadowRadius
-            targets.cardLayer?.shadowOffset = CGSize(width: 0, height: -4)
+            targets.cardLayer?.shadowOffset = CGSize(width: 0, height: -round(4 * uiScale))
             targets.cardLayer?.shadowOpacity = targetShadowOpacity
         }
 

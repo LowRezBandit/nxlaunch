@@ -41,11 +41,17 @@ final class ProfileEditorView: NSView {
     private let previewImage = NSImageView()
     private let previewName = NSTextField(labelWithString: "")
     private let previewSlot = NSTextField(labelWithString: "")
+    private let previewRow = NSStackView()
     private let nameRow = EditorSummaryRow(title: "Name")
     private let avatarRow = EditorSummaryRow(title: "Avatar")
     private let colorRow = EditorColorRow(title: "Color", colors: ProfileAccentColor.allCases)
     private let slotRow = EditorStepperRow(title: "Player Slot")
     private let ageLimitRow = EditorStepperRow(title: "Age Limit")
+    private var previewRowWidthConstraint: NSLayoutConstraint?
+    private var previewCircleWidthConstraint: NSLayoutConstraint?
+    private var previewCircleHeightConstraint: NSLayoutConstraint?
+    private var previewImageInsets: [NSLayoutConstraint] = []
+    private var currentScale: CGFloat = 1.0
 
     private var focusedSection: Section = .name
     private var selectedName = ProfileNameCatalog.defaultName
@@ -102,7 +108,8 @@ final class ProfileEditorView: NSView {
         previewText.alignment = .leading
         previewText.spacing = 2
 
-        let previewRow = NSStackView(views: [previewCircle, previewText])
+        previewRow.addArrangedSubview(previewCircle)
+        previewRow.addArrangedSubview(previewText)
         previewRow.orientation = .horizontal
         previewRow.alignment = .centerY
         previewRow.spacing = 16
@@ -156,19 +163,57 @@ final class ProfileEditorView: NSView {
         root.translatesAutoresizingMaskIntoConstraints = false
         addSubview(root)
 
+        let pRowW = previewRow.widthAnchor.constraint(equalToConstant: 520)
+        let pCircW = previewCircle.widthAnchor.constraint(equalToConstant: 72)
+        let pCircH = previewCircle.heightAnchor.constraint(equalToConstant: 72)
+        let pImgL = previewImage.leadingAnchor.constraint(equalTo: previewCircle.leadingAnchor, constant: 9)
+        let pImgR = previewImage.trailingAnchor.constraint(equalTo: previewCircle.trailingAnchor, constant: -9)
+        let pImgT = previewImage.topAnchor.constraint(equalTo: previewCircle.topAnchor, constant: 9)
+        let pImgB = previewImage.bottomAnchor.constraint(equalTo: previewCircle.bottomAnchor, constant: -9)
+        previewRowWidthConstraint = pRowW
+        previewCircleWidthConstraint = pCircW
+        previewCircleHeightConstraint = pCircH
+        previewImageInsets = [pImgL, pImgR, pImgT, pImgB]
+
         NSLayoutConstraint.activate([
-            previewRow.widthAnchor.constraint(equalToConstant: 520),
-            previewCircle.widthAnchor.constraint(equalToConstant: 72),
-            previewCircle.heightAnchor.constraint(equalToConstant: 72),
-            previewImage.leadingAnchor.constraint(equalTo: previewCircle.leadingAnchor, constant: 9),
-            previewImage.trailingAnchor.constraint(equalTo: previewCircle.trailingAnchor, constant: -9),
-            previewImage.topAnchor.constraint(equalTo: previewCircle.topAnchor, constant: 9),
-            previewImage.bottomAnchor.constraint(equalTo: previewCircle.bottomAnchor, constant: -9),
+            pRowW,
+            pCircW,
+            pCircH,
+            pImgL,
+            pImgR,
+            pImgT,
+            pImgB,
             root.topAnchor.constraint(equalTo: topAnchor),
             root.bottomAnchor.constraint(equalTo: bottomAnchor),
             root.leadingAnchor.constraint(equalTo: leadingAnchor),
             root.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
+    }
+
+    func updateScale(_ scale: CGFloat) {
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+        let circleSize = round(72 * scale)
+        previewRowWidthConstraint?.constant = round(520 * scale)
+        previewCircleWidthConstraint?.constant = circleSize
+        previewCircleHeightConstraint?.constant = circleSize
+        previewCircle.layer?.cornerRadius = circleSize / 2
+        previewCircle.layer?.borderWidth = max(2, round(3 * scale))
+        previewRow.spacing = round(16 * scale)
+        let pad = round(9 * scale)
+        if previewImageInsets.count == 4 {
+            previewImageInsets[0].constant = pad
+            previewImageInsets[1].constant = -pad
+            previewImageInsets[2].constant = pad
+            previewImageInsets[3].constant = -pad
+        }
+        previewName.font = .systemFont(ofSize: round(26 * scale), weight: .bold)
+        previewSlot.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        nameRow.updateScale(scale)
+        avatarRow.updateScale(scale)
+        colorRow.updateScale(scale)
+        slotRow.updateScale(scale)
+        ageLimitRow.updateScale(scale)
     }
 
     func configure(

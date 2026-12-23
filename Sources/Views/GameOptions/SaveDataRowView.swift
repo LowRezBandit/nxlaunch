@@ -22,6 +22,7 @@ final class SaveDataRowView: ModalRowView {
 
     private let iconContainer = NSView()
     private let iconView = NSImageView()
+    private let textStack = NSStackView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let badgeLabel = NSTextField(labelWithString: "")
@@ -29,6 +30,21 @@ final class SaveDataRowView: ModalRowView {
     private var iconLoadTask: Task<Void, Never>?
     private var isDestructive = false
     private var isAccent = false
+    private var isSymbolArtwork = false
+    private var baseRowHeight: CGFloat = 50
+    private var baseArtworkSize: CGFloat?
+    private var baseArtworkRadius: CGFloat?
+    private var baseArtworkInset: CGFloat = 0
+    private var showChevronFlag = false
+    private var heightConstraint: NSLayoutConstraint?
+    private var artworkWidthConstraint: NSLayoutConstraint?
+    private var artworkHeightConstraint: NSLayoutConstraint?
+    private var artworkLeadingConstraint: NSLayoutConstraint?
+    private var textLeadingConstraint: NSLayoutConstraint?
+    private var textTrailingConstraint: NSLayoutConstraint?
+    private var badgeTrailingConstraint: NSLayoutConstraint?
+    private var chevronTrailingConstraint: NSLayoutConstraint?
+    private var artworkInsetConstraints: [NSLayoutConstraint] = []
 
     init(
         title: String,
@@ -55,7 +71,8 @@ final class SaveDataRowView: ModalRowView {
         subtitleLabel.maximumNumberOfLines = 1
         subtitleLabel.isHidden = (subtitle == nil || subtitle?.isEmpty == true)
 
-        let textStack = NSStackView(views: [titleLabel, subtitleLabel])
+        textStack.addArrangedSubview(titleLabel)
+        textStack.addArrangedSubview(subtitleLabel)
         textStack.orientation = .vertical
         textStack.alignment = .leading
         textStack.spacing = 2
@@ -77,18 +94,28 @@ final class SaveDataRowView: ModalRowView {
 
         let hasSubtitle = !(subtitle?.isEmpty ?? true)
         let rowHeight: CGFloat = hasSubtitle ? 60 : 50
+        baseRowHeight = rowHeight
+        showChevronFlag = showChevron
+        let hC = heightAnchor.constraint(equalToConstant: rowHeight)
+        let chevTrail = chevronView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16)
+        let badgeTrail = badgeLabel.trailingAnchor.constraint(
+            equalTo: showChevron ? chevronView.leadingAnchor : trailingAnchor,
+            constant: showChevron ? -8 : -18
+        )
+        let textTrail = textStack.trailingAnchor.constraint(lessThanOrEqualTo: badgeLabel.leadingAnchor, constant: -14)
+        heightConstraint = hC
+        chevronTrailingConstraint = chevTrail
+        badgeTrailingConstraint = badgeTrail
+        textTrailingConstraint = textTrail
 
         var constraints: [NSLayoutConstraint] = [
-            heightAnchor.constraint(equalToConstant: rowHeight),
+            hC,
             textStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            chevronView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            chevTrail,
             chevronView.centerYAnchor.constraint(equalTo: centerYAnchor),
             badgeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            badgeLabel.trailingAnchor.constraint(
-                equalTo: showChevron ? chevronView.leadingAnchor : trailingAnchor,
-                constant: showChevron ? -8 : -18
-            ),
-            textStack.trailingAnchor.constraint(lessThanOrEqualTo: badgeLabel.leadingAnchor, constant: -14),
+            badgeTrail,
+            textTrail,
         ]
 
         addSubview(textStack)
@@ -97,8 +124,18 @@ final class SaveDataRowView: ModalRowView {
 
         switch artwork {
         case .none:
-            constraints.append(textStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18))
+            isSymbolArtwork = false
+            baseArtworkSize = nil
+            baseArtworkRadius = nil
+            baseArtworkInset = 0
+            let lead = textStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18)
+            textLeadingConstraint = lead
+            constraints.append(lead)
         case let .game(appURL, iconURL):
+            isSymbolArtwork = false
+            baseArtworkSize = 38
+            baseArtworkRadius = 9
+            baseArtworkInset = 0
             configureArtworkSlot(size: 38, radius: 9, borderColor: NSColor(white: 1.0, alpha: 0.14), borderWidth: 1)
             iconView.imageScaling = .scaleProportionallyUpOrDown
             constraints.append(contentsOf: artworkConstraints(size: 38, inset: 0, textStack: textStack))
@@ -110,12 +147,20 @@ final class SaveDataRowView: ModalRowView {
                 }
             }
         case let .profile(profile):
+            isSymbolArtwork = false
+            baseArtworkSize = 34
+            baseArtworkRadius = 17
+            baseArtworkInset = 4
             let accentColor = profile.accentColor.nsColor
             configureArtworkSlot(size: 34, radius: 17, borderColor: accentColor, borderWidth: 2)
             iconView.imageScaling = .scaleProportionallyUpOrDown
             iconView.image = NSImage(named: profile.avatar.assetName)
             constraints.append(contentsOf: artworkConstraints(size: 34, inset: 4, textStack: textStack))
         case let .symbol(name, tint):
+            isSymbolArtwork = true
+            baseArtworkSize = 32
+            baseArtworkRadius = 9
+            baseArtworkInset = 6
             configureArtworkSlot(size: 32, radius: 9, borderColor: NSColor(white: 1.0, alpha: 0.08), borderWidth: 1)
             iconView.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
             iconView.symbolConfiguration = .init(pointSize: 15, weight: .semibold)
@@ -125,6 +170,38 @@ final class SaveDataRowView: ModalRowView {
 
         NSLayoutConstraint.activate(constraints)
         applyRowChrome()
+    }
+
+    override func updateScale(_ scale: CGFloat) {
+        super.updateScale(scale)
+        heightConstraint?.constant = round(baseRowHeight * scale)
+        textStack.spacing = round(2 * scale)
+        chevronTrailingConstraint?.constant = -round(16 * scale)
+        badgeTrailingConstraint?.constant = -round((showChevronFlag ? 8 : 18) * scale)
+        textTrailingConstraint?.constant = -round(14 * scale)
+        titleLabel.font = .systemFont(ofSize: round(17 * scale), weight: .semibold)
+        subtitleLabel.font = .systemFont(ofSize: round(13 * scale), weight: .regular)
+        badgeLabel.font = .systemFont(ofSize: round(14 * scale), weight: .medium)
+        chevronView.symbolConfiguration = .init(pointSize: round(12 * scale), weight: .semibold)
+        if let size = baseArtworkSize, let radius = baseArtworkRadius {
+            artworkLeadingConstraint?.constant = round(14 * scale)
+            textLeadingConstraint?.constant = round(12 * scale)
+            artworkWidthConstraint?.constant = round(size * scale)
+            artworkHeightConstraint?.constant = round(size * scale)
+            iconContainer.layer?.cornerRadius = round(radius * scale)
+            let pad = round(baseArtworkInset * scale)
+            if artworkInsetConstraints.count == 4 {
+                artworkInsetConstraints[0].constant = pad
+                artworkInsetConstraints[1].constant = -pad
+                artworkInsetConstraints[2].constant = pad
+                artworkInsetConstraints[3].constant = -pad
+            }
+            if isSymbolArtwork {
+                iconView.symbolConfiguration = .init(pointSize: round(15 * scale), weight: .semibold)
+            }
+        } else {
+            textLeadingConstraint?.constant = round(18 * scale)
+        }
     }
 
     deinit {
@@ -152,16 +229,29 @@ final class SaveDataRowView: ModalRowView {
     }
 
     private func artworkConstraints(size: CGFloat, inset: CGFloat, textStack: NSStackView) -> [NSLayoutConstraint] {
-        [
-            iconContainer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+        let artLead = iconContainer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14)
+        let wC = iconContainer.widthAnchor.constraint(equalToConstant: size)
+        let hC = iconContainer.heightAnchor.constraint(equalToConstant: size)
+        let imgT = iconView.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: inset)
+        let imgB = iconView.bottomAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: -inset)
+        let imgL = iconView.leadingAnchor.constraint(equalTo: iconContainer.leadingAnchor, constant: inset)
+        let imgR = iconView.trailingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: -inset)
+        let textLead = textStack.leadingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 12)
+        artworkLeadingConstraint = artLead
+        artworkWidthConstraint = wC
+        artworkHeightConstraint = hC
+        artworkInsetConstraints = [imgT, imgB, imgL, imgR]
+        textLeadingConstraint = textLead
+        return [
+            artLead,
             iconContainer.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconContainer.widthAnchor.constraint(equalToConstant: size),
-            iconContainer.heightAnchor.constraint(equalToConstant: size),
-            iconView.topAnchor.constraint(equalTo: iconContainer.topAnchor, constant: inset),
-            iconView.bottomAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: -inset),
-            iconView.leadingAnchor.constraint(equalTo: iconContainer.leadingAnchor, constant: inset),
-            iconView.trailingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: -inset),
-            textStack.leadingAnchor.constraint(equalTo: iconContainer.trailingAnchor, constant: 12),
+            wC,
+            hC,
+            imgT,
+            imgB,
+            imgL,
+            imgR,
+            textLead,
         ]
     }
 

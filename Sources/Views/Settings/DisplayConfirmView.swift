@@ -20,6 +20,14 @@ final class DisplayConfirmView: NSView {
     private let countdownLabel = NSTextField(labelWithString: "")
     private let revertButton = TabButtonView(title: "Revert", minWidth: 130, style: .action)
     private let keepButton = TabButtonView(title: "Keep", minWidth: 130, style: .action)
+    private let buttonsStack = NSStackView()
+    private let contentStack = NSStackView()
+    private var cardWidthConstraint: NSLayoutConstraint?
+    private var stackTopConstraint: NSLayoutConstraint?
+    private var stackBottomConstraint: NSLayoutConstraint?
+    private var stackLeadingConstraint: NSLayoutConstraint?
+    private var stackTrailingConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
 
     private var isKeepFocused = true
     private var remaining = DisplayConfirmView.countdownSeconds
@@ -63,25 +71,62 @@ final class DisplayConfirmView: NSView {
         keepButton.onHover = { [weak self] in self?.setKeepFocused(true) }
         keepButton.onClick = { [weak self] in self?.resolve(keep: true) }
 
-        let buttons = NSStackView(views: [revertButton, keepButton])
-        buttons.orientation = .horizontal
-        buttons.spacing = 16
+        buttonsStack.addArrangedSubview(revertButton)
+        buttonsStack.addArrangedSubview(keepButton)
+        buttonsStack.orientation = .horizontal
+        buttonsStack.spacing = 16
 
-        let stack = NSStackView(views: [titleLabel, detailLabel, countdownLabel, buttons])
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = 10
-        stack.setCustomSpacing(22, after: countdownLabel)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(stack)
+        contentStack.addArrangedSubview(titleLabel)
+        contentStack.addArrangedSubview(detailLabel)
+        contentStack.addArrangedSubview(countdownLabel)
+        contentStack.addArrangedSubview(buttonsStack)
+        contentStack.orientation = .vertical
+        contentStack.alignment = .centerX
+        contentStack.spacing = 10
+        contentStack.setCustomSpacing(22, after: countdownLabel)
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(contentStack)
+
+        let cardW = card.widthAnchor.constraint(equalToConstant: 520)
+        let stackTop = contentStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 30)
+        let stackBot = contentStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -28)
+        let stackLead = contentStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28)
+        let stackTrail = contentStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28)
+        cardWidthConstraint = cardW
+        stackTopConstraint = stackTop
+        stackBottomConstraint = stackBot
+        stackLeadingConstraint = stackLead
+        stackTrailingConstraint = stackTrail
 
         NSLayoutConstraint.activate([
-            card.widthAnchor.constraint(equalToConstant: 520),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 30),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -28),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
+            cardW,
+            stackTop,
+            stackBot,
+            stackLead,
+            stackTrail,
         ])
+    }
+
+    override func layout() {
+        super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        let targetW = round(520 * scale)
+        cardWidthConstraint?.constant = bounds.width > 0 ? min(targetW, bounds.width - 64) : targetW
+        titleLabel.font = .systemFont(ofSize: round(24 * scale), weight: .semibold)
+        detailLabel.font = .systemFont(ofSize: round(17 * scale), weight: .medium)
+        countdownLabel.font = .monospacedDigitSystemFont(ofSize: round(15 * scale), weight: .medium)
+        buttonsStack.spacing = round(16 * scale)
+        contentStack.spacing = round(10 * scale)
+        contentStack.setCustomSpacing(round(22 * scale), after: countdownLabel)
+        stackTopConstraint?.constant = round(30 * scale)
+        stackBottomConstraint?.constant = -round(28 * scale)
+        stackLeadingConstraint?.constant = round(28 * scale)
+        stackTrailingConstraint?.constant = -round(28 * scale)
+        revertButton.updateScale(scale)
+        keepButton.updateScale(scale)
     }
 
     /// Shows the prompt. `completion(true)` = keep, `completion(false)` = revert (also on timeout).

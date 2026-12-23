@@ -37,6 +37,13 @@ final class ProfileModalView: NSView {
     private var mode: Mode = .switcher
     private var cardTiles: [ProfileCardTileView] = []
     private var focusedIndex = 0
+    private var currentScale: CGFloat = 1.0
+    private var cardWidthConstraint: NSLayoutConstraint?
+    private var cardHeightConstraint: NSLayoutConstraint?
+    private var titleTopConstraint: NSLayoutConstraint?
+    private var closeTopConstraint: NSLayoutConstraint?
+    private var closeTrailingConstraint: NSLayoutConstraint?
+    private var hintBottomConstraint: NSLayoutConstraint?
     private var pendingFocusedSlot: Int?
     private var isOpen = false
     private var isGameRunning = false
@@ -134,15 +141,28 @@ final class ProfileModalView: NSView {
         hintBar.translatesAutoresizingMaskIntoConstraints = false
         cardView.addSubview(hintBar)
 
-        NSLayoutConstraint.activate([
-            cardView.widthAnchor.constraint(equalToConstant: 760),
-            cardView.heightAnchor.constraint(equalToConstant: 600),
+        let cardW = cardView.widthAnchor.constraint(equalToConstant: 760)
+        let cardH = cardView.heightAnchor.constraint(equalToConstant: 600)
+        let titleTop = titleLabel.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 28)
+        let closeTop = closeButton.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 22)
+        let closeTrail = closeButton.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -22)
+        let hintBot = hintBar.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -24)
+        cardWidthConstraint = cardW
+        cardHeightConstraint = cardH
+        titleTopConstraint = titleTop
+        closeTopConstraint = closeTop
+        closeTrailingConstraint = closeTrail
+        hintBottomConstraint = hintBot
 
-            titleLabel.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 28),
+        NSLayoutConstraint.activate([
+            cardW,
+            cardH,
+
+            titleTop,
             titleLabel.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
 
-            closeButton.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 22),
-            closeButton.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -22),
+            closeTop,
+            closeTrail,
 
             contentContainer.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 16),
             contentContainer.bottomAnchor.constraint(equalTo: hintBar.topAnchor, constant: -16),
@@ -165,11 +185,37 @@ final class ProfileModalView: NSView {
             pickerView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             pickerView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
 
-            hintBar.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -24),
+            hintBot,
             hintBar.centerXAnchor.constraint(equalTo: cardView.centerXAnchor),
             hintBar.leadingAnchor.constraint(greaterThanOrEqualTo: cardView.leadingAnchor, constant: 24),
             hintBar.trailingAnchor.constraint(lessThanOrEqualTo: cardView.trailingAnchor, constant: -24),
         ])
+    }
+
+    override func layout() {
+        super.layout()
+        let scale = UIScale.factor(for: bounds.size)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        let targetW = round(760 * scale)
+        let targetH = round(600 * scale)
+        cardWidthConstraint?.constant = bounds.width > 0 ? min(targetW, bounds.width - 64) : targetW
+        cardHeightConstraint?.constant = bounds.height > 0 ? min(targetH, bounds.height - 64) : targetH
+        titleLabel.font = .systemFont(ofSize: round(28 * scale), weight: .semibold)
+        titleTopConstraint?.constant = round(28 * scale)
+        closeButton.updateScale(scale)
+        closeTopConstraint?.constant = round(22 * scale)
+        closeTrailingConstraint?.constant = -round(22 * scale)
+        cardsRow.spacing = round(16 * scale)
+        hintBar.spacing = round(20 * scale)
+        hintBottomConstraint?.constant = -round(24 * scale)
+        for tile in cardTiles {
+            tile.updateScale(scale)
+        }
+        editorView.updateScale(scale)
+        pickerView.updateScale(scale)
+        rebuildHints()
     }
 
     @objc private func handleCloseButton() {
@@ -548,6 +594,7 @@ final class ProfileModalView: NSView {
 
         for (idx, profile) in store.profiles.enumerated() {
             let tile = ProfileCardTileView()
+            tile.updateScale(currentScale)
             tile.configure(
                 profile: profile,
                 isActive: profile.slot == store.activeSlot,
@@ -565,6 +612,7 @@ final class ProfileModalView: NSView {
         if store.canAddProfile {
             let addIdx = cardTiles.count
             let addTile = ProfileCardTileView()
+            addTile.updateScale(currentScale)
             addTile.configureAsAdd()
             addTile.onClick = { [weak self] in
                 guard let self else { return }
@@ -660,6 +708,12 @@ final class ProfileModalView: NSView {
                 },
             ]
         }
-        HintStackBuilder.populateHintStack(hintBar, hints: hints, isControllerConnected: isController)
+        HintStackBuilder.populateHintStack(
+            hintBar,
+            hints: hints,
+            isControllerConnected: isController,
+            fontSize: round(18 * currentScale),
+            glyphSize: round(24 * currentScale)
+        )
     }
 }

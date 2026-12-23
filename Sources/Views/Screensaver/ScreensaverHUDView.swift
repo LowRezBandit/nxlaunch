@@ -12,6 +12,10 @@ final class ScreensaverHUDView: NSView {
 
     private var offsetXConstraint: NSLayoutConstraint?
     private var offsetYConstraint: NSLayoutConstraint?
+    private var containerMaxWidthConstraint: NSLayoutConstraint?
+    private var titleMaxWidthConstraint: NSLayoutConstraint?
+    private var publisherHeightConstraint: NSLayoutConstraint?
+    private var currentScale: CGFloat = 1.0
     private var clockTimer: DispatchSourceTimer?
     private lazy var clockFormatter: DateFormatter = {
         let fmt = DateFormatter()
@@ -84,16 +88,45 @@ final class ScreensaverHUDView: NSView {
 
         let offsetX = container.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 56)
         let offsetY = container.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -48)
+        let containerMaxW = container.widthAnchor.constraint(lessThanOrEqualToConstant: 760)
+        let titleMaxW = gameTitleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 760)
+        let pubH = publisherYearLabel.heightAnchor.constraint(equalToConstant: 26)
         offsetXConstraint = offsetX
         offsetYConstraint = offsetY
+        containerMaxWidthConstraint = containerMaxW
+        titleMaxWidthConstraint = titleMaxW
+        publisherHeightConstraint = pubH
 
         NSLayoutConstraint.activate([
             offsetX,
             offsetY,
-            container.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
-            gameTitleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
-            publisherYearLabel.heightAnchor.constraint(equalToConstant: 26),
+            containerMaxW,
+            titleMaxW,
+            pubH,
         ])
+    }
+
+    func updateLayout(for viewportSize: CGSize) {
+        let scale = UIScale.factor(for: viewportSize)
+        guard abs(scale - currentScale) > 0.01 else { return }
+        currentScale = scale
+
+        container.spacing = round(4 * scale)
+        container.setCustomSpacing(round(10 * scale), after: clockLabel)
+        container.setCustomSpacing(round(14 * scale), after: attractInfoStack)
+        clockLabel.font = .monospacedDigitSystemFont(ofSize: round(68 * scale), weight: .bold)
+        attractInfoStack.spacing = round(6 * scale)
+        gameTitleLabel.font = .systemFont(ofSize: round(32 * scale), weight: .semibold)
+        publisherYearLabel.font = .systemFont(ofSize: round(20 * scale), weight: .medium)
+        playGlyphView.symbolConfiguration = .init(pointSize: round(20 * scale), weight: .semibold)
+        playHintLabel.font = .systemFont(ofSize: round(20 * scale), weight: .medium)
+        playHintRow.spacing = round(8 * scale)
+
+        offsetXConstraint?.constant = round(56 * scale)
+        offsetYConstraint?.constant = -round(48 * scale)
+        containerMaxWidthConstraint?.constant = round(760 * scale)
+        titleMaxWidthConstraint?.constant = round(760 * scale)
+        publisherHeightConstraint?.constant = round(26 * scale)
     }
 
     func startClock() {
@@ -129,8 +162,8 @@ final class ScreensaverHUDView: NSView {
     }
 
     func resetForStart() {
-        offsetXConstraint?.constant = 56
-        offsetYConstraint?.constant = -48
+        offsetXConstraint?.constant = round(56 * currentScale)
+        offsetYConstraint?.constant = -round(48 * currentScale)
         attractInfoStack.alphaValue = 1
     }
 
@@ -187,9 +220,9 @@ final class ScreensaverHUDView: NSView {
     }
 
     func shiftForBurnIn(step: Int) {
-        let dx = CGFloat((step % 5) - 2) * 14
-        let dy = CGFloat(((step / 2) % 3) - 1) * 10
-        offsetXConstraint?.constant = 56 + dx
-        offsetYConstraint?.constant = -48 + dy
+        let dx = CGFloat((step % 5) - 2) * round(14 * currentScale)
+        let dy = CGFloat(((step / 2) % 3) - 1) * round(10 * currentScale)
+        offsetXConstraint?.constant = round(56 * currentScale) + dx
+        offsetYConstraint?.constant = -round(48 * currentScale) + dy
     }
 }

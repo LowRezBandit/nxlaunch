@@ -93,11 +93,13 @@ final class HomeShelfCoordinator {
         lastGridCardCount = count
         lastGridLayout = homeLayout
 
+        let scale = UIScale.factor(for: scrollController.scrollView.window?.contentView?.bounds.size ?? area)
         let metrics = LauncherGridLayout.computeMetrics(
             area: area,
             cardCount: count,
             gridLayout: homeLayout,
-            isPaginated: isPaginated(allGamesTile: allGamesTile)
+            isPaginated: isPaginated(allGamesTile: allGamesTile),
+            scale: scale
         )
         heroSidePad = metrics.heroSidePad
         heroItemGap = metrics.heroItemGap
@@ -113,6 +115,7 @@ final class HomeShelfCoordinator {
 
         scrollController.gridContainer.frame = NSRect(origin: .zero, size: metrics.containerSize)
         for (i, card) in cards.enumerated() where metrics.cardFrames.indices.contains(i) {
+            card.updateScale(scale)
             card.frame = metrics.cardFrames[i]
         }
         if let allGamesTile, metrics.cardFrames.indices.contains(cards.count) {

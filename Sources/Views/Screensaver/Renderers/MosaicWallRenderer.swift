@@ -57,6 +57,10 @@ final class MosaicWallRenderer: ScreensaverRenderer {
     }
 
     func layout(in bounds: CGRect) {
+        let scale = UIScale.factor(for: bounds.size)
+        var perspective = CATransform3DIdentity
+        perspective.m34 = -1.0 / (1200.0 * scale)
+        perspectiveLayer.sublayerTransform = perspective
         rootLayer.frame = bounds
         perspectiveLayer.frame = bounds
         scrimLayer.frame = bounds
@@ -81,8 +85,9 @@ final class MosaicWallRenderer: ScreensaverRenderer {
 
         let w = max(bounds.width, 1280)
         let h = max(bounds.height, 800)
-        let tileSize: CGFloat = 264
-        let gap: CGFloat = 28
+        let scale = UIScale.factor(for: bounds.size)
+        let tileSize = round(264 * scale)
+        let gap = round(28 * scale)
         let step = tileSize + gap
         let cols = Int(ceil(w * 1.45 / step)) + 2
         let rows = Int(ceil(h * 1.45 / step)) + 2
@@ -132,7 +137,7 @@ final class MosaicWallRenderer: ScreensaverRenderer {
                 container.cornerRadius = cornerRadius
                 container.cornerCurve = .continuous
                 container.shadowOffset = .zero
-                container.shadowRadius = 18
+                container.shadowRadius = round(18 * scale)
                 container.shadowOpacity = 0
                 container.shadowPath = shadowPath
 
@@ -162,7 +167,7 @@ final class MosaicWallRenderer: ScreensaverRenderer {
                 borderLayer.frame = iconLayer.bounds
                 borderLayer.cornerRadius = cornerRadius
                 borderLayer.cornerCurve = .continuous
-                borderLayer.borderWidth = 2
+                borderLayer.borderWidth = max(1.5, round(2 * scale))
                 borderLayer.opacity = 0
                 iconLayer.addSublayer(borderLayer)
 
@@ -400,14 +405,15 @@ final class MosaicWallRenderer: ScreensaverRenderer {
     }
 
     private func applyTransform(width: CGFloat, height: CGFloat) {
+        let scale = UIScale.factor(for: CGSize(width: width, height: height))
         var transform = CATransform3DIdentity
-        transform.m34 = -1.0 / 1200.0
+        transform.m34 = -1.0 / (1200.0 * scale)
         let t = CGFloat(panTime)
         let panX = sin(t * 0.12) * width * 0.08
         let panY = cos(t * 0.09) * height * 0.08
         let tiltX = 0.26 + sin(t * 0.16) * 0.045
         let tiltY = -0.18 + cos(t * 0.13) * 0.04
-        transform = CATransform3DTranslate(transform, panX, panY, -320)
+        transform = CATransform3DTranslate(transform, panX, panY, -320 * scale)
         transform = CATransform3DRotate(transform, tiltX, 1, 0, 0)
         transform = CATransform3DRotate(transform, tiltY, 0, 1, 0)
         wallLayer.transform = transform
