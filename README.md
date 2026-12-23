@@ -66,11 +66,11 @@ nxLaunch samples each game's artwork to shift the entire room's mood as you brow
 
 ## Player profiles. Built for the whole family.
 
-Share one Mac without mixing up saves, preferences, or age ratings. Create up to **4 local profiles** with avatars, accent colors, and optional _"Who's playing?"_ startup selection—each synced to its own `nxnative` save slot.
+Share one Mac without mixing up saves, preferences, or age ratings. Create up to **4 local profiles** with avatars, accent colors, and optional _"Who's playing?"_ welcome screen—each synced to its own `nxnative` save slot.
 
 - **Age Gating:** Set a per-profile age rating limit to filter the library and screensavers and block restricted games from launching.
 - **Personal Appearance:** Give each profile its own background theme, hero backdrop artwork, and idle screensaver style.
-- **Separate Home Shelves:** Switching profiles returns straight to slot 0 with avatar toast confirmation.
+- **Separate Home Shelves:** Switching profiles returns straight to your own Home shelf, with your games, playtime, and saves.
 
 <p align="center">
   <img src="docs/screenshots/showcase-profiles.jpg" alt="Player Profiles, Age Gating, and Avatar Picker" width="100%" />
@@ -78,17 +78,29 @@ Share one Mac without mixing up saves, preferences, or age ratings. Create up to
 
 ---
 
-## Tuned for your TV. Tailored to every game.
+## Tuned for your TV.
 
 Manage your entire living-room setup without ever reaching for a mouse.
 
+- **Native 4K Scaling:** The whole UI scales cleanly from 1080p up to native 4K, keeping everything sharp and readable from the couch.
 - **Video & Sound:** Switch TV resolution, refresh rate, HDR, and audio output right from your controller. Every display change includes a **15-second keep-or-revert** safety timer and automatically restores your desktop settings when you quit.
-- **Per-Game Options:** Fine-tune docked or handheld mode, language, rumble, LAN play, and advanced flags for each title before you launch.
 - **Save Backups & Restore:** Back up and restore game saves to a local folder or network volume per player, per game, or across your whole library—keeping 5 rolling backups using `nxnative`'s naming structure.
-- **Native 4K Scaling:** Scales cleanly from 1080p through 1440p up to native 4K (`3840×2160`), keeping text, icons, modals, and screensavers sharp and readable from the couch.
 
 <p align="center">
   <img src="docs/screenshots/showcase-tv-audio.jpg" alt="TV Video and Sound Settings and Per-Game Options" width="100%" />
+</p>
+
+---
+
+## Tailored to every game.
+
+Tweak game settings and manage save files with ease.
+
+- **Per-Game Options:** Fine-tune docked or handheld mode, language, rumble, LAN play, and advanced options for each title before you launch.
+- **Copy Saves Between Players:** Share your save files from any game with the other players. Or take one of theirs!
+
+<p align="center">
+  <img src="docs/screenshots/showcase-game-options.jpg" alt="TV Video and Sound Settings and Per-Game Options" width="100%" />
 </p>
 
 ---
@@ -110,6 +122,14 @@ Step away and your TV transforms into a living gallery. Choose from **10 crafted
 
 <p align="center">
   <img src="docs/screenshots/showcase-screensavers.jpg" alt="Ten Idle Screensaver Styles" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/showcase-screensavers-1.jpg" alt="Ten Idle Screensaver Styles" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/showcase-screensavers-2.jpg" alt="Ten Idle Screensaver Styles" width="100%" />
 </p>
 
 ---
