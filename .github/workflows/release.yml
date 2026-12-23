@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: write
@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build app bundle
-        run: make
+        run: make CODESIGN_IDENTITY=-
 
       - name: Package app bundle
         run: |

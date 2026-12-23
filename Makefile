@@ -5,6 +5,7 @@ APP_BUNDLE = $(DIST_DIR)/$(APP_NAME).app
 CONTENTS = $(APP_BUNDLE)/Contents
 MACOS_DIR = $(CONTENTS)/MacOS
 RES_DIR = $(CONTENTS)/Resources
+CODESIGN_IDENTITY ?= -
 
 SRCS = $(shell find Sources -name '*.swift' | sort)
 
@@ -33,7 +34,7 @@ SOUNDS = $(wildcard Resources/sounds/minimal/*.mp3)
 LICENSES = $(wildcard Resources/LICENSES/*)
 AVATAR_ASSETS = $(shell find Resources/Assets.xcassets/Avatars -type f 2>/dev/null)
 
-.PHONY: all clean run install test
+.PHONY: all clean run install install-local test
 
 all: $(APP_BUNDLE)
 
@@ -70,7 +71,7 @@ $(APP_BUNDLE): $(SRCS) Resources/Info.plist Resources/AppIcon.icns $(SOUNDS) $(L
 	@xcrun actool Resources/Assets.xcassets --compile $(RES_DIR) --platform macosx --minimum-deployment-target $(MIN_OS) --app-icon AppIcon --output-partial-info-plist $(BUILD_DIR)/assetcatalog_generated_info.plist >/dev/null
 	@cp $(SOUNDS) $(RES_DIR)/sounds/minimal/
 	@cp $(LICENSES) $(RES_DIR)/LICENSES/
-	@codesign --force --sign - $(APP_BUNDLE)
+	@codesign --force --sign "$(CODESIGN_IDENTITY)" $(APP_BUNDLE)
 	@touch $(APP_BUNDLE)
 	@echo "Built $(APP_BUNDLE)"
 
@@ -80,8 +81,11 @@ run: $(APP_BUNDLE)
 install: $(APP_BUNDLE)
 	@rm -rf /Applications/$(APP_NAME).app
 	@cp -R $(APP_BUNDLE) /Applications/$(APP_NAME).app
-	@codesign --force --sign - /Applications/$(APP_NAME).app
+	@codesign --force --sign "$(CODESIGN_IDENTITY)" /Applications/$(APP_NAME).app
 	@echo "Installed /Applications/$(APP_NAME).app"
+
+install-local:
+	$(MAKE) CODESIGN_IDENTITY="nxLaunch Local Signing" install
 
 test:
 	swift test --scratch-path $(BUILD_DIR)/spm

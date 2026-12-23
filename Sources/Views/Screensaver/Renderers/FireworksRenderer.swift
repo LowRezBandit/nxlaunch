@@ -163,7 +163,7 @@ final class FireworksRenderer: ScreensaverRenderer {
         spawnRocket(width: w, height: h, initialYFraction: 0.28)
         spawnRocket(width: w, height: h, initialYFraction: 0.05)
         nextLaunchCountdown = 0.45
-        finaleCountdown = Double.random(in: 24 ... 32)
+        finaleCountdown = Double.random(in: 18 ... 28)
         elapsed = 0
 
         CATransaction.commit()

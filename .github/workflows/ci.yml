@@ -3,17 +3,17 @@ name: CI
 on:
   workflow_call:
   push:
-    branches: [ main ]
+    branches: [main]
     paths-ignore:
-      - 'docs/**'
-      - '*.md'
-      - 'LICENSE'
+      - "docs/**"
+      - "*.md"
+      - "LICENSE"
   pull_request:
-    branches: [ main ]
+    branches: [main]
     paths-ignore:
-      - 'docs/**'
-      - '*.md'
-      - 'LICENSE'
+      - "docs/**"
+      - "*.md"
+      - "LICENSE"
 
 jobs:
   build-and-test:
@@ -42,4 +42,4 @@ jobs:
         run: swift test
 
       - name: Build app bundle
-        run: make
+        run: make CODESIGN_IDENTITY=-

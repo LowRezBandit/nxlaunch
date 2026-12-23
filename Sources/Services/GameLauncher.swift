@@ -40,6 +40,48 @@ protocol RunningApplicationHandle: AnyObject {
 extension NSRunningApplication: RunningApplicationHandle {}
 
 @MainActor
+private final class DirectProcessHandle: RunningApplicationHandle {
+    private let process: Process
+    let processIdentifier: pid_t
+    let bundleURL: URL?
+    let executableURL: URL?
+
+    var bundleIdentifier: String? {
+        NSRunningApplication(processIdentifier: processIdentifier)?.bundleIdentifier
+            ?? bundleURL.flatMap { Bundle(url: $0)?.bundleIdentifier }
+    }
+
+    var isTerminated: Bool {
+        !process.isRunning
+    }
+
+    init(process: Process, bundleURL: URL, executableURL: URL) {
+        self.process = process
+        processIdentifier = process.processIdentifier
+        self.bundleURL = bundleURL
+        self.executableURL = executableURL
+    }
+
+    @discardableResult
+    func activate(options: NSApplication.ActivationOptions) -> Bool {
+        NSRunningApplication(processIdentifier: processIdentifier)?.activate(options: options) ?? false
+    }
+
+    @discardableResult
+    func terminate() -> Bool {
+        guard process.isRunning else { return true }
+        process.terminate()
+        return true
+    }
+
+    @discardableResult
+    func forceTerminate() -> Bool {
+        guard process.isRunning else { return true }
+        return kill(processIdentifier, SIGKILL) == 0
+    }
+}
+
+@MainActor
 final class GameLauncher {
     typealias OpenApplicationHandler = @MainActor (URL, NSWorkspace.OpenConfiguration) async throws -> any RunningApplicationHandle
 
@@ -68,7 +110,7 @@ final class GameLauncher {
     init(
         abortGraceSeconds: Double = 1.5,
         openApplication: @escaping OpenApplicationHandler = { url, config in
-            try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+            try GameLauncher.launchBundleDirectly(at: url, configuration: config)
         }
     ) {
         self.abortGraceSeconds = abortGraceSeconds
@@ -261,6 +303,34 @@ final class GameLauncher {
         }
     }
 
+    private static func launchBundleDirectly(
+        at appURL: URL,
+        configuration: NSWorkspace.OpenConfiguration
+    ) throws -> any RunningApplicationHandle {
+        let bundle = Bundle(url: appURL)
+        let executableURL = bundle?.executableURL
+            ?? appURL.appendingPathComponent("Contents/MacOS/dmhost")
+
+        let process = Process()
+        process.executableURL = executableURL
+        process.arguments = configuration.arguments
+        process.currentDirectoryURL = appURL.appendingPathComponent("Contents/MacOS")
+
+        if !configuration.environment.isEmpty {
+            var env = ProcessInfo.processInfo.environment
+            env.merge(configuration.environment) { _, new in new }
+            process.environment = env
+        }
+
+        try process.run()
+        let pid = process.processIdentifier
+
+        if let runningApp = NSRunningApplication(processIdentifier: pid) {
+            return runningApp
+        }
+        return DirectProcessHandle(process: process, bundleURL: appURL, executableURL: executableURL)
+    }
+
     /// Terminates a spawned application whose launch was cancelled while `openApplication` was in flight.
     private static func abortCancelledLaunch(_ app: any RunningApplicationHandle, graceSeconds: Double) async {
         guard !app.isTerminated else { return }
@@ -306,36 +376,31 @@ final class GameLauncher {
     }
 
     /// Re-activates the currently running game if it is still alive, or re-binds to a matching running instance.
+    /// Re-activates the currently running game if it is still alive, preferring `dmhost` over the `nxnative` wrapper.
     func refocusActiveGame() {
-        let target: (any RunningApplicationHandle)? = if let app = activeApp, !app.isTerminated {
-            app
-        } else if let replacement = findRunningGameInstance(excludingPID: nil) {
+        let preferred = findRunningGameInstance(excludingPID: nil)
+        let target: (any RunningApplicationHandle)? = if let preferred {
             {
-                attach(to: replacement)
-                return replacement
+                if activeApp?.processIdentifier != preferred.processIdentifier {
+                    attach(to: preferred)
+                }
+                return preferred
             }()
+        } else if let app = activeApp, !app.isTerminated {
+            app
         } else {
             nil
         }
         guard let target else { return }
         unpauseActiveGame()
 
-        if let runningApp = target as? NSRunningApplication {
+        let runningApp = (target as? NSRunningApplication)
+            ?? NSRunningApplication(processIdentifier: target.processIdentifier)
+        if let runningApp {
             NSApp.yieldActivation(to: runningApp)
-        }
-        _ = target.activate(options: .activateAllWindows)
-
-        if let bundleURL = target.bundleURL ?? activeAppURL {
-            let openCfg = NSWorkspace.OpenConfiguration()
-            openCfg.activates = true
-            openCfg.createsNewApplicationInstance = false
-            Task { @MainActor in
-                _ = try? await NSWorkspace.shared.openApplication(at: bundleURL, configuration: openCfg)
-                if let runningApp = target as? NSRunningApplication {
-                    NSApp.yieldActivation(to: runningApp)
-                }
-                _ = target.activate(options: .activateAllWindows)
-            }
+            _ = runningApp.activate(options: .activateAllWindows)
+        } else {
+            _ = target.activate(options: .activateAllWindows)
         }
     }
 
@@ -354,13 +419,14 @@ final class GameLauncher {
     }
 
     private func findRunningGameInstance(excludingPID excludedPID: pid_t?) -> NSRunningApplication? {
-        NSWorkspace.shared.runningApplications.first { app in
+        let matches = NSWorkspace.shared.runningApplications.filter { app in
             guard !app.isTerminated else { return false }
             if let excludedPID, app.processIdentifier == excludedPID {
                 return false
             }
             return matchesActiveGame(app)
         }
+        return matches.first { $0.executableURL?.lastPathComponent == "dmhost" } ?? matches.first
     }
 
     private func watchProcessExit(pid: pid_t) {
