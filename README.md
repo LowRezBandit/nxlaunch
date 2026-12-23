@@ -84,6 +84,8 @@ Manage your entire living-room setup without ever reaching for a mouse.
 
 - **Video & Sound:** Switch TV resolution, refresh rate, HDR, and audio output right from your controller. Every display change includes a **15-second keep-or-revert** safety timer and automatically restores your desktop settings when you quit.
 - **Per-Game Options:** Fine-tune docked or handheld mode, language, rumble, LAN play, and advanced flags for each title before you launch.
+- **Save Backups & Restore:** Back up and restore game saves to a local folder or network volume per player, per game, or across your whole library—keeping 5 rolling backups using `nxnative`'s naming structure.
+- **Native 4K Scaling:** Scales cleanly from 1080p through 1440p up to native 4K (`3840×2160`), keeping text, icons, modals, and screensavers sharp and readable from the couch.
 
 <p align="center">
   <img src="docs/screenshots/showcase-tv-audio.jpg" alt="TV Video and Sound Settings and Per-Game Options" width="100%" />

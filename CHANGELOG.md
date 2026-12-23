@@ -4,20 +4,29 @@ All notable changes to **nxLaunch** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.8.5] - 2026-12-23
 
 ### Added
 
 - **Per-Player & Global Game Backups & Restore:** Enabled game save file backups and restore via a local directory or network volume. This is done per-player per-game from the Game Options menu, or globally per-player or all players from Settings > Library > Saves. 5 rolling backups are kept per save per player. Kept same nxnative save naming structure for easy manual restore through Finder. Lays the foundation for integrating nxnative Cloud Save features next.
+- **Native 4K UI Scaling:** Added a shared `UIScale` system (`1.0×` at 1080p, `1.33×` at 1440p, `2.0×` at native 4K `3840×2160`) across the Home shelf, All Games grid, Hero Details, status bar, footer, scroll dots, player avatar ring, sort icons, empty state, screenshot lightbox, launch overlay, profile startup screen, screensaver HUD & spotlight icon, onboarding flow, and all modals.
 
 ### Changed
 
-- **Home Shelf Scrolling Offloaded to GPU:** Home scroll controller moved to CABasicAnimation, eliminating CPU spikes when navigating through the Home shelf. Navigation is now buttery smooth.
+- **Home Shelf Scrolling Offloaded to GPU:** Home scroll controller moved to `CABasicAnimation`, eliminating CPU spikes when navigating through the Home shelf. Navigation is now buttery smooth.
 - **Cached Footer Hints:** Prevented footer hints being rebuilt on every selection change even if the hints themselves don't change.
-- **Mouse Cursor Display Supression:** Hardened the CursorActivity supression to greatly reduce the instance of the cursor being shown when controller input is primary.
+- **Mouse Cursor Display Suppression:** Hardened `CursorActivity` suppression to greatly reduce the instance of the cursor being shown when controller input is primary.
 - **Unified Shell & Overlay Components:** Built shared Modal components for all 9 modals, stripping all hand-rolled garbage from the UI.
 - **Smooth In-Place Transitions on Modals:** Modal inner transitions basically look not-shit now.
-- **Massive Screensaver Optimizations:** Moved animation calculations to GPU CAAnimationGroup(s) to eliminate CPU stutters for Pixel Dust, Starfield, Fireworks, Constellation, and Icon Bounce.
+- **Massive Screensaver Optimizations:** Moved animation calculations to GPU `CAAnimationGroup`s to eliminate CPU stutters for Pixel Dust, Starfield, Fireworks, Constellation, and Icon Bounce.
+- **Consistent TV Modal Scrolling:** Hid macOS overlay scrollbars on Folder Picker, Save Data, Settings, and Description modals to match Game Options and the Home/All Games views.
+
+### Fixed
+
+- **Consistent Pointing-Hand Hover Cursors:** Added pointing-hand cursor and hover feedback across game cards, All Games card & label, modal rows, toggles, background swatches, stepper chevrons, shortcut chips, and Skip; refreshed the cursor when waking from keyboard/controller suppression; and moved `HeroDetailsView` above the scroll view so Play, Options, Read More, and screenshot tiles properly receive mouse hover.
+- **4K Screensaver & Card Polish:** Scaled Mosaic Wall tile density, 3D perspective (`m34` & z-offset), Fireworks burst sizes and physics, `ProfileStartupView` and `SpotlightTransitionAnimator` perspectives, All Games scroll padding/mask so scrolled-off drop shadows stay cleanly clipped, and matched the All Games tile selection ring stroke width with Home game icons.
+- **Screenshot Lightbox 4K Fill:** Allowed 16:9 screenshots to scale up to fill the 4K lightbox frame inside scaled margins without resizing the window.
+- **Pixel Dust Renderer Bug:** Fixed a bug in the Pixel Dust screensaver renderer.
 
 ## [1.8.1] - 2026-12-22
 
