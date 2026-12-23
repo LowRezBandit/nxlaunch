@@ -56,7 +56,7 @@ final class ControllerInput {
     var onMenu: (() -> Void)?
     var onReturnChord: (() -> Void)?
     var onStatusChanged: ((ControllerStatus) -> Void)?
-    var onConnectionEvent: ((Bool) -> Void)?
+    var onConnectionEvent: ((_ connected: Bool, _ playerNumber: Int?) -> Void)?
     var returnChordMode: ReturnChordMode = .startSelect
 
     private var isPaused = false
@@ -261,18 +261,25 @@ final class ControllerInput {
         }
         syncPlayerIndices()
         let isInitialDiscovery = ProcessInfo.processInfo.systemUptime - startedAt < 1.2
+        let playerNumber: Int? = controller.flatMap { ctrl in
+            ctrl.playerIndex == .indexUnset ? nil : ctrl.playerIndex.rawValue + 1
+        }
         if !isPaused, !wasAlreadyAttached, !isInitialDiscovery {
             SoundFX.play(.connect)
             Haptics.play(.tick)
-            onConnectionEvent?(true)
+            onConnectionEvent?(true, playerNumber)
         }
         syncPlayerIndices()
         notifyConnection()
     }
 
     @objc private func controllerDisconnected(_ note: Notification) {
+        var disconnectedPlayer: Int?
         if let controller = note.object as? GCController {
             let key = ObjectIdentifier(controller)
+            if controller.playerIndex != .indexUnset {
+                disconnectedPlayer = controller.playerIndex.rawValue + 1
+            }
             attachedControllerIDs.remove(key)
             batteryObservations.removeValue(forKey: key)
         }
@@ -281,7 +288,7 @@ final class ControllerInput {
         syncPlayerIndices()
         if !isPaused {
             SoundFX.play(.disconnect)
-            onConnectionEvent?(false)
+            onConnectionEvent?(false, disconnectedPlayer)
         }
         syncPlayerIndices()
         notifyConnection()

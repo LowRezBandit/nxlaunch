@@ -1,10 +1,9 @@
 import AppKit
 import QuartzCore
 
-/// Coordinates `ToastOverlayView`, `LaunchOverlayView`, and `QuitPromptView` inside `LauncherView`.
+/// Coordinates `LaunchOverlayView` and `QuitPromptView` inside `LauncherView`.
 @MainActor
 final class LauncherOverlayCoordinator {
-    let toastOverlay = ToastOverlayView()
     let launchOverlay = LaunchOverlayView()
     let quitPrompt = QuitPromptView()
 
@@ -20,15 +19,9 @@ final class LauncherOverlayCoordinator {
         didSet { quitPrompt.onCancelQuit = onCancelQuit }
     }
 
-    func install(in host: NSView, footerView: NSView) {
+    func install(in host: NSView) {
         host.addSubview(launchOverlay)
         host.addSubview(quitPrompt)
-        host.addSubview(toastOverlay)
-
-        NSLayoutConstraint.activate([
-            toastOverlay.centerXAnchor.constraint(equalTo: host.centerXAnchor),
-            toastOverlay.bottomAnchor.constraint(equalTo: footerView.topAnchor, constant: -18),
-        ])
 
         for overlay in [launchOverlay, quitPrompt] {
             NSLayoutConstraint.activate([
@@ -38,10 +31,6 @@ final class LauncherOverlayCoordinator {
                 overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             ])
         }
-    }
-
-    func updateLayout(for viewportSize: CGSize) {
-        toastOverlay.updateLayout(for: viewportSize)
     }
 
     func setQuitPromptVisible(
@@ -114,30 +103,5 @@ final class LauncherOverlayCoordinator {
 
     func fadeLaunchContentToBlack() {
         launchOverlay.fadeContentToBlack()
-    }
-
-    func setScanning(_ scanning: Bool) {
-        toastOverlay.setScanning(scanning)
-    }
-
-    func showToast(_ message: String, symbol: String? = nil, style: ToastStyle = .info, duration: TimeInterval = 2.6) {
-        toastOverlay.show(message, symbol: symbol, style: style, duration: duration)
-    }
-
-    /// Brings the toast overlay above all modal scrims while keeping its `footerView` constraints intact.
-    func elevateToastOverlay(in host: NSView) {
-        host.addSubview(toastOverlay, positioned: .above, relativeTo: nil)
-    }
-
-    func showProfileToast(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
-        toastOverlay.showProfile(message, profile: profile, duration: duration)
-    }
-
-    func setStatusMessage(_ msg: String?) {
-        if let msg, !msg.isEmpty {
-            toastOverlay.show(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)
-        } else {
-            toastOverlay.hide()
-        }
     }
 }

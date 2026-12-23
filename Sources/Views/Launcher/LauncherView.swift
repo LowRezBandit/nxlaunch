@@ -17,6 +17,8 @@ final class LauncherView: NSView {
     private var statusBarHeightConstraint: NSLayoutConstraint?
     private var activeBarLeadingConstraint: NSLayoutConstraint?
     private var emptyStateMaxWidthConstraint: NSLayoutConstraint?
+    private weak var modalTopAnchorView: NSView?
+    private var modalOverlayViews: [NSView] = []
     private var lastViewportScale: CGFloat = 1.0
     private var lastPlayedTimestamps: [String: Double] = [:]
     private var activeProfile: PlayerProfile = .defaultProfile()
@@ -244,7 +246,17 @@ final class LauncherView: NSView {
         }
         statusBar.onOpenSettings = { [weak self] in self?.onOpenSettingsAction?() }
         statusBar.onOpenProfile = { [weak self] in self?.onOpenProfileAction?() }
+        statusBar.onNotificationExpandedChanged = { [weak self] expanded in
+            guard let self else { return }
+            activeGameBar.setTemporarilyHidden(expanded)
+            setProfilePillElevated(expanded)
+        }
+        statusBar.profileAvatarButton.isPresentedOverModal = { [weak self] in
+            guard let self else { return false }
+            return isAnyModalOverlayVisible
+        }
         addSubview(statusBar)
+        statusBar.installProfilePill(in: self)
         activeGameBar.onResume = { [weak self] in self?.onResumeActiveGameAction?() }
         activeGameBar.onQuit = { [weak self] in self?.onQuitActiveGameAction?() }
         addSubview(activeGameBar)
@@ -281,7 +293,7 @@ final class LauncherView: NSView {
         let statusTrailing = statusBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -48)
         let statusHeight = statusBar.heightAnchor.constraint(equalToConstant: 82)
         let activeBarLeading = activeGameBar.leadingAnchor.constraint(
-            equalTo: statusBar.avatarTrailingAnchor, constant: 16
+            equalTo: leadingAnchor, constant: 48 + statusBar.idleProfilePillWidth + 16
         )
         let emptyMaxWidth = emptyStateView.widthAnchor.constraint(lessThanOrEqualToConstant: 900)
         statusBarTrailingConstraint = statusTrailing
@@ -361,7 +373,7 @@ final class LauncherView: NSView {
         pageIndicator.onSelectPage = { [weak self] page in self?.navigation.jumpToPage(page) }
         addSubview(pageIndicator)
 
-        overlays.install(in: self, footerView: footerView)
+        overlays.install(in: self)
         heroStage.installModals(in: self)
     }
 
@@ -376,12 +388,11 @@ final class LauncherView: NSView {
             lastViewportScale = scale
             statusBarTrailingConstraint?.constant = -round(48 * scale)
             statusBarHeightConstraint?.constant = round(82 * scale)
-            activeBarLeadingConstraint?.constant = round(16 * scale)
             emptyStateMaxWidthConstraint?.constant = round(900 * scale)
         }
-        overlays.updateLayout(for: bounds.size)
         activeGameBar.updateLayout(for: bounds.size)
         statusBar.updateLayout(for: bounds.size)
+        updateActiveBarAnchor()
         heroStage.detailsView.updateLayout(for: bounds.size)
         footerView.updateLayout(for: bounds.size)
         allGamesTransition.sideLabelView.updateLayout(for: bounds.size)
@@ -548,25 +559,58 @@ final class LauncherView: NSView {
         overlays.fadeLaunchContentToBlack()
     }
 
+    func setModalTopAnchor(_ view: NSView) {
+        modalTopAnchorView = view
+    }
+
+    func setModalOverlays(_ views: [NSView]) {
+        modalOverlayViews = views
+    }
+
+    private var isAnyModalOverlayVisible: Bool {
+        modalOverlayViews.contains { !$0.isHidden && $0.alphaValue > 0.01 }
+    }
+
+    func setStartupProfileVisible(_ visible: Bool) {
+        statusBar.setProfileVisible(!visible)
+        if visible {
+            statusBar.clearNotifications(animated: false)
+            setProfilePillElevated(false)
+        }
+    }
+
+    private func setProfilePillElevated(_ elevated: Bool) {
+        let pill = statusBar.profileAvatarButton
+        if elevated, let modalTopAnchorView {
+            addSubview(pill, positioned: .above, relativeTo: modalTopAnchorView)
+        } else {
+            addSubview(pill, positioned: .above, relativeTo: statusBar)
+        }
+    }
+
+    private func updateActiveBarAnchor() {
+        let scale = lastViewportScale
+        activeBarLeadingConstraint?.constant = round(48 * scale) + statusBar.idleProfilePillWidth + round(16 * scale)
+    }
+
     func setScanning(_ scanning: Bool) {
-        overlays.setScanning(scanning)
+        statusBar.setScanningNotification(scanning)
     }
 
     func showToast(_ message: String, symbol: String? = nil, style: ToastStyle = .info, duration: TimeInterval = 2.6) {
-        overlays.showToast(message, symbol: symbol, style: style, duration: duration)
-    }
-
-    /// Keeps toast notifications above every modal scrim (Settings, Profiles, Game Options, Save Data, Onboarding).
-    func elevateToastOverlay() {
-        overlays.elevateToastOverlay(in: self)
+        statusBar.showNotification(message, symbol: symbol, style: style, duration: duration)
     }
 
     func showProfileToast(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
-        overlays.showProfileToast(message, profile: profile, duration: duration)
+        statusBar.showProfileNotification(message, profile: profile, duration: duration)
     }
 
     func setStatusMessage(_ msg: String?) {
-        overlays.setStatusMessage(msg)
+        if let msg, !msg.isEmpty {
+            statusBar.showNotification(msg, symbol: "exclamationmark.triangle.fill", style: .error, duration: 3.4)
+        } else {
+            statusBar.dismissNotification()
+        }
     }
 
     func setBackgroundStyle(_ style: LauncherBackgroundStyle, animated: Bool) {
@@ -604,6 +648,7 @@ final class LauncherView: NSView {
     func setActiveProfile(_ profile: PlayerProfile) {
         activeProfile = profile
         statusBar.setProfile(profile)
+        updateActiveBarAnchor()
     }
 
     func animateProfileSwitch() {

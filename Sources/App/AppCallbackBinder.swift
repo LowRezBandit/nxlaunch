@@ -344,6 +344,17 @@ enum AppCallbackBinder {
                 if hooks.midGameSession.isSwitchingGame {
                     return
                 }
+                if !wasQuittingFromLauncher, elapsed < 5 {
+                    let gameTitle = key.flatMap { gameKey in
+                        hooks.libraryStore.allGames.first { LauncherState.key(for: $0) == gameKey }?.title
+                    } ?? "Game"
+                    launcherView.showToast(
+                        "\(gameTitle) exited unexpectedly",
+                        symbol: "exclamationmark.triangle.fill",
+                        style: .error,
+                        duration: 3.6
+                    )
+                }
                 hooks.displayAndAudio.displayManager.startMonitoring()
                 hooks.displayAndAudio.audioOutputManager.startMonitoring()
                 SoundFX.play(wasQuittingFromLauncher ? .sleep : .stop)

@@ -92,7 +92,16 @@ enum AppWindowBuilder {
         folderPickerView.autoresizingMask = [.width, .height]
         launcherView.addSubview(folderPickerView)
 
-        launcherView.elevateToastOverlay()
+        launcherView.setModalTopAnchor(folderPickerView)
+        launcherView.setModalOverlays([
+            settingsView,
+            gameOptionsView,
+            onboardingView,
+            profileStartupView,
+            profileModalView,
+            savesModalView,
+            folderPickerView,
+        ])
 
         let screensaverView = ScreensaverView(frame: launcherView.bounds)
         screensaverView.autoresizingMask = [.width, .height]

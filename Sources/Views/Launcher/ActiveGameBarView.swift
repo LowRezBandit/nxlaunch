@@ -26,6 +26,8 @@ final class ActiveGameBarView: NSView {
     private let rootStack = NSStackView()
     private var iconLoadTask: Task<Void, Never>?
     private var transitionToken = UUID()
+    private var hasActiveGame = false
+    private var isTemporarilySuppressed = false
     private var currentScale: CGFloat = 1.0
     private var iconWidthConstraint: NSLayoutConstraint?
     private var iconHeightConstraint: NSLayoutConstraint?
@@ -39,7 +41,33 @@ final class ActiveGameBarView: NSView {
     private var titleMaxWidthConstraint: NSLayoutConstraint?
 
     var isActiveVisible: Bool {
-        !isHidden && alphaValue > 0.01
+        !isHidden && !isTemporarilySuppressed && alphaValue > 0.01
+    }
+
+    /// Temporarily fades out the active game bar while the top-left profile pill expands into a notification.
+    func setTemporarilyHidden(_ hidden: Bool) {
+        guard isTemporarilySuppressed != hidden else { return }
+        isTemporarilySuppressed = hidden
+        guard hasActiveGame else { return }
+        let targetAlpha: CGFloat = hidden ? 0 : 1
+        if !hidden {
+            isHidden = false
+        }
+        let token = UUID()
+        transitionToken = token
+        let timing = CAMediaTimingFunction(name: hidden ? .easeOut : .easeInEaseOut)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = hidden ? 0.14 : 0.22
+            ctx.timingFunction = timing
+            animator().alphaValue = targetAlpha
+        } completionHandler: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.transitionToken == token else { return }
+                if hidden || !self.hasActiveGame {
+                    self.isHidden = true
+                }
+            }
+        }
     }
 
     override init(frame frameRect: NSRect) {
@@ -242,6 +270,7 @@ final class ActiveGameBarView: NSView {
         iconLoadTask = nil
 
         guard let game else {
+            hasActiveGame = false
             dotView.layer?.setPulseAnimation(false)
             setFocusedTarget(.none)
             guard !isHidden else {
@@ -285,6 +314,7 @@ final class ActiveGameBarView: NSView {
             return
         }
 
+        hasActiveGame = true
         transitionToken = UUID()
         layer?.removeAnimation(forKey: "transform")
         CATransaction.begin()
@@ -313,6 +343,12 @@ final class ActiveGameBarView: NSView {
                     iconView.image = loaded
                 }
             }
+        }
+
+        if isTemporarilySuppressed {
+            alphaValue = 0
+            isHidden = true
+            return
         }
 
         if isHidden || alphaValue < 0.05 {

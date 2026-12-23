@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     private let libraryStore = LibraryStore()
     private let profileStore = ProfileStore()
     private let controller = ControllerInput()
+    private var wasCustomBackupFolderReachable = true
     private let returnHotKey = GlobalReturnHotKey()
     private let launchCoordinator = GameLaunchCoordinator()
     private let displayAndAudio = DisplayAndAudioCoordinator()
@@ -97,10 +98,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             self, selector: #selector(volumeMountDidChange(_:)),
             name: NSWorkspace.didUnmountNotification, object: nil
         )
+        wasCustomBackupFolderReachable = GameSaveService.isCustomBackupFolderReachable(config.saveBackupDir)
     }
 
     @objc private func volumeMountDidChange(_ notification: Notification) {
+        let isMount = notification.name == NSWorkspace.didMountNotification
+        let volumeURL = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+        let rawName = volumeURL?.lastPathComponent ?? ""
+        let volumeName = rawName.isEmpty ? "External drive" : rawName
+        if isMount {
+            launcherView.showToast("\(volumeName) mounted", symbol: "externaldrive.fill.badge.checkmark", style: .info)
+        } else {
+            launcherView.showToast("\(volumeName) unmounted", symbol: "externaldrive.badge.xmark", style: .info)
+        }
+        checkBackupFolderReachabilityTransition()
         rescanGames(playFeedback: false)
+    }
+
+    private func checkBackupFolderReachabilityTransition() {
+        guard let dir = config.saveBackupDir, !dir.isEmpty else {
+            wasCustomBackupFolderReachable = true
+            return
+        }
+        let reachable = GameSaveService.isCustomBackupFolderReachable(dir)
+        if reachable != wasCustomBackupFolderReachable {
+            wasCustomBackupFolderReachable = reachable
+            if reachable {
+                launcherView.showToast(
+                    "Backup folder reconnected",
+                    symbol: "externaldrive.connected.to.line.below.fill",
+                    style: .success,
+                    duration: 3.0
+                )
+            } else {
+                launcherView.showToast(
+                    "Backup folder disconnected",
+                    symbol: "externaldrive.trianglebadge.exclamationmark",
+                    style: .error,
+                    duration: 3.4
+                )
+            }
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -234,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         profileModalView.onDeletedActiveProfile = { [weak self] _ in
             guard let self else { return }
             isStartupProfileOpen = true
+            launcherView.setStartupProfileVisible(true)
             profileStartupView.present(
                 store: profileStore,
                 controllerStatus: controller.currentStatus(),
@@ -242,6 +281,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             SoundFX.play(.open)
         }
         launcherView.setActiveProfile(profileStore.activeProfile)
+        if config.showStartupProfilePicker, libraryStore.state.hasCompletedOnboarding,
+           profileStore.profiles.count > 1
+        {
+            launcherView.setStartupProfileVisible(true)
+        }
         if config.savedDisplayPreferences.isEmpty {
             revealLauncherUI()
         }
@@ -256,6 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         {
             hasShownStartupProfilePicker = true
             isStartupProfileOpen = true
+            launcherView.setStartupProfileVisible(true)
             profileStartupView.present(
                 store: profileStore,
                 controllerStatus: controller.currentStatus(),
@@ -298,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         launcherView.resetHomeToFirstSlot()
         profileStartupView.dismiss { [weak self] in
             self?.isStartupProfileOpen = false
+            self?.launcherView.setStartupProfileVisible(false)
         }
     }
 
@@ -754,6 +800,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             guard let self else { return }
             applyLauncherPresentation()
             launcherView.setLaunchingGame(nil)
+            launcherView.showToast("Launch cancelled", symbol: "xmark.circle.fill", style: .info, duration: 2.2)
             idleCoordinator.startIdleTimer(timeoutSeconds: config.screensaverTimeout.seconds)
         }
     }

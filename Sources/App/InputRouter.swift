@@ -43,6 +43,7 @@ protocol InputRouterDelegate: AnyObject {
 @MainActor
 final class InputRouter {
     private weak var delegate: InputRouterDelegate?
+    private var lowBatteryAlertedControllers: Set<Int> = []
 
     init(delegate: InputRouterDelegate) {
         self.delegate = delegate
@@ -144,15 +145,32 @@ final class InputRouter {
             self?.handleControllerPage(1)
         }
         controller.onStatusChanged = { [weak self] status in
-            self?.delegate?.handleControllerStatusChanged(status)
+            guard let self, let d = delegate else { return }
+            d.handleControllerStatusChanged(status)
+            let activeLow = Set(status.controllers.filter(\.isLowBattery).map(\.playerNumber))
+            lowBatteryAlertedControllers.formIntersection(activeLow)
+            for info in status.controllers where info.isLowBattery {
+                if lowBatteryAlertedControllers.insert(info.playerNumber).inserted {
+                    d.launcherView.showToast(
+                        "Controller \(info.playerNumber) battery low",
+                        symbol: "battery.25",
+                        style: .error,
+                        duration: 3.4
+                    )
+                }
+            }
         }
-        controller.onConnectionEvent = { [weak self] connected in
-            guard let d = self?.delegate else { return }
+        controller.onConnectionEvent = { [weak self] connected, playerNumber in
+            guard let self, let d = delegate else { return }
+            let name = playerNumber.map { "Controller \($0)" } ?? "Controller"
             if connected {
                 CursorActivity.hideUntilMouseMoves()
-                d.launcherView.showToast("Controller connected", symbol: "gamecontroller.fill", style: .success)
+                d.launcherView.showToast("\(name) connected", symbol: "gamecontroller.fill", style: .success)
             } else {
-                d.launcherView.showToast("Controller disconnected", symbol: "gamecontroller", style: .info)
+                if let playerNumber {
+                    lowBatteryAlertedControllers.remove(playerNumber)
+                }
+                d.launcherView.showToast("\(name) disconnected", symbol: "gamecontroller", style: .info)
             }
         }
     }

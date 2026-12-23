@@ -5,8 +5,11 @@ import Network
 final class LauncherStatusBarView: NSView {
     var onOpenSettings: (() -> Void)?
     var onOpenProfile: (() -> Void)?
+    var onNotificationExpandedChanged: ((Bool) -> Void)? {
+        didSet { profileAvatarButton.onNotificationExpandedChanged = onNotificationExpandedChanged }
+    }
 
-    private let profileAvatarButton = ProfileAvatarBadgeView()
+    let profileAvatarButton = ProfileAvatarBadgeView()
     private let headerStatusStack = NSStackView()
     private let wifiIconView = NSImageView()
     private let macBatteryStack = NSStackView()
@@ -73,7 +76,6 @@ final class LauncherStatusBarView: NSView {
         macBatteryStack.isHidden = true
 
         profileAvatarButton.onActivate = { [weak self] in self?.onOpenProfile?() }
-        addSubview(profileAvatarButton)
 
         settingsButton.onActivate = { [weak self] in self?.onOpenSettings?() }
 
@@ -87,13 +89,20 @@ final class LauncherStatusBarView: NSView {
         headerStatusStack.addArrangedSubview(clockLabel)
         addSubview(headerStatusStack)
 
-        let profileLeading = profileAvatarButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48)
+        NSLayoutConstraint.activate([
+            headerStatusStack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            headerStatusStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    /// Installs the profile pill inside `host` (rather than `self`) so it can elevate cleanly above modal scrims while notifying.
+    func installProfilePill(in host: NSView) {
+        host.addSubview(profileAvatarButton, positioned: .above, relativeTo: self)
+        let profileLeading = profileAvatarButton.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 48)
         profileLeadingConstraint = profileLeading
         NSLayoutConstraint.activate([
             profileLeading,
             profileAvatarButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            headerStatusStack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            headerStatusStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
 
@@ -117,13 +126,22 @@ final class LauncherStatusBarView: NSView {
         profileAvatarButton.trailingAnchor
     }
 
+    var idleProfilePillWidth: CGFloat {
+        profileAvatarButton.idleProfileWidth()
+    }
+
     func setProfile(_ profile: PlayerProfile) {
         profileAvatarButton.setProfile(profile)
     }
 
     func updateLayout(for viewportSize: CGSize) {
-        profileAvatarButton.updateLayout(for: viewportSize)
         let scale = UIScale.factor(for: viewportSize)
+        let rightStackWidth = headerStatusStack.fittingSize.width
+        let availableMax = floor(viewportSize.width - round(48 * scale) - round(48 * scale) - rightStackWidth - round(24 * scale))
+        profileAvatarButton.updateLayout(
+            for: viewportSize,
+            maxNotificationWidth: min(availableMax, round(620 * scale))
+        )
         guard abs(scale - currentScale) > 0.01 else { return }
         currentScale = scale
 
@@ -135,6 +153,39 @@ final class LauncherStatusBarView: NSView {
         macBatteryLabel.font = .monospacedDigitSystemFont(ofSize: round(18 * scale), weight: .medium)
         macBatteryStack.spacing = round(6 * scale)
         settingsButton.updateScale(scale)
+    }
+
+    var isShowingNotification: Bool {
+        profileAvatarButton.isShowingNotification
+    }
+
+    func showNotification(
+        _ message: String,
+        symbol: String? = nil,
+        style: ToastStyle = .info,
+        duration: TimeInterval = 2.6
+    ) {
+        profileAvatarButton.enqueueNotification(message, symbol: symbol, style: style, duration: duration)
+    }
+
+    func showProfileNotification(_ message: String, profile: PlayerProfile, duration: TimeInterval = 2.6) {
+        profileAvatarButton.enqueueProfileNotification(message, profile: profile, duration: duration)
+    }
+
+    func setScanningNotification(_ scanning: Bool) {
+        profileAvatarButton.setScanningNotification(scanning)
+    }
+
+    func dismissNotification() {
+        profileAvatarButton.dismissCurrentNotification()
+    }
+
+    func clearNotifications(animated: Bool = true) {
+        profileAvatarButton.clearNotifications(animated: animated)
+    }
+
+    func setProfileVisible(_ visible: Bool) {
+        profileAvatarButton.setProfileVisible(visible)
     }
 
     func setProfileAvatar(_ avatar: ProfileAvatar) {
