@@ -8,8 +8,7 @@ final class OnboardingCompleteView: NSView {
     private let summaryCard = NSView()
     private let rowsStack = NSStackView()
     private let footnoteLabel = NSTextField(
-        wrappingLabelWithString:
-        "Change your profile anytime from the top-left Profile badge."
+        wrappingLabelWithString: "Change your profile anytime from the top-left Profile badge."
     )
     private let libraryValueLabel = NSTextField(labelWithString: "")
     private let profileValueLabel = NSTextField(labelWithString: "")

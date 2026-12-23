@@ -5,8 +5,7 @@ final class OnboardingWelcomeView: NSView {
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "Welcome to nxLaunch")
     private let subtitleLabel = NSTextField(
-        wrappingLabelWithString:
-        "Let's get your games library, player profile, and launcher preferences set up in a few quick steps."
+        wrappingLabelWithString: "Let's get your games library, player profile, and launcher preferences set up in a few quick steps."
     )
     private let roadmapRow = NSStackView()
     private let statusIcon = NSImageView()

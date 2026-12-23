@@ -5,8 +5,7 @@ final class OnboardingProfileView: NSView {
     private let stack = NSStackView()
     private let titleLabel = NSTextField(labelWithString: "Your Player Profile")
     private let subtitleLabel = NSTextField(
-        wrappingLabelWithString:
-        "Profiles keep your play time, save files, appearance, and age limits separate. You can add up to 4 profiles anytime."
+        wrappingLabelWithString: "Profiles keep your play time, save files, appearance, and age limits separate. You can add up to 4 profiles anytime."
     )
     private let avatarContainer = NSView()
     private let avatarImageView = NSImageView()

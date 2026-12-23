@@ -18,8 +18,7 @@ final class OnboardingExperienceView: NSView {
     private let stack = NSStackView()
     private let titleLabel = NSTextField(labelWithString: "Customize Experience")
     private let subtitleLabel = NSTextField(
-        wrappingLabelWithString:
-        "Pick how nxLaunch looks and feels right out of the box. You can tweak everything anytime in Settings."
+        wrappingLabelWithString: "Pick how nxLaunch looks and feels right out of the box. You can tweak everything anytime in Settings."
     )
     private let fullscreenRow = SettingsRowView(title: "Full-Screen Mode")
     private let backgroundRow = SettingsRowView(title: "Background Color Theme")
