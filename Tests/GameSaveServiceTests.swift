@@ -138,7 +138,7 @@ struct GameSaveServiceTests {
     }
 
     @Test("Formats backup types, locations, and relative dates cleanly")
-    func humanReadableLabels() {
+    func humanReadableLabels() throws {
         let latest = URL(fileURLWithPath: "/Volumes/MySSD/Backups/Papa (Slot 1)/Game [0100000000010000]/save")
         let entry = SaveBackupEntry(
             id: "1",
@@ -152,7 +152,7 @@ struct GameSaveServiceTests {
         #expect(entry.displayType == "Latest Backup")
         #expect(entry.displayLocation == "Backups")
 
-        let now = Date()
+        let now = try #require(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
         #expect(GameSaveService.formattedRelativeDate(now.addingTimeInterval(-10), now: now) == "Just now")
         #expect(GameSaveService.formattedRelativeDate(nil, now: now) == "Never saved")
         #expect(GameSaveService.formattedRelativeDate(now.addingTimeInterval(-3600), now: now).hasPrefix("Today, "))
