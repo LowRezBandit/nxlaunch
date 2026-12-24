@@ -99,7 +99,9 @@ final class GameOptionsView: NSView {
         noteLabel.maximumNumberOfLines = 0
         noteLabel.lineBreakMode = .byWordWrapping
         noteLabel.isSelectable = false
-        noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        noteLabel.preferredMaxLayoutWidth = 820 - 72
+        noteLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        noteLabel.setContentCompressionResistancePriority(.fittingSizeCompression, for: .horizontal)
         noteLabel.translatesAutoresizingMaskIntoConstraints = false
 
         hintsStack.orientation = .horizontal
@@ -115,7 +117,7 @@ final class GameOptionsView: NSView {
 
         let maxCardWidth = card.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -64)
         let preferredWidth = card.widthAnchor.constraint(equalToConstant: 820)
-        preferredWidth.priority = .defaultHigh
+        preferredWidth.priority = NSLayoutConstraint.Priority(999)
         let maxCardHeight = card.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -64)
         let preferredHeight = card.heightAnchor.constraint(equalToConstant: 760)
         preferredHeight.priority = .defaultHigh
@@ -171,6 +173,11 @@ final class GameOptionsView: NSView {
     override func layout() {
         super.layout()
         let scale = UIScale.factor(for: bounds.size)
+        let cardTargetWidth = min(round(820 * scale), max(0, bounds.width - round(64 * scale)))
+        let maxNoteWidth = max(1, cardTargetWidth - round(72 * scale))
+        if abs(noteLabel.preferredMaxLayoutWidth - maxNoteWidth) > 0.5 {
+            noteLabel.preferredMaxLayoutWidth = maxNoteWidth
+        }
         guard abs(scale - currentScale) > 0.01 else { return }
         currentScale = scale
 
