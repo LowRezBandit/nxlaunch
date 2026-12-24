@@ -49,7 +49,15 @@ Need to check something or switch titles mid-session? Tap Quick-Return to go bac
 - **Switch Games in One Tap:** Pick another title and nxLaunch closes the paused game and launches the next one automatically.
 
 <p align="center">
-  <img src="docs/screenshots/showcase-quick-return.jpg" alt="In-Game Quick-Return and Fast Switching" width="100%" />
+  <img src="docs/screenshots/showcase-quick-return-1.jpg" alt="In-Game Quick-Return and Fast Switching Step 1" width="100%" />  
+</p>
+
+<p align="center">  
+  <img src="docs/screenshots/showcase-quick-return-2.jpg" alt="In-Game Quick-Return and Fast Switching Step 2" width="100%" />
+</p>
+
+<p align="center"> 
+  <img src="docs/screenshots/showcase-quick-return-3.jpg" alt="In-Game Quick-Return and Fast Switching Step 3" width="100%" />
 </p>
 
 ---
