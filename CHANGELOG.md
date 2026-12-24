@@ -4,6 +4,13 @@ All notable changes to **nxLaunch** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.7] - 2026-12-24
+
+### Fixed
+
+- **Quick-Return & Game Close Reliability:** Fixed `GameLauncher` bouncing focus back into two-stage games (such as `nxnative` wrapper + `dmhost`) and timing out with _"Could not close …"_ when exiting. Pause/unpause now targets the preferred `dmhost` process, and quitting terminates all matching game instances.
+- **Game Options Modal Width:** Locked the **Game Options** card to its scaled `820pt` width (clamped on narrow windows) and synced the footer note's `preferredMaxLayoutWidth` so long helper text wraps cleanly instead of widening the modal.
+
 ## [1.8.6] - 2026-12-24
 
 ### Added
