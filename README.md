@@ -83,8 +83,8 @@ Share one Mac without mixing up saves, preferences, or age ratings. Create up to
 Manage your entire living-room setup without ever reaching for a mouse.
 
 - **Native 4K Scaling:** The whole UI scales cleanly from 1080p up to native 4K, keeping everything sharp and readable from the couch.
-- **Video & Sound:** Switch TV resolution, refresh rate, HDR, and audio output right from your controller. Every display change includes a **15-second keep-or-revert** safety timer and automatically restores your desktop settings when you quit.
-- **Save Backups & Restore:** Back up and restore game saves to a local folder or network volume per player, per game, or across your whole library—keeping 5 rolling backups using `nxnative`'s naming structure.
+- **Display & Audio:** Switch TV resolution, refresh rate, HDR, and audio output right from your controller. Every display change includes a **15-second keep-or-revert** safety timer and automatically restores your desktop settings when you quit.
+- **Save Backups & Restore:** Manage backups from the dedicated **Save Data** tab or per game. Back up and restore saves to a local folder or network volume with 5 rolling backups using `nxnative`'s naming structure.
 
 <p align="center">
   <img src="docs/screenshots/showcase-tv-audio.jpg" alt="TV Video and Sound Settings and Per-Game Options" width="100%" />
@@ -100,7 +100,7 @@ Tweak game settings and manage save files with ease.
 - **Copy Saves Between Players:** Share your save files from any game with the other players. Or take one of theirs!
 
 <p align="center">
-  <img src="docs/screenshots/showcase-game-options.jpg" alt="TV Video and Sound Settings and Per-Game Options" width="100%" />
+  <img src="docs/screenshots/showcase-game-options.jpg" alt="Per-Game Options and Save Management" width="100%" />
 </p>
 
 ---

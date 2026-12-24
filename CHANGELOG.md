@@ -4,15 +4,25 @@ All notable changes to **nxLaunch** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [1.8.6] - 2026-12-24
+
+### Added
+
+- **Dedicated Save Data Settings Tab:** Reorganized **Settings** into **Library**, **Save Data**, **Display & Audio**, **Appearance**, and **Controls** tabs with an inline **Save Data** tab for managing backups across profiles and games, revealing backup folders in Finder, and toast feedback.
+- **Game Options Reset All:** Added a **Reset All** action in **Game Options** alongside live save status checking for the active profile.
 
 ### Changed
 
 - **Merged Toast Notification & Player Profile:** Merged the player profile pill with controller connection, library scan, and error toast notifications into a single top-left notification system with a shared queue, so multiple notifications don't overlap or get lost. It's sweet.
+- **Direct Game Launching & Refocusing:** Updated `GameLauncher` to launch game bundles directly and prefer the `dmhost` process when refocusing an active game.
+- **Fireworks Screensaver Polish:** Refined shell timing and spark animation handling in the **Fireworks** screensaver.
+- **Local Signing Target:** Parameterized `CODESIGN_IDENTITY` in the `Makefile` (with an `install-local` target) and updated CI/CD workflows to explicitly use ad-hoc signing (`-`).
 
 ### Fixed
 
 - **Save Backup Progress Bar Scaling:** Fixed the save backup progress bar not scaling properly on 4K displays.
+- **Nested Modal Scrims:** Suspended parent modals when opening Save Data as a child modal from **Settings**, **Game Options**, or **Profiles** so scrims don't stack.
+- **Game Options Scrolling:** Matched overlay scroller configuration in **Game Options** to hide scrollbars consistently.
 
 ## [1.8.5] - 2026-12-23
 
