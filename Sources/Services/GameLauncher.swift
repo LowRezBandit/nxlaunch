@@ -90,6 +90,8 @@ final class GameLauncher {
     private(set) var activeGame: GameEntry?
     private(set) var activeProfileSlot: Int?
     private(set) var isGamePaused = false
+    private var pausedPID: pid_t?
+    private var isTerminating = false
     private var pendingMuteRestore: AudioOutputManager.TemporaryAudioMute?
     private let processMonitor = ProcessExitMonitor()
     private var isLaunching = false
@@ -205,31 +207,34 @@ final class GameLauncher {
         activeGame = nil
         activeProfileSlot = nil
         isGamePaused = false
+        pausedPID = nil
+        isTerminating = false
     }
 
     func pauseActiveGame() {
-        guard isGameRunning, !isGamePaused else { return }
-        let target = (activeApp.flatMap { $0.isTerminated ? nil : $0 })
-            ?? findRunningGameInstance(excludingPID: nil)
-        guard let pid = target?.processIdentifier, pid > 0 else { return }
+        guard isGameRunning, !isGamePaused, let target = preferredActiveTarget(), target.processIdentifier > 0 else { return }
+        let pid = target.processIdentifier
         if kill(pid, SIGSTOP) == 0 {
+            pausedPID = pid
             isGamePaused = true
         }
     }
 
     func unpauseActiveGame() {
         guard isGamePaused else { return }
-        let target = (activeApp.flatMap { $0.isTerminated ? nil : $0 })
-            ?? findRunningGameInstance(excludingPID: nil)
-        if let pid = target?.processIdentifier, pid > 0 {
+        let targetPID = pausedPID ?? preferredActiveTarget()?.processIdentifier
+        if let pid = targetPID, pid > 0 {
             _ = kill(pid, SIGCONT)
         }
+        pausedPID = nil
         isGamePaused = false
     }
 
     /// Terminates the running game gracefully (`terminate()`), falling back to `forceTerminate()` after 2s.
     @discardableResult
     func terminateActiveGame() async -> Bool {
+        isTerminating = true
+        defer { isTerminating = false }
         if isGamePaused, pendingMuteRestore == nil {
             pendingMuteRestore = await AudioOutputManager.muteDefaultOutputTemporarily()
         }
@@ -241,33 +246,32 @@ final class GameLauncher {
         }
         guard isGameRunning else { return true }
 
-        let targetApp: (any RunningApplicationHandle)? = if let app = activeApp, !app.isTerminated {
-            app
-        } else {
-            findRunningGameInstance(excludingPID: nil)
-        }
-
-        guard let targetApp else {
+        let targets = liveGameTargets()
+        guard !targets.isEmpty else {
             processMonitor.cancel()
             activeApp = nil
             activeAppURL = nil
             activeGame = nil
             activeProfileSlot = nil
+            pausedPID = nil
             resumeExitWaiters()
             onGameExited?()
             return true
         }
 
-        targetApp.terminate()
+        for target in targets {
+            _ = target.terminate()
+        }
         let exitedGracefully = await waitForActiveGameExit(timeoutSeconds: 2.0)
         if exitedGracefully || !isGameRunning {
             return true
         }
 
-        let liveApp = (activeApp.flatMap { $0.isTerminated ? nil : $0 })
-            ?? findRunningGameInstance(excludingPID: nil)
-            ?? targetApp
-        liveApp.forceTerminate()
+        let remaining = liveGameTargets()
+        let toKill = remaining.isEmpty ? targets : remaining
+        for target in toKill {
+            _ = target.forceTerminate()
+        }
         return await waitForActiveGameExit(timeoutSeconds: 2.0)
     }
 
@@ -375,23 +379,12 @@ final class GameLauncher {
         }
     }
 
-    /// Re-activates the currently running game if it is still alive, or re-binds to a matching running instance.
     /// Re-activates the currently running game if it is still alive, preferring `dmhost` over the `nxnative` wrapper.
     func refocusActiveGame() {
-        let preferred = findRunningGameInstance(excludingPID: nil)
-        let target: (any RunningApplicationHandle)? = if let preferred {
-            {
-                if activeApp?.processIdentifier != preferred.processIdentifier {
-                    attach(to: preferred)
-                }
-                return preferred
-            }()
-        } else if let app = activeApp, !app.isTerminated {
-            app
-        } else {
-            nil
+        guard let target = preferredActiveTarget() else { return }
+        if activeApp?.processIdentifier != target.processIdentifier {
+            attach(to: target)
         }
-        guard let target else { return }
         unpauseActiveGame()
 
         let runningApp = (target as? NSRunningApplication)
@@ -418,14 +411,42 @@ final class GameLauncher {
         return samePID || sameBundle || sameURL
     }
 
-    private func findRunningGameInstance(excludingPID excludedPID: pid_t?) -> NSRunningApplication? {
-        let matches = NSWorkspace.shared.runningApplications.filter { app in
+    private func preferredActiveTarget() -> (any RunningApplicationHandle)? {
+        if let preferred = findRunningGameInstance(excludingPID: nil) {
+            return preferred
+        }
+        if let app = activeApp, !app.isTerminated {
+            return app
+        }
+        return nil
+    }
+
+    private func liveGameTargets() -> [any RunningApplicationHandle] {
+        var targets: [any RunningApplicationHandle] = []
+        var seenPIDs = Set<pid_t>()
+        for app in allRunningGameInstances(excludingPID: nil)
+            where seenPIDs.insert(app.processIdentifier).inserted
+        {
+            targets.append(app)
+        }
+        if let app = activeApp, !app.isTerminated, !seenPIDs.contains(app.processIdentifier) {
+            targets.append(app)
+        }
+        return targets
+    }
+
+    private func allRunningGameInstances(excludingPID excludedPID: pid_t?) -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { app in
             guard !app.isTerminated else { return false }
             if let excludedPID, app.processIdentifier == excludedPID {
                 return false
             }
             return matchesActiveGame(app)
         }
+    }
+
+    private func findRunningGameInstance(excludingPID excludedPID: pid_t?) -> NSRunningApplication? {
+        let matches = allRunningGameInstances(excludingPID: excludedPID)
         return matches.first { $0.executableURL?.lastPathComponent == "dmhost" } ?? matches.first
     }
 
@@ -452,7 +473,9 @@ final class GameLauncher {
         // Handle two-stage / relaunching apps where the bootstrapper exits after spawning the main process.
         if let replacement = findRunningGameInstance(excludingPID: exitingPID) {
             attach(to: replacement)
-            replacement.activate()
+            if !isTerminating {
+                replacement.activate()
+            }
             return
         }
 
@@ -462,6 +485,7 @@ final class GameLauncher {
         activeGame = nil
         activeProfileSlot = nil
         isGamePaused = false
+        pausedPID = nil
         restorePendingMuteIfNeeded()
         resumeExitWaiters()
         onGameExited?()
