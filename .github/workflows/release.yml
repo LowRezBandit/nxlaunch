@@ -6,14 +6,36 @@ on:
       - "v*"
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
+  check-ci:
+    runs-on: ubuntu-latest
+    outputs:
+      ci_passed: ${{ steps.check.outputs.ci_passed }}
+    steps:
+      - name: Check if CI already passed for this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COUNT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=1" --jq '.total_count')
+          echo "Successful CI runs for ${GITHUB_SHA}: ${COUNT}"
+          if [ "${COUNT}" -gt 0 ]; then
+            echo "ci_passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ci_passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   verify:
+    needs: check-ci
+    if: needs.check-ci.outputs.ci_passed != 'true'
     uses: ./.github/workflows/ci.yml
 
   release:
-    needs: verify
+    needs: [check-ci, verify]
+    if: ${{ !cancelled() && (needs.check-ci.outputs.ci_passed == 'true' || needs.verify.result == 'success') }}
     runs-on: macos-15
 
     steps:
