@@ -95,12 +95,19 @@ final class LaunchOverlayView: NSView {
         profileNameLabel.font = .systemFont(ofSize: 19, weight: .medium)
         profileNameLabel.textColor = Theme.nxWhite.withAlphaComponent(0.75)
         profileNameLabel.isHidden = true
+        profileNameLabel.alignment = .center
         profileNameLabel.translatesAutoresizingMaskIntoConstraints = false
 
         launchStatusRow.orientation = .horizontal
         launchStatusRow.alignment = .centerY
         launchStatusRow.spacing = 6
+        launchStatusRow.detachesHiddenViews = true // <-- Collapses hidden avatar/name + spacing
+        launchStatusRow.setHuggingPriority(.required, for: .horizontal) // <-- Shrinks row to fit content
         launchStatusRow.translatesAutoresizingMaskIntoConstraints = false
+
+        statusLabel.setContentHuggingPriority(.required, for: .horizontal)
+        profileNameLabel.setContentHuggingPriority(.required, for: .horizontal)
+
         launchStatusRow.addArrangedSubview(statusLabel)
         launchStatusRow.addArrangedSubview(profileAvatarView)
         launchStatusRow.addArrangedSubview(profileNameLabel)
