@@ -294,10 +294,9 @@ final class LauncherScrollController: NSObject {
         }
 
         clipLayer.removeAnimation(forKey: "nxShelfScrollBounds")
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        clipView.setBoundsOrigin(targetOrigin)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            clipView.setBoundsOrigin(targetOrigin)
+        }
 
         let anim = CABasicAnimation(keyPath: "bounds.origin")
         anim.fromValue = NSValue(point: fromBounds.origin)
@@ -401,28 +400,27 @@ final class LauncherScrollController: NSObject {
         let topMidFrac = topFrac * 0.45
         let topMidColor =
             (hasMoreAbove ? NSColor(white: 1.0, alpha: 0.7) : NSColor.white).cgColor
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        scrollFadeMask.frame = bounds
-        scrollFadeMask.startPoint = CGPoint(x: 0.5, y: 0.0)
-        scrollFadeMask.endPoint = CGPoint(x: 0.5, y: 1.0)
-        scrollFadeMask.colors = [
-            (hasMoreAbove ? NSColor.clear : NSColor.white).cgColor,
-            topMidColor,
-            NSColor.white.cgColor,
-            NSColor.white.cgColor,
-            (hasMoreBelow ? NSColor.clear : NSColor.white).cgColor,
-        ]
-        scrollFadeMask.locations = [
-            0,
-            NSNumber(value: topMidFrac),
-            NSNumber(value: topFrac),
-            NSNumber(value: 1 - bottomFrac),
-            1,
-        ]
-        if scrollView.layer?.mask !== scrollFadeMask {
-            scrollView.layer?.mask = scrollFadeMask
+        CATransaction.withoutActions {
+            scrollFadeMask.frame = bounds
+            scrollFadeMask.startPoint = CGPoint(x: 0.5, y: 0.0)
+            scrollFadeMask.endPoint = CGPoint(x: 0.5, y: 1.0)
+            scrollFadeMask.colors = [
+                (hasMoreAbove ? NSColor.clear : NSColor.white).cgColor,
+                topMidColor,
+                NSColor.white.cgColor,
+                NSColor.white.cgColor,
+                (hasMoreBelow ? NSColor.clear : NSColor.white).cgColor,
+            ]
+            scrollFadeMask.locations = [
+                0,
+                NSNumber(value: topMidFrac),
+                NSNumber(value: topFrac),
+                NSNumber(value: 1 - bottomFrac),
+                1,
+            ]
+            if scrollView.layer?.mask !== scrollFadeMask {
+                scrollView.layer?.mask = scrollFadeMask
+            }
         }
-        CATransaction.commit()
     }
 }

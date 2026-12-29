@@ -42,13 +42,12 @@ final class LaunchSweepBarView: NSView {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        trackLayer.frame = bounds
-        let sweepWidth = max(48, bounds.width * 0.42)
-        sweepLayer.bounds = CGRect(x: 0, y: 0, width: sweepWidth, height: bounds.height)
-        sweepLayer.position = CGPoint(x: -sweepWidth * 0.5, y: bounds.midY)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            trackLayer.frame = bounds
+            let sweepWidth = max(48, bounds.width * 0.42)
+            sweepLayer.bounds = CGRect(x: 0, y: 0, width: sweepWidth, height: bounds.height)
+            sweepLayer.position = CGPoint(x: -sweepWidth * 0.5, y: bounds.midY)
+        }
         if isAnimating {
             restartSweepAnimation()
         }
@@ -74,10 +73,9 @@ final class LaunchSweepBarView: NSView {
         let srgb = accentColor.usingColorSpace(.sRGB) ?? Theme.nxWhite
         let edge = srgb.withAlphaComponent(0.0).cgColor
         let core = srgb.withAlphaComponent(0.95).cgColor
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        sweepLayer.colors = [edge, core, core, edge]
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            sweepLayer.colors = [edge, core, core, edge]
+        }
     }
 
     private func restartSweepAnimation() {

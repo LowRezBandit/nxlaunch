@@ -99,45 +99,44 @@ final class FireworksRenderer: ScreensaverRenderer {
     }
 
     func build(bounds: CGRect, palette: ScreensaverPalette) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        clear()
+        CATransaction.withoutActions {
+            clear()
 
-        uiScale = UIScale.factor(for: bounds.size)
-        rootLayer.frame = bounds
-        nightSky.build(in: bounds)
-        rootLayer.addSublayer(nightSky.container)
-        horizonBounceLayer.type = .axial
-        horizonBounceLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
-        horizonBounceLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
-        horizonBounceLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.36)
-        horizonBounceLayer.opacity = 0
-        rootLayer.addSublayer(horizonBounceLayer)
-        activeColors = palette.resolvedColors(minSaturation: 0.70, minBrightness: 0.78)
-        glowCache.rebuild(
-            primary: activeColors.primary,
-            secondary: activeColors.secondary,
-            tertiary: activeColors.tertiary,
-            white: Self.whiteColor
-        )
-        smokeGlowCache.rebuild(
-            primary: activeColors.primary,
-            secondary: activeColors.secondary,
-            tertiary: activeColors.tertiary,
-            white: Self.whiteColor
-        )
-        let w = max(bounds.width, 1280)
-        let h = max(bounds.height, 800)
+            uiScale = UIScale.factor(for: bounds.size)
+            rootLayer.frame = bounds
+            nightSky.build(in: bounds)
+            rootLayer.addSublayer(nightSky.container)
+            horizonBounceLayer.type = .axial
+            horizonBounceLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+            horizonBounceLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+            horizonBounceLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.36)
+            horizonBounceLayer.opacity = 0
+            rootLayer.addSublayer(horizonBounceLayer)
+            activeColors = palette.resolvedColors(minSaturation: 0.70, minBrightness: 0.78)
+            glowCache.rebuild(
+                primary: activeColors.primary,
+                secondary: activeColors.secondary,
+                tertiary: activeColors.tertiary,
+                white: Self.whiteColor
+            )
+            smokeGlowCache.rebuild(
+                primary: activeColors.primary,
+                secondary: activeColors.secondary,
+                tertiary: activeColors.tertiary,
+                white: Self.whiteColor
+            )
+            let w = max(bounds.width, 1280)
+            let h = max(bounds.height, 800)
 
-        // Seed 3 staggered rockets so the sky fills right away.
-        spawnRocket(width: w, height: h, initialYFraction: 0.55)
-        spawnRocket(width: w, height: h, initialYFraction: 0.28)
-        spawnRocket(width: w, height: h, initialYFraction: 0.05)
-        nextLaunchCountdown = 0.45
-        finaleCountdown = Double.random(in: 18 ... 28)
-        elapsed = 0
+            // Seed 3 staggered rockets so the sky fills right away.
+            spawnRocket(width: w, height: h, initialYFraction: 0.55)
+            spawnRocket(width: w, height: h, initialYFraction: 0.28)
+            spawnRocket(width: w, height: h, initialYFraction: 0.05)
+            nextLaunchCountdown = 0.45
+            finaleCountdown = Double.random(in: 18 ... 28)
+            elapsed = 0
 
-        CATransaction.commit()
+        }
     }
 
     func layout(in bounds: CGRect) {

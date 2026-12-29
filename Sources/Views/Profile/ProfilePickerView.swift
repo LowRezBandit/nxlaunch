@@ -245,10 +245,7 @@ final class ProfilePickerView: NSView {
     }
 
     private func rebuildTabs() {
-        for view in tabBar.arrangedSubviews {
-            tabBar.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        tabBar.removeAllArrangedSubviews()
         tabButtons.removeAll()
 
         let titles: [String] = switch mode {
@@ -283,10 +280,7 @@ final class ProfilePickerView: NSView {
     }
 
     private func rebuildGrid() {
-        for view in gridStack.arrangedSubviews {
-            gridStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        gridStack.removeAllArrangedSubviews()
         nameTiles.removeAll()
         avatarTiles.removeAll()
 

@@ -309,14 +309,13 @@ final class AllGamesStageView: NSView {
                 isPaginated: isPaginated,
                 scale: currentScale
             )
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            scrollController.gridContainer.frame = NSRect(origin: .zero, size: metrics.containerSize)
-            for (i, card) in cards.enumerated() where i < metrics.cardFrames.count {
-                card.updateScale(currentScale)
-                card.frame = metrics.cardFrames[i]
+            CATransaction.withoutActions {
+                scrollController.gridContainer.frame = NSRect(origin: .zero, size: metrics.containerSize)
+                for (i, card) in cards.enumerated() where i < metrics.cardFrames.count {
+                    card.updateScale(currentScale)
+                    card.frame = metrics.cardFrames[i]
+                }
             }
-            CATransaction.commit()
             scrollController.updateTrackVisibility(
                 isPaginated: isPaginated,
                 isShelf: false,

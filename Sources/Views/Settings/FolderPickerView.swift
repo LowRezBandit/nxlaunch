@@ -163,21 +163,13 @@ final class FolderPickerView: NSView {
             shortcutURLs.append(url)
         }
 
-        scrollView.wantsLayer = true
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.borderType = .noBorder
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-
-        listContainer.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.configureTVStyle(documentView: listContainer)
         listStack.wantsLayer = true
         listStack.orientation = .vertical
         listStack.spacing = 6
         listStack.alignment = .leading
         listStack.translatesAutoresizingMaskIntoConstraints = false
         listContainer.addSubview(listStack)
-        scrollView.documentView = listContainer
 
         statusLabel.font = .systemFont(ofSize: 14, weight: .medium)
         statusLabel.textColor = NSColor(white: 1.0, alpha: 0.55)
@@ -446,10 +438,7 @@ final class FolderPickerView: NSView {
     }
 
     private func rebuildRows() {
-        for arrangedSubview in listStack.arrangedSubviews {
-            listStack.removeArrangedSubview(arrangedSubview)
-            arrangedSubview.removeFromSuperview()
-        }
+        listStack.removeAllArrangedSubviews()
         rowViews.removeAll()
 
         for (idx, entry) in entries.enumerated() {

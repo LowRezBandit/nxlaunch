@@ -86,14 +86,13 @@ final class WavesRenderer: ScreensaverRenderer {
 
     func layout(in bounds: CGRect) {
         rootLayer.frame = bounds
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for wave in waveNodes {
-            wave.fillLayer.frame = bounds
-            wave.haloLayer.frame = bounds
-            wave.crestLayer.frame = bounds
+        CATransaction.withoutActions {
+            for wave in waveNodes {
+                wave.fillLayer.frame = bounds
+                wave.haloLayer.frame = bounds
+                wave.crestLayer.frame = bounds
+            }
         }
-        CATransaction.commit()
     }
 
     func step(frame: ScreensaverFrameContext) {
@@ -108,34 +107,33 @@ final class WavesRenderer: ScreensaverRenderer {
             pointBuffer.reserveCapacity(capacity)
         }
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for wave in waveNodes {
-            let baseY = height * wave.baseYRatio
-            pointBuffer.removeAll(keepingCapacity: true)
+        CATransaction.withoutActions {
+            for wave in waveNodes {
+                let baseY = height * wave.baseYRatio
+                pointBuffer.removeAll(keepingCapacity: true)
 
-            var x: CGFloat = 0
-            while x <= width + stepX {
-                let sampleX = min(x, width)
-                let primary = sin(sampleX * wave.frequency + t * wave.speed + wave.phase)
-                let harmonic =
-                    0.42 * sin(sampleX * wave.frequency * 1.85 - t * wave.speed * 0.68 + wave.phase * 1.6)
-                let y = baseY + (primary + harmonic) * wave.amplitude
-                pointBuffer.append(CGPoint(x: sampleX, y: y))
-                x += stepX
+                var x: CGFloat = 0
+                while x <= width + stepX {
+                    let sampleX = min(x, width)
+                    let primary = sin(sampleX * wave.frequency + t * wave.speed + wave.phase)
+                    let harmonic =
+                        0.42 * sin(sampleX * wave.frequency * 1.85 - t * wave.speed * 0.68 + wave.phase * 1.6)
+                    let y = baseY + (primary + harmonic) * wave.amplitude
+                    pointBuffer.append(CGPoint(x: sampleX, y: y))
+                    x += stepX
+                }
+
+                let crestPath = Self.smoothPath(through: pointBuffer)
+                let fillPath = crestPath.mutableCopy() ?? CGMutablePath()
+                fillPath.addLine(to: CGPoint(x: width, y: 0))
+                fillPath.addLine(to: CGPoint(x: 0, y: 0))
+                fillPath.closeSubpath()
+
+                wave.crestLayer.path = crestPath
+                wave.haloLayer.path = crestPath
+                wave.fillLayer.path = fillPath
             }
-
-            let crestPath = Self.smoothPath(through: pointBuffer)
-            let fillPath = crestPath.mutableCopy() ?? CGMutablePath()
-            fillPath.addLine(to: CGPoint(x: width, y: 0))
-            fillPath.addLine(to: CGPoint(x: 0, y: 0))
-            fillPath.closeSubpath()
-
-            wave.crestLayer.path = crestPath
-            wave.haloLayer.path = crestPath
-            wave.fillLayer.path = fillPath
         }
-        CATransaction.commit()
     }
 
     private static func smoothPath(through points: [CGPoint]) -> CGPath {
@@ -206,12 +204,11 @@ final class WavesRenderer: ScreensaverRenderer {
                 animateColor(layer: wave.crestLayer, keyPath: "strokeColor", to: crestCG)
             }
 
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            wave.fillLayer.fillColor = fillCG
-            wave.haloLayer.strokeColor = haloCG
-            wave.crestLayer.strokeColor = crestCG
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                wave.fillLayer.fillColor = fillCG
+                wave.haloLayer.strokeColor = haloCG
+                wave.crestLayer.strokeColor = crestCG
+            }
         }
     }
 

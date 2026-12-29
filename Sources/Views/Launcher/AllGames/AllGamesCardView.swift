@@ -111,35 +111,34 @@ final class AllGamesCardView: NSView, HoverResettable {
         let outerRadius = imageRadius + inset
         let diag = ceil(iconSize * 1.45)
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
-        cardBox.layer?.cornerRadius = outerRadius
-        innerTile.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
-        innerTile.layer?.cornerRadius = imageRadius
-        let collagePad = floor(imageSize * 0.12)
-        let collageGap = max(round(4 * scale), floor(imageSize * 0.06))
-        let slotSize = max(round(12 * scale), floor((imageSize - collagePad * 2 - collageGap) / 2))
-        let slotRadius = slotSize * 0.22
-        let gridOriginX = floor((imageSize - (slotSize * 2 + collageGap)) / 2)
-        let gridOriginY = floor((imageSize - (slotSize * 2 + collageGap)) / 2)
-        for (index, slot) in collageSlots.enumerated() {
-            let col = index % 2
-            let row = 1 - (index / 2)
-            let slotX = gridOriginX + CGFloat(col) * (slotSize + collageGap)
-            let slotY = gridOriginY + CGFloat(row) * (slotSize + collageGap)
-            slot.frame = NSRect(x: slotX, y: slotY, width: slotSize, height: slotSize)
-            slot.layer?.cornerRadius = slotRadius
+        CATransaction.withoutActions {
+            cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
+            cardBox.layer?.cornerRadius = outerRadius
+            innerTile.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
+            innerTile.layer?.cornerRadius = imageRadius
+            let collagePad = floor(imageSize * 0.12)
+            let collageGap = max(round(4 * scale), floor(imageSize * 0.06))
+            let slotSize = max(round(12 * scale), floor((imageSize - collagePad * 2 - collageGap) / 2))
+            let slotRadius = slotSize * 0.22
+            let gridOriginX = floor((imageSize - (slotSize * 2 + collageGap)) / 2)
+            let gridOriginY = floor((imageSize - (slotSize * 2 + collageGap)) / 2)
+            for (index, slot) in collageSlots.enumerated() {
+                let col = index % 2
+                let row = 1 - (index / 2)
+                let slotX = gridOriginX + CGFloat(col) * (slotSize + collageGap)
+                let slotY = gridOriginY + CGFloat(row) * (slotSize + collageGap)
+                slot.frame = NSRect(x: slotX, y: slotY, width: slotSize, height: slotSize)
+                slot.layer?.cornerRadius = slotRadius
+            }
+            borderContainerLayer.frame = cardBox.bounds
+            borderMaskLayer.frame = cardBox.bounds
+            innerTile.layer?.borderWidth = max(1, round(scale))
+            iconView.symbolConfiguration = .init(pointSize: round(38 * scale), weight: .medium)
+            borderMaskLayer.borderWidth = borderWidth
+            borderMaskLayer.cornerRadius = outerRadius
+            borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
+            borderGradientLayer.position = CGPoint(x: cardBox.bounds.midX, y: cardBox.bounds.midY)
         }
-        borderContainerLayer.frame = cardBox.bounds
-        borderMaskLayer.frame = cardBox.bounds
-        innerTile.layer?.borderWidth = max(1, round(scale))
-        iconView.symbolConfiguration = .init(pointSize: round(38 * scale), weight: .medium)
-        borderMaskLayer.borderWidth = borderWidth
-        borderMaskLayer.cornerRadius = outerRadius
-        borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
-        borderGradientLayer.position = CGPoint(x: cardBox.bounds.midX, y: cardBox.bounds.midY)
-        CATransaction.commit()
 
         applySelectionTransform(animated: false)
     }
@@ -274,20 +273,19 @@ final class AllGamesCardView: NSView, HoverResettable {
         let deepStep = highlight.withBrightnessFactor(0.48)
         let size = cardBox.bounds.size
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        borderGradientLayer.colors = [
-            highlight.cgColor,
-            midStep.cgColor,
-            deepStep.cgColor,
-            midStep.cgColor,
-            highlight.cgColor,
-            midStep.cgColor,
-            deepStep.cgColor,
-            midStep.cgColor,
-            highlight.cgColor,
-        ]
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            borderGradientLayer.colors = [
+                highlight.cgColor,
+                midStep.cgColor,
+                deepStep.cgColor,
+                midStep.cgColor,
+                highlight.cgColor,
+                midStep.cgColor,
+                deepStep.cgColor,
+                midStep.cgColor,
+                highlight.cgColor,
+            ]
+        }
 
         let transform = CGAffineTransform(
             translationX: size.width * (1 - scale) / 2,

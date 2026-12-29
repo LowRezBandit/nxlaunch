@@ -246,10 +246,7 @@ final class HeroDetailsView: NSView {
     }
 
     private func rebuildChips(_ texts: [String]) {
-        for view in chipsStack.arrangedSubviews {
-            chipsStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        chipsStack.removeAllArrangedSubviews()
         for text in texts {
             chipsStack.addArrangedSubview(HeroChipBuilder.makeChip(text, scale: currentScale))
         }
@@ -257,10 +254,7 @@ final class HeroDetailsView: NSView {
     }
 
     private func rebuildStatChips(_ items: [(symbol: String, text: String)]) {
-        for view in statsStack.arrangedSubviews {
-            statsStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        statsStack.removeAllArrangedSubviews()
         for item in items {
             statsStack.addArrangedSubview(
                 HeroChipBuilder.makeStatChip(symbol: item.symbol, text: item.text, scale: currentScale)

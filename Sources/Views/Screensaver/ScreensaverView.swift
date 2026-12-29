@@ -117,12 +117,11 @@ final class ScreensaverView: NSView {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        auraLayer.frame = bounds
-        activeRenderer?.layout(in: bounds)
-        spotlightStage.layout(in: bounds, style: currentStyle, auraLayer: auraLayer)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            auraLayer.frame = bounds
+            activeRenderer?.layout(in: bounds)
+            spotlightStage.layout(in: bounds, style: currentStyle, auraLayer: auraLayer)
+        }
         hudView.updateLayout(for: bounds.size)
     }
 
@@ -171,24 +170,23 @@ final class ScreensaverView: NSView {
         }
         activeRenderer = renderer
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.insertSublayer(renderer.rootLayer, below: spotlightStage.container)
-        renderer.layout(in: bounds)
-        spotlightStage.layout(in: bounds, style: activeStyle, auraLayer: auraLayer)
-        spotlightStage.container.setAffineTransform(.identity)
-        renderer.build(
-            in: ScreensaverRenderContext(
-                bounds: bounds,
-                items: items,
-                resolvedIcons: resolvedIcons,
-                spotlightItem: currentSpotlightItem ?? items.first,
-                palette: currentPalette(for: currentSpotlightIndex),
-                allowNetwork: allowNetwork,
-                spotlightStage: spotlightStage
+        CATransaction.withoutActions {
+            layer?.insertSublayer(renderer.rootLayer, below: spotlightStage.container)
+            renderer.layout(in: bounds)
+            spotlightStage.layout(in: bounds, style: activeStyle, auraLayer: auraLayer)
+            spotlightStage.container.setAffineTransform(.identity)
+            renderer.build(
+                in: ScreensaverRenderContext(
+                    bounds: bounds,
+                    items: items,
+                    resolvedIcons: resolvedIcons,
+                    spotlightItem: currentSpotlightItem ?? items.first,
+                    palette: currentPalette(for: currentSpotlightIndex),
+                    allowNetwork: allowNetwork,
+                    spotlightStage: spotlightStage
+                )
             )
-        )
-        CATransaction.commit()
+        }
 
         spotlightOrder = Array(items.indices).shuffled()
         spotlightCursor = 0
@@ -237,15 +235,14 @@ final class ScreensaverView: NSView {
     }
 
     private func cleanupAfterStop() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        activeRenderer?.clear()
-        activeRenderer?.rootLayer.removeFromSuperlayer()
-        activeRenderer = nil
-        spotlightStage.cleanupTransition()
-        spotlightStage.container.opacity = 0
-        metadataLoader.reset()
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            activeRenderer?.clear()
+            activeRenderer?.rootLayer.removeFromSuperlayer()
+            activeRenderer = nil
+            spotlightStage.cleanupTransition()
+            spotlightStage.container.opacity = 0
+            metadataLoader.reset()
+        }
 
         isHidden = true
         alphaValue = 0
@@ -309,11 +306,10 @@ final class ScreensaverView: NSView {
             currentSpotlightIndex = nil
             hudView.setEmptyTitle()
             if currentStyle == .iconBounce {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                spotlightStage.setContents(icon: NSApplication.shared.applicationIconImage, accent: Theme.nxWhite)
-                spotlightStage.container.opacity = 1.0
-                CATransaction.commit()
+                CATransaction.withoutActions {
+                    spotlightStage.setContents(icon: NSApplication.shared.applicationIconImage, accent: Theme.nxWhite)
+                    spotlightStage.container.opacity = 1.0
+                }
             } else {
                 spotlightStage.container.opacity = 0
             }
@@ -392,10 +388,9 @@ final class ScreensaverView: NSView {
             anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             auraLayer.add(anim, forKey: "auraColors")
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        auraLayer.colors = newColors
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            auraLayer.colors = newColors
+        }
     }
 
     @objc private func stepAnimation(_ link: CADisplayLink) {
@@ -451,21 +446,20 @@ final class ScreensaverView: NSView {
                 if let tertiary {
                     resolvedTertiary[idx] = tertiary
                 }
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                activeRenderer?.updateIcon(index: idx, image: image)
-                if currentSpotlightIndex == idx {
-                    let palette = ScreensaverPalette(
-                        primary: primary ?? Theme.nxWhite,
-                        secondary: secondary,
-                        tertiary: tertiary
-                    )
-                    spotlightStage.setContents(icon: image, accent: palette.primary)
-                    currentPaletteState = palette
-                    updateAura(color: palette.primary, animated: true)
-                    activeRenderer?.updatePalette(palette, item: items[idx], animated: true)
+                CATransaction.withoutActions {
+                    self.activeRenderer?.updateIcon(index: idx, image: image)
+                    if self.currentSpotlightIndex == idx {
+                        let palette = ScreensaverPalette(
+                            primary: primary ?? Theme.nxWhite,
+                            secondary: secondary,
+                            tertiary: tertiary
+                        )
+                        self.spotlightStage.setContents(icon: image, accent: palette.primary)
+                        self.currentPaletteState = palette
+                        self.updateAura(color: palette.primary, animated: true)
+                        self.activeRenderer?.updatePalette(palette, item: self.items[idx], animated: true)
+                    }
                 }
-                CATransaction.commit()
             }
         )
     }

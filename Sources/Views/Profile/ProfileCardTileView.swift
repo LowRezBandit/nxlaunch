@@ -210,11 +210,10 @@ final class ProfileCardTileView: NSView, HoverResettable {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.transform = centeredScaleTransform(targetScale)
-        layer?.updateRoundedShadowPath()
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            layer?.transform = centeredScaleTransform(targetScale)
+            layer?.updateRoundedShadowPath()
+        }
     }
 
     private var targetScale: CGFloat {

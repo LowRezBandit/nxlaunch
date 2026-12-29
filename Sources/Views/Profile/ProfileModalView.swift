@@ -589,10 +589,7 @@ final class ProfileModalView: NSView {
     }
 
     private func rebuildSwitcherCards() {
-        for view in cardsRow.arrangedSubviews {
-            cardsRow.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        cardsRow.removeAllArrangedSubviews()
         cardTiles.removeAll()
         guard let store else { return }
 

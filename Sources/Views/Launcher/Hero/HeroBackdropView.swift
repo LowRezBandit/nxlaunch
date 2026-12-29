@@ -70,16 +70,15 @@ final class HeroBackdropView: NSView {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let overscanBounds = bounds.insetBy(dx: -2, dy: -2)
-        containerLayer.frame = overscanBounds
-        let containerBounds = containerLayer.bounds
-        backdropA.frame = containerBounds
-        backdropB.frame = containerBounds
-        scrimLayer.frame = containerBounds
-        leftScrimLayer.frame = containerBounds
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            let overscanBounds = bounds.insetBy(dx: -2, dy: -2)
+            containerLayer.frame = overscanBounds
+            let containerBounds = containerLayer.bounds
+            backdropA.frame = containerBounds
+            backdropB.frame = containerBounds
+            scrimLayer.frame = containerBounds
+            leftScrimLayer.frame = containerBounds
+        }
     }
 
     func setVisible(
@@ -98,29 +97,28 @@ final class HeroBackdropView: NSView {
             activeIndex = nextIndex
             let containerWasHidden = containerLayer.opacity <= 0.01
 
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let resolvedCGImage: CGImage?
-            if let cached = cgImageCache.object(forKey: image) {
-                resolvedCGImage = cached
-            } else if let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                cgImageCache.setObject(cg, forKey: image)
-                resolvedCGImage = cg
-            } else {
-                resolvedCGImage = nil
+            CATransaction.withoutActions {
+                let resolvedCGImage: CGImage?
+                if let cached = cgImageCache.object(forKey: image) {
+                    resolvedCGImage = cached
+                } else if let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    cgImageCache.setObject(cg, forKey: image)
+                    resolvedCGImage = cg
+                } else {
+                    resolvedCGImage = nil
+                }
+                nextLayer.contents = resolvedCGImage ?? image
+                if containerWasHidden {
+                    // Fade the container as a single group so the scrims are already at full strength
+                    containerLayer.allowsGroupOpacity = animated
+                    nextLayer.opacity = 1.0
+                    prevLayer.opacity = 0.0
+                    prevLayer.removeAnimation(forKey: "heroDrift")
+                    prevLayer.contents = nil
+                } else {
+                    nextLayer.opacity = animated ? 0.0 : 1.0
+                }
             }
-            nextLayer.contents = resolvedCGImage ?? image
-            if containerWasHidden {
-                // Fade the container as a single group so the scrims are already at full strength
-                containerLayer.allowsGroupOpacity = animated
-                nextLayer.opacity = 1.0
-                prevLayer.opacity = 0.0
-                prevLayer.removeAnimation(forKey: "heroDrift")
-                prevLayer.contents = nil
-            } else {
-                nextLayer.opacity = animated ? 0.0 : 1.0
-            }
-            CATransaction.commit()
 
             // Ensure incoming layer sits above outgoing layer for clean dissolve
             containerLayer.insertSublayer(nextLayer, below: scrimLayer)
@@ -166,10 +164,9 @@ final class HeroBackdropView: NSView {
                 self.leftScrimLayer.opacity = scrimOpacity
             }
             if animated {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                apply()
-                CATransaction.commit()
+                CATransaction.withoutActions {
+                    apply()
+                }
 
                 containerLayer.animateKeyPath("opacity", from: fromContainerOpacity, to: Float(1.0), duration: duration, timing: timing)
                 nextLayer.animateKeyPath("opacity", from: fromNextOpacity, to: Float(1.0), duration: duration, timing: timing)
@@ -192,10 +189,9 @@ final class HeroBackdropView: NSView {
                 }
                 CATransaction.commit()
             } else {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                apply()
-                CATransaction.commit()
+                CATransaction.withoutActions {
+                    apply()
+                }
                 prevLayer.removeAnimation(forKey: "heroDrift")
                 prevLayer.contents = nil
             }
@@ -216,19 +212,17 @@ final class HeroBackdropView: NSView {
                 CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0))
                 CATransaction.setCompletionBlock { [weak self] in
                     guard let self, containerLayer.opacity == 0 else { return }
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    clearBackdropLayers()
-                    CATransaction.commit()
+                    CATransaction.withoutActions {
+                        clearBackdropLayers()
+                    }
                 }
                 containerLayer.opacity = 0.0
                 CATransaction.commit()
             } else {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                containerLayer.opacity = 0.0
-                clearBackdropLayers()
-                CATransaction.commit()
+                CATransaction.withoutActions {
+                    containerLayer.opacity = 0.0
+                    clearBackdropLayers()
+                }
             }
         }
     }

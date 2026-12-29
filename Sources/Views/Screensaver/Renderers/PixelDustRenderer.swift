@@ -166,11 +166,10 @@ final class PixelDustRenderer: ScreensaverRenderer {
                 }
             }
 
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            node.layer.backgroundColor = targetCG
-            node.glowLayer?.contents = targetGlow
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                node.layer.backgroundColor = targetCG
+                node.glowLayer?.contents = targetGlow
+            }
         }
     }
 

@@ -108,11 +108,10 @@ final class ModalCardOverlayView: NSView {
         let startOpacity = layer.presentation()?.opacity ?? layer.opacity
         let startTransform = layer.presentation()?.transform ?? layer.transform
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.opacity = targetOpacity
-        layer.transform = targetTransform
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            layer.opacity = targetOpacity
+            layer.transform = targetTransform
+        }
 
         let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
         layer.animateKeyPath(

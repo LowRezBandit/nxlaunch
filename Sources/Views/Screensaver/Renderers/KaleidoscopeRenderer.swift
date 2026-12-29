@@ -184,12 +184,11 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
             fadeIn.duration = 0.65
             fadeIn.timingFunction = CAMediaTimingFunction(name: .easeIn)
 
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            build(bounds: bounds, seedTitle: seedTitle, primary: primary, secondary: secondary, tertiary: tertiary)
-            mandalaContainer.opacity = 1.0
-            mandalaContainer.add(fadeIn, forKey: "kaleidoscopeMorphFade")
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                self.build(bounds: bounds, seedTitle: seedTitle, primary: primary, secondary: secondary, tertiary: tertiary)
+                self.mandalaContainer.opacity = 1.0
+                self.mandalaContainer.add(fadeIn, forKey: "kaleidoscopeMorphFade")
+            }
         }
         mandalaContainer.opacity = 0.0
         mandalaContainer.add(fadeOut, forKey: "kaleidoscopeMorphFade")
@@ -203,33 +202,32 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
         let minDim = min(w, h)
         let center = CGPoint(x: minDim * 0.5, y: minDim * 0.5)
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        nightSky.layout(in: bounds)
-        mandalaContainer.bounds = CGRect(x: 0, y: 0, width: minDim, height: minDim)
-        // Slightly offset right so the left-side clock and HUD remain unobstructed
-        mandalaContainer.position = CGPoint(x: w * 0.60, y: h * 0.50)
+        CATransaction.withoutActions {
+            nightSky.layout(in: bounds)
+            mandalaContainer.bounds = CGRect(x: 0, y: 0, width: minDim, height: minDim)
+            // Slightly offset right so the left-side clock and HUD remain unobstructed
+            mandalaContainer.position = CGPoint(x: w * 0.60, y: h * 0.50)
 
-        let glowSide = minDim * 0.36
-        coreGlowLayer.bounds = CGRect(x: 0, y: 0, width: glowSide, height: glowSide)
-        coreGlowLayer.position = center
+            let glowSide = minDim * 0.36
+            coreGlowLayer.bounds = CGRect(x: 0, y: 0, width: glowSide, height: glowSide)
+            coreGlowLayer.position = center
 
-        if let core = coreLayer {
-            let coreRadius = minDim * 0.065
-            core.bounds = CGRect(
-                x: -coreRadius, y: -coreRadius, width: coreRadius * 2, height: coreRadius * 2
-            )
-            core.position = center
+            if let core = coreLayer {
+                let coreRadius = minDim * 0.065
+                core.bounds = CGRect(
+                    x: -coreRadius, y: -coreRadius, width: coreRadius * 2, height: coreRadius * 2
+                )
+                core.position = center
+            }
+
+            for ring in rings {
+                ring.replicator.bounds = mandalaContainer.bounds
+                ring.replicator.position = center
+                ring.shardLayer.frame = mandalaContainer.bounds
+                ring.accentShardLayer.frame = mandalaContainer.bounds
+                ring.arcLayer.frame = mandalaContainer.bounds
+            }
         }
-
-        for ring in rings {
-            ring.replicator.bounds = mandalaContainer.bounds
-            ring.replicator.position = center
-            ring.shardLayer.frame = mandalaContainer.bounds
-            ring.accentShardLayer.frame = mandalaContainer.bounds
-            ring.arcLayer.frame = mandalaContainer.bounds
-        }
-        CATransaction.commit()
     }
 
     func updatePalette(_ palette: ScreensaverPalette, item: ScreensaverGameItem?, animated: Bool) {
@@ -282,11 +280,10 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
                 animateShapeColor(layer: core, keyPath: "fillColor", to: coreFill)
                 animateShapeColor(layer: core, keyPath: "strokeColor", to: coreStroke)
             }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            core.fillColor = coreFill
-            core.strokeColor = coreStroke
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                core.fillColor = coreFill
+                core.strokeColor = coreStroke
+            }
         }
 
         for (idx, ring) in rings.enumerated() {
@@ -306,14 +303,13 @@ final class KaleidoscopeRenderer: ScreensaverRenderer {
                 animateShapeColor(layer: ring.arcLayer, keyPath: "strokeColor", to: arcStroke)
             }
 
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            ring.shardLayer.fillColor = shardFill
-            ring.shardLayer.strokeColor = shardStroke
-            ring.accentShardLayer.fillColor = accentFill
-            ring.accentShardLayer.strokeColor = accentStroke
-            ring.arcLayer.strokeColor = arcStroke
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                ring.shardLayer.fillColor = shardFill
+                ring.shardLayer.strokeColor = shardStroke
+                ring.accentShardLayer.fillColor = accentFill
+                ring.accentShardLayer.strokeColor = accentStroke
+                ring.arcLayer.strokeColor = arcStroke
+            }
         }
     }
 

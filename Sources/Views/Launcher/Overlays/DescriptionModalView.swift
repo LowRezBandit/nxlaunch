@@ -72,13 +72,7 @@ final class DescriptionModalView: NSView {
         }
         card.addSubview(closeButton)
 
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = false
-        scrollView.hasHorizontalScroller = false
-        scrollView.borderType = .noBorder
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        docView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.documentView = docView
+        scrollView.configureTVStyle(documentView: docView)
         card.addSubview(scrollView)
 
         bodyLabel.lineBreakMode = .byWordWrapping

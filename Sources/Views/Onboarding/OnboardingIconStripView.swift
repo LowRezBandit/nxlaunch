@@ -223,10 +223,7 @@ final class OnboardingIconStripView: NSView {
     }
 
     private func clearStack() {
-        for subview in iconsStack.arrangedSubviews {
-            iconsStack.removeArrangedSubview(subview)
-            subview.removeFromSuperview()
-        }
+        iconsStack.removeAllArrangedSubviews()
     }
 
     private func makeOverflowBadge(count: Int) -> NSView {

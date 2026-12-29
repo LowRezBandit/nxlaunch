@@ -72,20 +72,19 @@ enum GameCardAnimator {
             transform: nil
         )
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        targets.borderGradientLayer.colors = [
-            highlight.cgColor,
-            midStep.cgColor,
-            deepStep.cgColor,
-            midStep.cgColor,
-            highlight.cgColor,
-            midStep.cgColor,
-            deepStep.cgColor,
-            midStep.cgColor,
-            highlight.cgColor,
-        ]
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            targets.borderGradientLayer.colors = [
+                highlight.cgColor,
+                midStep.cgColor,
+                deepStep.cgColor,
+                midStep.cgColor,
+                highlight.cgColor,
+                midStep.cgColor,
+                deepStep.cgColor,
+                midStep.cgColor,
+                highlight.cgColor,
+            ]
+        }
 
         let targetTransform = CGAffineTransform(
             translationX: size.width * (1 - scale) / 2,
@@ -114,10 +113,9 @@ enum GameCardAnimator {
             let fromShadowColor = targets.cardLayer?.presentation()?.shadowColor ?? targets.cardLayer?.shadowColor
             let fromShadowOpacity = targets.cardLayer?.presentation()?.shadowOpacity ?? targets.cardLayer?.shadowOpacity
 
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            apply()
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                apply()
+            }
 
             if let cardBoxLayer = targets.cardBoxLayer {
                 let fromTransform = cardBoxLayer.presentation()?.transform ?? cardBoxLayer.transform
@@ -163,10 +161,9 @@ enum GameCardAnimator {
                 }
             }
         } else {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            apply()
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                apply()
+            }
         }
 
         targets.cardLayer?.removeAnimation(forKey: "glowPulse")

@@ -149,15 +149,14 @@ final class ProfileStartupView: NSView {
             rebuildHints()
         }
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        var perspective = CATransform3DIdentity
-        perspective.m34 = -1.0 / (1200.0 * UIScale.factor(for: bounds.size))
-        mosaicContainer.sublayerTransform = perspective
-        mosaicContainer.frame = bounds
-        scrimLayer.frame = bounds
-        bottomAccentLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.32)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            var perspective = CATransform3DIdentity
+            perspective.m34 = -1.0 / (1200.0 * UIScale.factor(for: bounds.size))
+            mosaicContainer.sublayerTransform = perspective
+            mosaicContainer.frame = bounds
+            scrimLayer.frame = bounds
+            bottomAccentLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.32)
+        }
         if !loadedIconImages.isEmpty, !hasBuiltBackdrop {
             buildMosaicWall(images: loadedIconImages)
         }
@@ -339,13 +338,12 @@ final class ProfileStartupView: NSView {
     }
 
     private func clearBackdrop() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        wallLayer.removeAllAnimations()
-        mosaicContainer.removeAllAnimations()
-        wallLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
-        mosaicContainer.opacity = 0
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            wallLayer.removeAllAnimations()
+            mosaicContainer.removeAllAnimations()
+            wallLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
+            mosaicContainer.opacity = 0
+        }
         loadedIconImages.removeAll()
         hasBuiltBackdrop = false
     }
@@ -431,10 +429,7 @@ final class ProfileStartupView: NSView {
     }
 
     private func clearCards() {
-        for view in cardsRow.arrangedSubviews {
-            cardsRow.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        cardsRow.removeAllArrangedSubviews()
         cardTiles.removeAll()
     }
 

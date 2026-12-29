@@ -50,15 +50,13 @@ final class LauncherAmbientBackground: CAGradientLayer {
             anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
             anim.fillMode = .backwards
             add(anim, forKey: "colors")
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            apply()
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                apply()
+            }
         } else {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            apply()
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                apply()
+            }
         }
     }
 

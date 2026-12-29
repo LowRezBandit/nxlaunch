@@ -235,11 +235,10 @@ final class AllGamesTransitionCoordinator {
         timing: CAMediaTimingFunction
     ) {
         guard let layer else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.opacity = toOpacity
-        layer.transform = toTransform
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            layer.opacity = toOpacity
+            layer.transform = toTransform
+        }
 
         let transformAnim = CABasicAnimation(keyPath: "transform")
         transformAnim.fromValue = NSValue(caTransform3D: fromTransform)

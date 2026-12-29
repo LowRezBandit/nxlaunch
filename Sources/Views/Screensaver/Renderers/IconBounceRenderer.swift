@@ -35,27 +35,26 @@ final class IconBounceRenderer: ScreensaverRenderer {
     }
 
     func build(in context: ScreensaverRenderContext) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        clear()
+        CATransaction.withoutActions {
+            clear()
 
-        bounceCount = 0
-        let speedX: CGFloat = Bool.random() ? 210 : -210
-        let speedY: CGFloat = Bool.random() ? 155 : -155
-        velocity = CGPoint(x: speedX, y: speedY)
+            bounceCount = 0
+            let speedX: CGFloat = Bool.random() ? 210 : -210
+            let speedY: CGFloat = Bool.random() ? 155 : -155
+            velocity = CGPoint(x: speedX, y: speedY)
 
-        buildAuraBlobs()
-        buildDotGrid()
-        buildVignette()
-        buildEdgeBloom()
+            buildAuraBlobs()
+            buildDotGrid()
+            buildVignette()
+            buildEdgeBloom()
 
-        let bounds = context.bounds
-        let w = max(bounds.width, 640)
-        let h = max(bounds.height, 480)
-        layout(in: CGRect(x: 0, y: 0, width: w, height: h))
-        updatePalette(context.palette, item: context.spotlightItem, animated: false)
-        context.spotlightStage.container.position = CGPoint(x: w * 0.5, y: h * 0.5)
-        CATransaction.commit()
+            let bounds = context.bounds
+            let w = max(bounds.width, 640)
+            let h = max(bounds.height, 480)
+            layout(in: CGRect(x: 0, y: 0, width: w, height: h))
+            updatePalette(context.palette, item: context.spotlightItem, animated: false)
+            context.spotlightStage.container.position = CGPoint(x: w * 0.5, y: h * 0.5)
+        }
     }
 
     func layout(in bounds: CGRect) {
@@ -143,10 +142,9 @@ final class IconBounceRenderer: ScreensaverRenderer {
             contactY = frame.height
         }
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        frame.spotlightStage.container.position = pos
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            frame.spotlightStage.container.position = pos
+        }
 
         if bouncedX || bouncedY {
             triggerEdgeBloom(
@@ -184,10 +182,9 @@ final class IconBounceRenderer: ScreensaverRenderer {
                     timing: CAMediaTimingFunction(name: .easeInEaseOut)
                 )
             }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            blob.layer.colors = target
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                blob.layer.colors = target
+            }
         }
     }
 
@@ -267,17 +264,16 @@ final class IconBounceRenderer: ScreensaverRenderer {
         let duration: CFTimeInterval = isCornerHit ? 1.1 : 0.85
 
         edgeBloomLayer.removeAllAnimations()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        edgeBloomLayer.colors = [
-            currentAccent.withAlphaComponent(0.45).cgColor,
-            currentAccent.withAlphaComponent(0.16).cgColor,
-            NSColor.clear.cgColor,
-        ]
-        edgeBloomLayer.position = point
-        edgeBloomLayer.opacity = 0
-        edgeBloomLayer.transform = CATransform3DIdentity
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            edgeBloomLayer.colors = [
+                currentAccent.withAlphaComponent(0.45).cgColor,
+                currentAccent.withAlphaComponent(0.16).cgColor,
+                NSColor.clear.cgColor,
+            ]
+            edgeBloomLayer.position = point
+            edgeBloomLayer.opacity = 0
+            edgeBloomLayer.transform = CATransform3DIdentity
+        }
 
         edgeBloomLayer.animateKeyPath(
             "opacity",

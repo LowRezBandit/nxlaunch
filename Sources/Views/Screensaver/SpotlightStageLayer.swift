@@ -112,11 +112,10 @@ final class SpotlightStageLayer {
             transitionAnimator.run(transition, on: self, icon: icon, accent: accent, isActive: isActive)
         } else {
             cleanupTransition()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            setContents(icon: icon, accent: accent)
-            container.opacity = 1.0
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                setContents(icon: icon, accent: accent)
+                container.opacity = 1.0
+            }
         }
     }
 

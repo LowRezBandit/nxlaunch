@@ -516,10 +516,7 @@ final class OnboardingView: NSView {
                     : NSColor(white: 1.0, alpha: 0.22).cgColor
         }
 
-        for arrangedSubview in contentStack.arrangedSubviews {
-            contentStack.removeArrangedSubview(arrangedSubview)
-            arrangedSubview.removeFromSuperview()
-        }
+        contentStack.removeAllArrangedSubviews()
         rowViews.removeAll()
 
         switch step {

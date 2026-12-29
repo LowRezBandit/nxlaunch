@@ -186,43 +186,42 @@ final class GameCardView: NSView, HoverResettable {
         // Oversize by sqrt(2) so 360-degree rotation never exposes corners
         let diag = ceil(iconSize * 1.45)
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        titleLabel.font = .systemFont(ofSize: fontSize, weight: .semibold)
-        cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
-        cardBox.layer?.cornerRadius = outerRadius
-        imageView.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
-        imageView.layer?.cornerRadius = imageRadius
-        borderContainerLayer.frame = cardBox.bounds
-        borderMaskLayer.frame = cardBox.bounds
-        borderMaskLayer.borderWidth = borderWidth
-        borderMaskLayer.cornerRadius = outerRadius
-        borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
-        borderGradientLayer.position = CGPoint(x: cardBox.bounds.midX, y: cardBox.bounds.midY)
-        titleClipView.isHidden = heroZoom
-        titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
-        let imgFrame = imageView.frame
-        let badgeFontSize = min(round(20 * scale), max(round(10.5 * scale), round(iconSize * 0.062)))
-        let dotSize = max(round(7 * scale), round(badgeFontSize * 0.65))
-        let badgeHPad = max(round(8 * scale), round(badgeFontSize * 0.85))
-        activeBadgeLabel.font = .systemFont(ofSize: badgeFontSize, weight: .bold)
-        activeBadgeStack.spacing = max(round(5 * scale), round(badgeFontSize * 0.45))
-        activeBadgeDotWidthConstraint?.constant = dotSize
-        activeBadgeDotHeightConstraint?.constant = dotSize
-        activeBadgeDot.layer?.cornerRadius = dotSize / 2
-        activeBadgeLeadingConstraint?.constant = badgeHPad
-        activeBadgeTrailingConstraint?.constant = -badgeHPad
-        let badgeH = ceil(badgeFontSize * 1.35) + max(round(8 * scale), round(badgeFontSize * 0.65))
-        let contentW = ceil(activeBadgeStack.fittingSize.width)
-        let badgeW = min(max(0, imgFrame.width - 16 * scale), contentW + badgeHPad * 2)
-        activeBadge.layer?.cornerRadius = badgeH / 2
-        activeBadge.frame = NSRect(
-            x: floor(imgFrame.midX - badgeW / 2),
-            y: imgFrame.minY + max(round(8 * scale), round(iconSize * 0.05)),
-            width: badgeW,
-            height: badgeH
-        )
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            titleLabel.font = .systemFont(ofSize: fontSize, weight: .semibold)
+            cardBox.frame = NSRect(x: boxX, y: boxY, width: iconSize, height: iconSize)
+            cardBox.layer?.cornerRadius = outerRadius
+            imageView.frame = cardBox.bounds.insetBy(dx: inset, dy: inset)
+            imageView.layer?.cornerRadius = imageRadius
+            borderContainerLayer.frame = cardBox.bounds
+            borderMaskLayer.frame = cardBox.bounds
+            borderMaskLayer.borderWidth = borderWidth
+            borderMaskLayer.cornerRadius = outerRadius
+            borderGradientLayer.bounds = CGRect(x: 0, y: 0, width: diag, height: diag)
+            borderGradientLayer.position = CGPoint(x: cardBox.bounds.midX, y: cardBox.bounds.midY)
+            titleClipView.isHidden = heroZoom
+            titleClipView.frame = NSRect(x: 4, y: 0, width: max(0, bounds.width - 8), height: titleH)
+            let imgFrame = imageView.frame
+            let badgeFontSize = min(round(20 * scale), max(round(10.5 * scale), round(iconSize * 0.062)))
+            let dotSize = max(round(7 * scale), round(badgeFontSize * 0.65))
+            let badgeHPad = max(round(8 * scale), round(badgeFontSize * 0.85))
+            activeBadgeLabel.font = .systemFont(ofSize: badgeFontSize, weight: .bold)
+            activeBadgeStack.spacing = max(round(5 * scale), round(badgeFontSize * 0.45))
+            activeBadgeDotWidthConstraint?.constant = dotSize
+            activeBadgeDotHeightConstraint?.constant = dotSize
+            activeBadgeDot.layer?.cornerRadius = dotSize / 2
+            activeBadgeLeadingConstraint?.constant = badgeHPad
+            activeBadgeTrailingConstraint?.constant = -badgeHPad
+            let badgeH = ceil(badgeFontSize * 1.35) + max(round(8 * scale), round(badgeFontSize * 0.65))
+            let contentW = ceil(activeBadgeStack.fittingSize.width)
+            let badgeW = min(max(0, imgFrame.width - 16 * scale), contentW + badgeHPad * 2)
+            activeBadge.layer?.cornerRadius = badgeH / 2
+            activeBadge.frame = NSRect(
+                x: floor(imgFrame.midX - badgeW / 2),
+                y: imgFrame.minY + max(round(8 * scale), round(iconSize * 0.05)),
+                width: badgeW,
+                height: badgeH
+            )
+        }
 
         TitleMarqueeAnimator.update(label: titleLabel, clipView: titleClipView, isSelected: isSelected)
         applySelectionTransform(animated: false)

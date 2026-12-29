@@ -56,15 +56,14 @@ extension CALayer {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let rawRadius = radius ?? cornerRadius
         let clamped = min(rawRadius, min(bounds.width, bounds.height) * 0.5)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shadowPath = CGPath(
-            roundedRect: bounds,
-            cornerWidth: clamped,
-            cornerHeight: clamped,
-            transform: nil
-        )
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            shadowPath = CGPath(
+                roundedRect: bounds,
+                cornerWidth: clamped,
+                cornerHeight: clamped,
+                transform: nil
+            )
+        }
     }
 }
 

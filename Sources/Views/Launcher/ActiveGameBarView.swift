@@ -283,10 +283,9 @@ final class ActiveGameBarView: NSView {
             let timing = CAMediaTimingFunction(name: .easeIn)
             let targetTransform = CATransform3DMakeTranslation(0, 10 * currentScale, 0)
             layer?.removeAnimation(forKey: "transform")
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer?.transform = targetTransform
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                layer?.transform = targetTransform
+            }
             layer?.animateKeyPath(
                 "transform",
                 from: NSValue(caTransform3D: CATransform3DIdentity),
@@ -305,10 +304,9 @@ final class ActiveGameBarView: NSView {
                     self.isHidden = true
                     self.titleLabel.stringValue = ""
                     self.iconView.image = nil
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    self.layer?.transform = CATransform3DIdentity
-                    CATransaction.commit()
+                    CATransaction.withoutActions {
+                        self.layer?.transform = CATransform3DIdentity
+                    }
                 }
             }
             return
@@ -317,10 +315,9 @@ final class ActiveGameBarView: NSView {
         hasActiveGame = true
         transitionToken = UUID()
         layer?.removeAnimation(forKey: "transform")
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.transform = CATransform3DIdentity
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            layer?.transform = CATransform3DIdentity
+        }
 
         statusLabel.stringValue = isPaused ? "PAUSED" : "RUNNING"
         dotView.layer?.backgroundColor = (isPaused ? Theme.lowBattery : Theme.chargingBattery).cgColor

@@ -237,12 +237,11 @@ final class ProfilePillAnimator {
     }
 
     func resetPillOpacity(host: NSView, to opacity: Float) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        host.layer?.removeAnimation(forKey: "pillOpacity")
-        host.layer?.opacity = opacity
-        host.alphaValue = CGFloat(opacity)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            host.layer?.removeAnimation(forKey: "pillOpacity")
+            host.layer?.opacity = opacity
+            host.alphaValue = CGFloat(opacity)
+        }
     }
 
     func animatePillOpacity(
@@ -253,11 +252,10 @@ final class ProfilePillAnimator {
         timing: CAMediaTimingFunction
     ) {
         guard let layer = host.layer else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.removeAnimation(forKey: "pillOpacity")
-        layer.opacity = to
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            layer.removeAnimation(forKey: "pillOpacity")
+            layer.opacity = to
+        }
 
         let anim = CABasicAnimation(keyPath: "opacity")
         anim.fromValue = from

@@ -74,21 +74,13 @@ final class GameOptionsView: NSView {
 
         headerView.onClose = { [weak self] in self?.onClose?() }
 
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = false
-        scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.borderType = .noBorder
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.configureTVStyle(documentView: documentView)
 
-        documentView.translatesAutoresizingMaskIntoConstraints = false
         rowsStack.orientation = .vertical
         rowsStack.spacing = 8
         rowsStack.alignment = .leading
         rowsStack.translatesAutoresizingMaskIntoConstraints = false
         documentView.addSubview(rowsStack)
-        scrollView.documentView = documentView
 
         noteDivider.wantsLayer = true
         noteDivider.layer?.backgroundColor = Theme.subtleBorder.cgColor
@@ -437,10 +429,7 @@ final class GameOptionsView: NSView {
 
     private func clearRows() {
         rowViewsByNavIndex.removeAll()
-        for view in rowsStack.arrangedSubviews {
-            rowsStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        rowsStack.removeAllArrangedSubviews()
     }
 
     private func rebuildRows(preserveSelectionEnv: String?) {

@@ -379,10 +379,9 @@ final class LauncherView: NSView {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ambientBackground.frame = bounds
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            ambientBackground.frame = bounds
+        }
         let scale = UIScale.factor(for: bounds.size)
         if abs(scale - lastViewportScale) > 0.01 {
             lastViewportScale = scale

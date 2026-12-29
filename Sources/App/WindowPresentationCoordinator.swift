@@ -61,12 +61,11 @@ final class WindowPresentationCoordinator {
                     Self.logger.info(
                         "Syncing fullscreen window frame from \(String(describing: window.frame), privacy: .public) to \(String(describing: targetFrame), privacy: .public)"
                     )
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    window.setFrame(targetFrame, display: true)
-                    window.contentView?.needsLayout = true
-                    window.contentView?.layoutSubtreeIfNeeded()
-                    CATransaction.commit()
+                    CATransaction.withoutActions {
+                        window.setFrame(targetFrame, display: true)
+                        window.contentView?.needsLayout = true
+                        window.contentView?.layoutSubtreeIfNeeded()
+                    }
                     window.displayIfNeeded()
                 }
             }

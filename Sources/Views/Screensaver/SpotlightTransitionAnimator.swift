@@ -63,26 +63,25 @@ final class SpotlightTransitionAnimator {
 
     func cleanup(stage: SpotlightStageLayer) {
         transitionToken = UUID()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        outgoingLayer?.removeAllAnimations()
-        outgoingLayer?.removeFromSuperlayer()
-        outgoingLayer = nil
-        stage.container.removeAllAnimations()
-        stage.container.masksToBounds = false
-        stage.container.mask = nil
-        stage.container.sublayerTransform = CATransform3DIdentity
-        stage.iconSlotLayer.removeAllAnimations()
-        stage.iconSlotLayer.mask = nil
-        stage.iconSlotLayer.sublayerTransform = CATransform3DIdentity
-        stage.iconLayer.removeAllAnimations()
-        stage.iconLayer.transform = CATransform3DIdentity
-        stage.iconLayer.mask = nil
-        stage.iconLayer.opacity = 1.0
-        stage.iconLayer.position = CGPoint(x: stage.container.bounds.midX, y: stage.container.bounds.midY)
-        stage.glowLayer.removeAllAnimations()
-        stage.glowLayer.transform = CATransform3DIdentity
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            outgoingLayer?.removeAllAnimations()
+            outgoingLayer?.removeFromSuperlayer()
+            outgoingLayer = nil
+            stage.container.removeAllAnimations()
+            stage.container.masksToBounds = false
+            stage.container.mask = nil
+            stage.container.sublayerTransform = CATransform3DIdentity
+            stage.iconSlotLayer.removeAllAnimations()
+            stage.iconSlotLayer.mask = nil
+            stage.iconSlotLayer.sublayerTransform = CATransform3DIdentity
+            stage.iconLayer.removeAllAnimations()
+            stage.iconLayer.transform = CATransform3DIdentity
+            stage.iconLayer.mask = nil
+            stage.iconLayer.opacity = 1.0
+            stage.iconLayer.position = CGPoint(x: stage.container.bounds.midX, y: stage.container.bounds.midY)
+            stage.glowLayer.removeAllAnimations()
+            stage.glowLayer.transform = CATransform3DIdentity
+        }
     }
 
     private func makeOutgoingLayer(from iconLayer: CALayer) -> CALayer {
@@ -113,13 +112,12 @@ final class SpotlightTransitionAnimator {
         let fromGlowBG = stage.glowLayer.presentation()?.backgroundColor ?? stage.glowLayer.backgroundColor
         let fromGlowShadow = stage.glowLayer.presentation()?.shadowColor ?? stage.glowLayer.shadowColor
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        stage.container.opacity = 1.0
-        stage.iconSlotLayer.insertSublayer(outgoing, below: stage.iconLayer)
-        stage.setContents(icon: icon, accent: accent)
-        stage.iconLayer.opacity = 0.0
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            stage.container.opacity = 1.0
+            stage.iconSlotLayer.insertSublayer(outgoing, below: stage.iconLayer)
+            stage.setContents(icon: icon, accent: accent)
+            stage.iconLayer.opacity = 0.0
+        }
 
         let duration: CFTimeInterval = 0.65
         let timing = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -169,12 +167,11 @@ final class SpotlightTransitionAnimator {
         let outgoing = makeOutgoingLayer(from: stage.iconLayer)
         outgoingLayer = outgoing
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        stage.setContents(icon: icon, accent: accent)
-        stage.container.opacity = 1.0
-        stage.iconSlotLayer.addSublayer(outgoing)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            stage.setContents(icon: icon, accent: accent)
+            stage.container.opacity = 1.0
+            stage.iconSlotLayer.addSublayer(outgoing)
+        }
 
         let side = stage.container.bounds.height
         let startY = outgoing.position.y
@@ -220,11 +217,10 @@ final class SpotlightTransitionAnimator {
         let scale = UIScale.factor(for: stage.container.superlayer?.bounds.size ?? .zero)
         var perspective = CATransform3DIdentity
         perspective.m34 = -1.0 / (700.0 * scale)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        stage.container.opacity = 1.0
-        stage.container.sublayerTransform = perspective
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            stage.container.opacity = 1.0
+            stage.container.sublayerTransform = perspective
+        }
 
         let spinOut = CABasicAnimation(keyPath: "transform.rotation.y")
         spinOut.fromValue = 0.0
@@ -237,12 +233,11 @@ final class SpotlightTransitionAnimator {
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self, weak stage] in
             guard let self, let stage, isActive(), transitionToken == token else { return }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            stage.iconLayer.removeAnimation(forKey: "coinSpinOut")
-            stage.glowLayer.removeAnimation(forKey: "coinSpinOut")
-            stage.setContents(icon: icon, accent: accent)
-            CATransaction.commit()
+            CATransaction.withoutActions {
+                stage.iconLayer.removeAnimation(forKey: "coinSpinOut")
+                stage.glowLayer.removeAnimation(forKey: "coinSpinOut")
+                stage.setContents(icon: icon, accent: accent)
+            }
 
             let spinIn = CABasicAnimation(keyPath: "transform.rotation.y")
             spinIn.fromValue = -CGFloat.pi * 0.5
@@ -289,13 +284,12 @@ final class SpotlightTransitionAnimator {
         maskLayer.frame = bounds
         maskLayer.path = endPath
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        stage.container.opacity = 1.0
-        stage.iconSlotLayer.insertSublayer(outgoing, below: stage.iconLayer)
-        stage.setContents(icon: icon, accent: accent)
-        stage.iconLayer.mask = maskLayer
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            stage.container.opacity = 1.0
+            stage.iconSlotLayer.insertSublayer(outgoing, below: stage.iconLayer)
+            stage.setContents(icon: icon, accent: accent)
+            stage.iconLayer.mask = maskLayer
+        }
 
         let wipe = CABasicAnimation(keyPath: "path")
         wipe.fromValue = startPath
@@ -336,13 +330,12 @@ final class SpotlightTransitionAnimator {
         inStart = CATransform3DTranslate(inStart, 0, -halfSide, -halfSide)
         inStart = CATransform3DRotate(inStart, .pi * 0.5, 1, 0, 0)
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        stage.container.opacity = 1.0
-        stage.iconSlotLayer.sublayerTransform = perspective
-        stage.iconSlotLayer.addSublayer(outgoing)
-        stage.setContents(icon: icon, accent: accent)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            stage.container.opacity = 1.0
+            stage.iconSlotLayer.sublayerTransform = perspective
+            stage.iconSlotLayer.addSublayer(outgoing)
+            stage.setContents(icon: icon, accent: accent)
+        }
 
         let outRot = CABasicAnimation(keyPath: "transform")
         outRot.fromValue = CATransform3DIdentity
@@ -398,13 +391,12 @@ final class SpotlightTransitionAnimator {
             height: stage.container.bounds.height + 120
         )
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        stage.container.opacity = 1.0
-        stage.iconSlotLayer.mask = slotMask
-        stage.iconSlotLayer.addSublayer(outgoing)
-        stage.setContents(icon: icon, accent: accent)
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            stage.container.opacity = 1.0
+            stage.iconSlotLayer.mask = slotMask
+            stage.iconSlotLayer.addSublayer(outgoing)
+            stage.setContents(icon: icon, accent: accent)
+        }
 
         let slideOut = CABasicAnimation(keyPath: "position.y")
         slideOut.fromValue = midY

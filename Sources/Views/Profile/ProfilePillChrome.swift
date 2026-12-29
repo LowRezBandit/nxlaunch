@@ -40,16 +40,15 @@ final class ProfilePillChrome {
 
     /// Syncs model geometry with the host bounds without implicit animations.
     func layout(bounds: CGRect) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let radius = bounds.height / 2
-        for target in [chromeLayer, clipMask] {
-            target.bounds = CGRect(origin: .zero, size: bounds.size)
-            target.position = .zero
-            target.cornerRadius = radius
+        CATransaction.withoutActions {
+            let radius = bounds.height / 2
+            for target in [chromeLayer, clipMask] {
+                target.bounds = CGRect(origin: .zero, size: bounds.size)
+                target.position = .zero
+                target.cornerRadius = radius
+            }
+            chromeLayer.shadowPath = Self.pillPath(width: bounds.width, height: bounds.height)
         }
-        chromeLayer.shadowPath = Self.pillPath(width: bounds.width, height: bounds.height)
-        CATransaction.commit()
     }
 
     /// Animates the visible chrome and mask from `fromWidth` to the current model width.
@@ -93,13 +92,12 @@ extension CALayer {
     ) {
         let startOpacity = fromOpacity ?? presentation()?.opacity ?? opacity
         let startTransform = fromTransform ?? presentation()?.transform ?? transform
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        removeAnimation(forKey: "morphOpacity")
-        removeAnimation(forKey: "morphTransform")
-        opacity = targetOpacity
-        transform = targetTransform
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            removeAnimation(forKey: "morphOpacity")
+            removeAnimation(forKey: "morphTransform")
+            opacity = targetOpacity
+            transform = targetTransform
+        }
 
         let beginTime = delay > 0 ? convertTime(CACurrentMediaTime(), from: nil) + delay : 0
 
@@ -128,12 +126,11 @@ extension CALayer {
 
     /// Snaps opacity/transform to final values and clears in-flight morphs.
     func resetMorph(opacity targetOpacity: Float) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        removeAnimation(forKey: "morphOpacity")
-        removeAnimation(forKey: "morphTransform")
-        opacity = targetOpacity
-        transform = CATransform3DIdentity
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            removeAnimation(forKey: "morphOpacity")
+            removeAnimation(forKey: "morphTransform")
+            opacity = targetOpacity
+            transform = CATransform3DIdentity
+        }
     }
 }

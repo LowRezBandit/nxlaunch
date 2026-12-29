@@ -135,19 +135,10 @@ final class SettingsView: NSView {
         let clipView = FlippedClipView()
         clipView.drawsBackground = false
         scrollView.contentView = clipView
-        scrollView.wantsLayer = true
-        scrollView.drawsBackground = false
-        scrollView.borderType = .noBorder
-        scrollView.hasVerticalScroller = false
-        scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
+        scrollView.configureTVStyle(documentView: scrollContent)
         scrollView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         scrollContent.wantsLayer = true
-        scrollContent.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.documentView = scrollContent
 
         card.addSubview(titleLabel)
         card.addSubview(closeButton)

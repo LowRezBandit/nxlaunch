@@ -41,10 +41,7 @@ final class OnboardingFolderView: NSView {
         isScanning: Bool,
         makeRow: (_ title: String, _ badge: String?, _ highlighted: Bool, _ checkmark: Bool, _ toggle: Bool?, _ primary: Bool, _ index: Int) -> OnboardingRowView
     ) -> [OnboardingRowView] {
-        for subview in stack.arrangedSubviews {
-            stack.removeArrangedSubview(subview)
-            subview.removeFromSuperview()
-        }
+        stack.removeAllArrangedSubviews()
 
         let allZero = !isScanning && presets.allSatisfy { (summaries[$0]?.count ?? 0) == 0 }
         let subtitleText = if allZero, config.onlyNxnative {

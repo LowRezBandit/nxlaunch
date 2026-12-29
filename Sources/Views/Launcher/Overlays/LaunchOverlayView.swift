@@ -206,27 +206,26 @@ final class LaunchOverlayView: NSView {
             updateCancelHint(glyphs: lastGlyphs, isControllerConnected: lastControllerConnected)
         }
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        contentContainer.frame = bounds
-        tintLayer.frame = bounds
-        vignetteLayer.frame = bounds
-        glowLayer.frame = bounds
-        blackoutLayer.frame = bounds
+        CATransaction.withoutActions {
+            contentContainer.frame = bounds
+            tintLayer.frame = bounds
+            vignetteLayer.frame = bounds
+            glowLayer.frame = bounds
+            blackoutLayer.frame = bounds
 
-        let w = max(1, bounds.width)
-        let h = max(1, bounds.height)
-        // Center radial effects behind iconView (offset +48pt*scale in AppKit coords).
-        let centerY = 0.5 + (48.0 * scale / h)
-        vignetteLayer.startPoint = CGPoint(x: 0.5, y: centerY)
-        vignetteLayer.endPoint = CGPoint(x: 1.08, y: centerY + 0.58)
+            let w = max(1, bounds.width)
+            let h = max(1, bounds.height)
+            // Center radial effects behind iconView (offset +48pt*scale in AppKit coords).
+            let centerY = 0.5 + (48.0 * scale / h)
+            vignetteLayer.startPoint = CGPoint(x: 0.5, y: centerY)
+            vignetteLayer.endPoint = CGPoint(x: 1.08, y: centerY + 0.58)
 
-        let glowRadiusX = (340.0 * scale) / w
-        let glowRadiusY = (340.0 * scale) / h
-        glowLayer.startPoint = CGPoint(x: 0.5, y: centerY)
-        glowLayer.endPoint = CGPoint(x: 0.5 + glowRadiusX, y: centerY + glowRadiusY)
-        iconView.layer?.updateRoundedShadowPath()
-        CATransaction.commit()
+            let glowRadiusX = (340.0 * scale) / w
+            let glowRadiusY = (340.0 * scale) / h
+            glowLayer.startPoint = CGPoint(x: 0.5, y: centerY)
+            glowLayer.endPoint = CGPoint(x: 0.5 + glowRadiusX, y: centerY + glowRadiusY)
+            iconView.layer?.updateRoundedShadowPath()
+        }
     }
 
     func updateCancelHint(glyphs: ControllerGlyphs, isControllerConnected: Bool) {
@@ -406,10 +405,9 @@ final class LaunchOverlayView: NSView {
 
         let currentOpacity = blackoutLayer.presentation()?.opacity ?? blackoutLayer.opacity
         blackoutLayer.removeAllAnimations()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        blackoutLayer.opacity = 1
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            blackoutLayer.opacity = 1
+        }
         blackoutLayer.animateKeyPath("opacity", from: currentOpacity, to: Float(1), duration: 0.25, timing: timing)
 
         NSAnimationContext.runAnimationGroup { ctx in
@@ -436,11 +434,10 @@ final class LaunchOverlayView: NSView {
         layer?.removeAllAnimations()
         contentContainer.removeAllAnimations()
         blackoutLayer.removeAllAnimations()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        contentContainer.opacity = 1
-        blackoutLayer.opacity = 0
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            contentContainer.opacity = 1
+            blackoutLayer.opacity = 0
+        }
         iconView.alphaValue = 1
         titleLabel.alphaValue = 1
         statusStack.alphaValue = 1
@@ -501,33 +498,30 @@ final class LaunchOverlayView: NSView {
             NSColor.clear.cgColor,
         ]
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        tintLayer.colors = tintColors
-        vignetteLayer.colors = vignetteColors
-        glowLayer.colors = glowColors
-        blackoutLayer.opacity = 0
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            tintLayer.colors = tintColors
+            vignetteLayer.colors = vignetteColors
+            glowLayer.colors = glowColors
+            blackoutLayer.opacity = 0
+        }
     }
 
     private func animateScrimIn(duration: CFTimeInterval, timing: CAMediaTimingFunction) {
         contentContainer.removeAllAnimations()
         blackoutLayer.removeAllAnimations()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        contentContainer.opacity = 1
-        blackoutLayer.opacity = 0
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            contentContainer.opacity = 1
+            blackoutLayer.opacity = 0
+        }
         contentContainer.animateKeyPath("opacity", from: Float(0), to: Float(1), duration: duration, timing: timing)
     }
 
     private func animateScrimOut(duration: CFTimeInterval, timing: CAMediaTimingFunction) {
         let currentOpacity = contentContainer.presentation()?.opacity ?? contentContainer.opacity
         contentContainer.removeAllAnimations()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        contentContainer.opacity = 0
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            contentContainer.opacity = 0
+        }
         contentContainer.animateKeyPath(
             "opacity",
             from: currentOpacity,

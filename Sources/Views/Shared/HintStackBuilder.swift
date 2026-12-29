@@ -60,10 +60,7 @@ enum HintStackBuilder {
         fontSize: CGFloat = 18,
         glyphSize: CGFloat = 24
     ) {
-        for arrangedSubview in stack.arrangedSubviews {
-            stack.removeArrangedSubview(arrangedSubview)
-            arrangedSubview.removeFromSuperview()
-        }
+        stack.removeAllArrangedSubviews()
         for hint in hints {
             let symbol = isControllerConnected ? hint.symbol : nil
             let text = isControllerConnected ? hint.controllerText : hint.keyboardText

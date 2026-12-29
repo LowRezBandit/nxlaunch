@@ -78,14 +78,13 @@ final class AttractModeRenderer: ScreensaverRenderer {
         screenshots.removeAll()
         slideIndex = 0
         slideElapsed = 0
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for imgLayer in [layerA, layerB] {
-            imgLayer.removeAllAnimations()
-            imgLayer.contents = nil
-            imgLayer.opacity = 0
+        CATransaction.withoutActions {
+            for imgLayer in [layerA, layerB] {
+                imgLayer.removeAllAnimations()
+                imgLayer.contents = nil
+                imgLayer.opacity = 0
+            }
         }
-        CATransaction.commit()
     }
 
     private func loadScreenshots(
@@ -97,14 +96,13 @@ final class AttractModeRenderer: ScreensaverRenderer {
         slideIndex = 0
         slideElapsed = 0
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for imgLayer in [layerA, layerB] {
-            imgLayer.removeAllAnimations()
-            imgLayer.contents = nil
-            imgLayer.opacity = 0
+        CATransaction.withoutActions {
+            for imgLayer in [layerA, layerB] {
+                imgLayer.removeAllAnimations()
+                imgLayer.contents = nil
+                imgLayer.opacity = 0
+            }
         }
-        CATransaction.commit()
 
         let titleID = item.entry.titleID
         guard !titleID.isEmpty else { return }
@@ -167,12 +165,11 @@ final class AttractModeRenderer: ScreensaverRenderer {
         usingLayerA.toggle()
 
         incoming.removeAllAnimations()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        incoming.contents = image
-        incoming.frame = rootLayer.bounds
-        incoming.opacity = animated ? 0 : 1
-        CATransaction.commit()
+        CATransaction.withoutActions {
+            incoming.contents = image
+            incoming.frame = rootLayer.bounds
+            incoming.opacity = animated ? 0 : 1
+        }
 
         let startScale: CGFloat = 1.04
         let endScale: CGFloat = 1.14

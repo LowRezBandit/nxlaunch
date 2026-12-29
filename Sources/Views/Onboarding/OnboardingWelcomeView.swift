@@ -104,10 +104,7 @@ final class OnboardingWelcomeView: NSView {
 
     private func populateRoadmapRow() {
         let scale = currentScale
-        for view in roadmapRow.arrangedSubviews {
-            roadmapRow.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
+        roadmapRow.removeAllArrangedSubviews()
         let items: [(String, String)] = [
             ("folder.fill", "Library"),
             ("person.crop.circle.fill", "Profile"),
