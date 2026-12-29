@@ -135,7 +135,6 @@ final class FireworksRenderer: ScreensaverRenderer {
             nextLaunchCountdown = 0.45
             finaleCountdown = Double.random(in: 18 ... 28)
             elapsed = 0
-
         }
     }
 
