@@ -88,7 +88,7 @@ final class OnboardingView: NSView {
             guard let self, shouldAcceptMouseHover() else { return false }
             guard selectedIndex != idx else { return true }
             selectedIndex = idx
-            SoundFX.play(.focus)
+            SoundFX.play(.hover)
             refreshRowSelection()
             return true
         }
@@ -341,7 +341,6 @@ final class OnboardingView: NSView {
                 onConfigChanged?(config, false)
                 rebuildStep()
             } else if selectedIndex == presets.count {
-                SoundFX.play(.check)
                 Haptics.play(.tick)
                 onChooseCustomFolder?()
             } else if selectedIndex == presets.count + 1 {
@@ -351,7 +350,7 @@ final class OnboardingView: NSView {
             }
         case .profile:
             if selectedIndex == 0 {
-                SoundFX.play(.select)
+                SoundFX.play(.check)
                 Haptics.play(.tick)
                 onCustomizeProfile?()
             } else {
@@ -393,13 +392,13 @@ final class OnboardingView: NSView {
     }
 
     @objc private func handleSkip() {
-        SoundFX.play(.cancel)
+        SoundFX.play(.back)
         Haptics.play(.tick)
         onComplete?(config)
     }
 
     private func advanceTo(_ nextStep: Step) {
-        SoundFX.play(.select)
+        SoundFX.play(.check)
         Haptics.play(.tick)
         step = nextStep
         if nextStep == .folder,
@@ -650,7 +649,7 @@ final class OnboardingView: NSView {
         row.onSelect = { [weak self] in
             guard let self, shouldAcceptMouseHover(), selectedIndex != index else { return }
             selectedIndex = index
-            SoundFX.play(.focus)
+            SoundFX.play(.hover)
             refreshRowSelection()
         }
         row.onActivate = { [weak self] in
@@ -685,21 +684,16 @@ final class OnboardingView: NSView {
 
     private func updateHints() {
         let backLabel = step == .welcome ? "Skip" : "Back"
-        var hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = []
-        if step != .welcome {
-            hints.append(HintStackBuilder.item(symbol: "dpad", label: "Navigate", key: "Arrows"))
-        }
-        if step == .experience {
-            hints.append(HintStackBuilder.item(symbol: "dpad", label: "Adjust", key: "← →"))
-        }
-        hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.a, label: "Select", key: "Return"))
-        hints.append(HintStackBuilder.item(symbol: controllerStatus.glyphs.b, label: backLabel, key: "Esc"))
+        let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+            HintStackBuilder.item(symbol: controllerStatus.glyphs.a, label: "Select", key: "Return"),
+            HintStackBuilder.item(symbol: controllerStatus.glyphs.b, label: backLabel, key: "Esc"),
+        ]
         HintStackBuilder.populateHintStack(
             hintsStack,
             hints: hints,
             isControllerConnected: controllerStatus.connected,
-            fontSize: round(18 * currentScale),
-            glyphSize: round(24 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 }

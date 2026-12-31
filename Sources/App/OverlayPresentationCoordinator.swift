@@ -47,11 +47,14 @@ final class OverlayPresentationCoordinator {
         config: LauncherConfig,
         controllerStatus: ControllerStatus,
         settingsView: SettingsView,
-        launcherView: LauncherView
+        launcherView: LauncherView,
+        playSound: Bool = true
     ) {
         guard open != isSettingsOpen else { return }
         isSettingsOpen = open
-        SoundFX.play(open ? .open : .back)
+        if playSound {
+            SoundFX.play(open ? .open : .back)
+        }
         Haptics.play(.tick)
         if open {
             CursorActivity.clearAllHoverStates()
@@ -71,7 +74,8 @@ final class OverlayPresentationCoordinator {
         activeProfileSlot: Int = 1,
         activeProfile: PlayerProfile? = nil,
         customBackupDir: String? = nil,
-        gameOptionsView: GameOptionsView
+        gameOptionsView: GameOptionsView,
+        playSound: Bool = true
     ) {
         guard open != isGameOptionsOpen else { return }
         if open {
@@ -98,7 +102,9 @@ final class OverlayPresentationCoordinator {
             )
         } else {
             isGameOptionsOpen = false
-            SoundFX.play(.back)
+            if playSound {
+                SoundFX.play(.back)
+            }
             Haptics.play(.tick)
             gameOptionsView.dismiss()
         }
@@ -131,13 +137,16 @@ final class OverlayPresentationCoordinator {
         isGameRunning: Bool = false,
         createNew: Bool = false,
         editSlot: Int? = nil,
+        playSound: Bool = true,
         profileModalView: ProfileModalView,
         launcherView: LauncherView
     ) {
         guard open != isProfileOpen else { return }
         isProfileOpen = open
-        SoundFX.play(open ? .open : .back)
-        Haptics.play(.tick)
+        if playSound {
+            SoundFX.play(open ? .open : .back)
+            Haptics.play(.tick)
+        }
         if open {
             CursorActivity.clearAllHoverStates()
             if let editSlot {

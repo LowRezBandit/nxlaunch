@@ -54,6 +54,7 @@ enum SettingsConfigController {
             items: [
                 "Haptics",
                 "Battery Display",
+                "Disconnect Controllers on Quit",
             ]
         ),
         SectionSpec(
@@ -139,7 +140,7 @@ enum SettingsConfigController {
         case .rescanLibrary:
             return nil
         case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
-             .keepScreenAwake, .hapticsEnabled:
+             .keepScreenAwake, .hapticsEnabled, .disconnectControllersOnQuit:
             return toggle(row: row, config: &config)
         case .showBatteryPercentage:
             config.batteryDisplayMode = config.batteryDisplayMode.cycled(by: step)
@@ -192,6 +193,9 @@ enum SettingsConfigController {
             config.hapticsEnabled.toggle()
             Haptics.isEnabled = config.hapticsEnabled
             return (false, config.hapticsEnabled ? .toggleOn : .toggleOff)
+        case .disconnectControllersOnQuit:
+            config.disconnectControllersOnQuit.toggle()
+            return (false, config.disconnectControllersOnQuit ? .toggleOn : .toggleOff)
         case .keepScreenAwake:
             config.keepScreenAwake.toggle()
             return (false, config.keepScreenAwake ? .toggleOn : .toggleOff)

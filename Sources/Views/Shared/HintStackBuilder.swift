@@ -1,6 +1,41 @@
 import AppKit
 
 enum HintStackBuilder {
+    static func defaultFontSize(scale: CGFloat) -> CGFloat {
+        round(18 * scale)
+    }
+
+    static func defaultGlyphSize(scale: CGFloat) -> CGFloat {
+        round(22 * scale)
+    }
+
+    static func makeTabShoulderGlyph(
+        accessibilityDescription: String,
+        scale: CGFloat = 1.0
+    ) -> NSImageView {
+        let view = NSImageView()
+        view.contentTintColor = Theme.nxWhite.withAlphaComponent(0.65)
+        view.symbolConfiguration = .init(pointSize: round(18 * scale), weight: .medium)
+        view.setContentHuggingPriority(.required, for: .horizontal)
+        view.setContentCompressionResistancePriority(.required, for: .horizontal)
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.isHidden = true
+        view.setAccessibilityLabel(accessibilityDescription)
+        return view
+    }
+
+    static func updateTabShoulderGlyph(
+        _ view: NSImageView,
+        symbol: String,
+        isVisible: Bool,
+        scale: CGFloat
+    ) {
+        view.isHidden = !isVisible
+        guard isVisible else { return }
+        view.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        view.symbolConfiguration = .init(pointSize: round(18 * scale), weight: .medium)
+    }
+
     static func item(
         symbol: String,
         label: String,

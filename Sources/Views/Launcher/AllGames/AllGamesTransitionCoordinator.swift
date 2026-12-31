@@ -261,7 +261,7 @@ final class AllGamesTransitionCoordinator {
         isTransitioning = true
         tile?.setCollageCyclingPaused(false)
         CursorActivity.clearAllHoverStates()
-        SoundFX.play(.back)
+        SoundFX.play(.collapse)
         Haptics.play(.tick)
 
         context.onPrepare()

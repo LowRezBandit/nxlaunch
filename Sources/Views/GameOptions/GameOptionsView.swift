@@ -337,7 +337,7 @@ final class GameOptionsView: NSView {
             return
         }
         if store.step(setting, direction: step) {
-            SoundFX.play(.check)
+            SoundFX.play(soundCue(for: setting, in: store))
             if !isRepeat {
                 Haptics.play(.tick)
             }
@@ -359,7 +359,7 @@ final class GameOptionsView: NSView {
                 return
             }
             if setting.kind == "toggle" || setting.kind == "choice", store.step(setting, direction: 0) {
-                SoundFX.play(.check)
+                SoundFX.play(soundCue(for: setting, in: store))
                 Haptics.play(.tick)
                 refreshRowValues(animated: true)
             }
@@ -416,6 +416,11 @@ final class GameOptionsView: NSView {
         guard let game = store?.game else { return }
         Haptics.play(.tick)
         onPlay?(game)
+    }
+
+    private func soundCue(for setting: GameSetting, in store: GameOptionsStore) -> SoundCue {
+        guard setting.kind == "toggle" else { return .check }
+        return store.value(for: setting) == setting.onValue ? .toggleOn : .toggleOff
     }
 
     private func showLoadingState() {
@@ -768,87 +773,26 @@ final class GameOptionsView: NSView {
     }
 
     private func updateHints() {
-        var hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = []
-
-        if selectedIndex < navItems.count {
-            switch navItems[selectedIndex] {
-            case let .setting(setting):
-                let locked = store?.isLockedByEnv(setting) == true
-                if !locked {
-                    if setting.kind == "toggle" {
-                        hints.append(
-                            HintStackBuilder.item(
-                                symbol: currentGlyphs.a, label: "Toggle", key: "Return",
-                                action: { [weak self] in self?.confirmCurrentRow() }
-                            )
-                        )
-                    } else if setting.kind == "choice" {
-                        hints.append(
-                            HintStackBuilder.item(
-                                symbol: currentGlyphs.a, label: "Cycle", key: "Return",
-                                action: { [weak self] in self?.confirmCurrentRow() }
-                            )
-                        )
-                    }
-                    hints.append(HintStackBuilder.item(symbol: "arrow.left.arrow.right", label: "Adjust", key: "←/→"))
-                }
-            case .advancedToggle:
-                hints.append(
-                    HintStackBuilder.item(
-                        symbol: currentGlyphs.a,
-                        label: isAdvancedExpanded ? "Collapse" : "Expand",
-                        key: "Return",
-                        action: { [weak self] in self?.confirmCurrentRow() }
-                    )
-                )
-            case .resetAll:
-                hints.append(
-                    HintStackBuilder.item(
-                        symbol: currentGlyphs.a,
-                        label: "Reset All",
-                        key: "Return",
-                        action: { [weak self] in self?.confirmCurrentRow() }
-                    )
-                )
-            case .revealURL:
-                hints.append(
-                    HintStackBuilder.item(
-                        symbol: currentGlyphs.a, label: "Reveal", key: "Return",
-                        action: { [weak self] in self?.confirmCurrentRow() }
-                    )
-                )
-            case .manageSaves:
-                hints.append(
-                    HintStackBuilder.item(
-                        symbol: currentGlyphs.a, label: "Open Saves", key: "Return",
-                        action: { [weak self] in self?.confirmCurrentRow() }
-                    )
-                )
-            case .envEntry:
-                break
-            }
-        }
-
-        hints.append(
-            HintStackBuilder.item(symbol: currentGlyphs.x, label: "Play", key: "P", action: { [weak self] in self?.triggerPlay() })
-        )
-        if store?.hasManifest == true {
-            hints.append(
-                HintStackBuilder.item(
-                    symbol: currentGlyphs.l3, label: "Reset", key: "R",
-                    action: { [weak self] in self?.resetFocusedOrAll() }
-                )
-            )
-        }
-        hints.append(
-            HintStackBuilder.item(symbol: currentGlyphs.b, label: "Back", key: "Esc", action: { [weak self] in self?.onClose?() })
-        )
+        let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
+            HintStackBuilder.item(
+                symbol: currentGlyphs.a, label: "Select", key: "Return",
+                action: { [weak self] in self?.confirmCurrentRow() }
+            ),
+            HintStackBuilder.item(
+                symbol: currentGlyphs.x, label: "Play", key: "P",
+                action: { [weak self] in self?.triggerPlay() }
+            ),
+            HintStackBuilder.item(
+                symbol: currentGlyphs.b, label: "Back", key: "Esc",
+                action: { [weak self] in self?.onClose?() }
+            ),
+        ]
         HintStackBuilder.populateHintStack(
             hintsStack,
             hints: hints,
             isControllerConnected: isControllerConnected,
-            fontSize: round(18 * currentScale),
-            glyphSize: round(22 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 }

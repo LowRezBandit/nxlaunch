@@ -100,7 +100,7 @@ final class ShortcutChipButton: NSView, HoverResettable {
     }
 
     override func mouseDown(with event: NSEvent) {
-        SoundFX.play(.select)
+        SoundFX.play(.check)
         Haptics.play(.tick)
         onTap()
     }

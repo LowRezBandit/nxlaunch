@@ -189,39 +189,24 @@ Turning your Switch dumps into a polished living-room library takes just two app
       <td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> / Click / Scroll</td>
     </tr>
     <tr>
-      <td><strong>Launch Game</strong></td>
+      <td><strong>Select / Play</strong></td>
       <td><kbd>Ⓐ</kbd></td>
       <td>Double-Click / <kbd>⏎ Return</kbd></td>
     </tr>
     <tr>
-      <td><strong>Game Options</strong></td>
+      <td><strong>Back / Close / Quit</strong></td>
+      <td><kbd>Ⓑ</kbd></td>
+      <td>Click Back or Quit / <kbd>⎋ Esc</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Game Options / Quit Active Game</strong></td>
       <td><kbd>Ⓧ</kbd></td>
-      <td>Right-Click</td>
+      <td>Right-Click / <kbd>O</kbd> (<kbd>Q</kbd> to Quit)</td>
     </tr>
     <tr>
-      <td><strong>Page Jump</strong></td>
+      <td><strong>Switch Tab / Page Jump</strong></td>
       <td><kbd>L1</kbd> <kbd>R1</kbd> / <kbd>L2</kbd> <kbd>R2</kbd></td>
-      <td>Click Dots / <kbd>PgUp</kbd> <kbd>PgDn</kbd> / <kbd>[</kbd> <kbd>]</kbd></td>
-    </tr>
-    <tr>
-      <td><strong>Jump to First / Last</strong></td>
-      <td>—</td>
-      <td><kbd>Home</kbd> / <kbd>End</kbd></td>
-    </tr>
-    <tr>
-      <td><strong>Sort</strong> (<code>Recent</code> · <code>A–Z</code> · <code>Z–A</code>)</td>
-      <td><kbd>Ⓨ</kbd></td>
-      <td>Click Sort / <kbd>⇥ Tab</kbd></td>
-    </tr>
-    <tr>
-      <td><strong>Jump to All Games / Home</strong></td>
-      <td><kbd>⧉ Options</kbd> / <kbd>Ⓡ3</kbd></td>
-      <td>Click Home / All Games / <kbd>G</kbd></td>
-    </tr>
-    <tr>
-      <td><strong>Rescan Library</strong></td>
-      <td><kbd>Ⓛ3</kbd></td>
-      <td>Click Rescan / <kbd>R</kbd></td>
+      <td>Click Tab or Dots / <kbd>⇥ Tab</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd> / <kbd>[</kbd> <kbd>]</kbd></td>
     </tr>
     <tr>
       <td><strong>Settings</strong></td>
@@ -234,9 +219,19 @@ Turning your Switch dumps into a polished living-room library takes just two app
       <td><kbd>⌘⇧⎋</kbd></td>
     </tr>
     <tr>
-      <td><strong>Quit / Back</strong></td>
-      <td><kbd>Ⓑ</kbd></td>
-      <td>Click Quit / <kbd>⎋ Esc</kbd></td>
+      <td><strong>Sort</strong> (<code>Recent</code> · <code>A–Z</code> · <code>Z–A</code>)</td>
+      <td><kbd>Ⓨ</kbd></td>
+      <td>Click Sort / <kbd>⇥ Tab</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>All Games / Home</strong></td>
+      <td><kbd>⧉ Options</kbd> / <kbd>Ⓡ3</kbd></td>
+      <td>Click Home or All Games / <kbd>G</kbd></td>
+    </tr>
+    <tr>
+      <td><strong>Rescan Library</strong></td>
+      <td>Settings → Library → Refresh</td>
+      <td><kbd>R</kbd></td>
     </tr>
   </tbody>
 </table>

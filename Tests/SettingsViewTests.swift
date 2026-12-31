@@ -99,9 +99,24 @@ struct SettingsViewTests {
     func inGameSwitcherRowsBelongToControllersTab() {
         #expect(SettingsView.Row.returnChordMode.tab == .controllers)
         #expect(SettingsView.Row.pauseGameInBackground.tab == .controllers)
+        #expect(SettingsView.Row.disconnectControllersOnQuit.tab == .controllers)
 
         let totalItems = SettingsConfigController.sections.reduce(0) { $0 + $1.items.count }
         #expect(totalItems == SettingsView.Row.allCases.count)
+    }
+
+    @MainActor
+    @Test("Disconnect Controllers on Quit defaults on and toggles cleanly")
+    func disconnectControllersOnQuitToggle() {
+        var config = LauncherConfig.defaultConfig
+        #expect(config.disconnectControllersOnQuit == true)
+        let offResult = SettingsConfigController.toggle(row: .disconnectControllersOnQuit, config: &config)
+        #expect(offResult?.needsRescan == false)
+        #expect(offResult?.sound == .toggleOff)
+        #expect(config.disconnectControllersOnQuit == false)
+        let onResult = SettingsConfigController.toggle(row: .disconnectControllersOnQuit, config: &config)
+        #expect(onResult?.sound == .toggleOn)
+        #expect(config.disconnectControllersOnQuit == true)
     }
 
     @MainActor

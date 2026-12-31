@@ -328,17 +328,9 @@ final class LauncherFooterView: NSView {
                 (glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() }),
             ]
         } else if context.gridLayout.isHero, context.isHeroExpanded {
-            let playTitle = context.isActiveGameSelected ? "Resume" : "Play"
-            let primaryLabel =
-                switch context.focusZone {
-                case .actions(1): "Game Options"
-                case .readMore: "Read"
-                case .screenshots: "View"
-                default: playTitle
-                }
             footerHints = [
                 (
-                    glyphs.a, primaryLabel, "\(primaryLabel) (Return)",
+                    glyphs.a, "Select", "Select (Return)",
                     { [weak self] in self?.onPrimaryConfirm?() }
                 ),
             ]
@@ -346,7 +338,7 @@ final class LauncherFooterView: NSView {
                 if context.isActiveGameSelected {
                     (glyphs.x, "Quit Game", "Quit Game (Q)", { [weak self] in self?.onQuitActiveGame?() })
                 } else {
-                    (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                    (glyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptions?() })
                 }
             if case .actions(1) = context.focusZone {
                 // Primary action already opens Game Options; avoid repeating it on X/O.
@@ -369,11 +361,10 @@ final class LauncherFooterView: NSView {
                     )
                 } else {
                     footerHints.append(
-                        (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
+                        (glyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptions?() })
                     )
                 }
             }
-            footerHints.append((glyphs.grid, "Home", "Home (G)", { [weak self] in self?.onToggleView?() }))
             footerHints.append((glyphs.b, "Back", "Back (Esc)", { [weak self] in self?.onSecondaryBack?() }))
         } else {
             footerHints = []
@@ -398,12 +389,7 @@ final class LauncherFooterView: NSView {
                         )
                     } else {
                         footerHints.append(
-                            (glyphs.x, "Game Options", "Game Options (O)", { [weak self] in self?.onGameOptions?() })
-                        )
-                    }
-                    if context.canOpenAllGames {
-                        footerHints.append(
-                            (glyphs.grid, "All Games", "All Games (G)", { [weak self] in self?.onToggleView?() })
+                            (glyphs.x, "Options", "Options (O)", { [weak self] in self?.onGameOptions?() })
                         )
                     }
                 }
@@ -412,7 +398,8 @@ final class LauncherFooterView: NSView {
         }
         HintStackBuilder.populateHintStack(
             footerStack, hints: footerHints, isControllerConnected: context.isControllerConnected,
-            fontSize: round(18 * currentScale), glyphSize: round(22 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 

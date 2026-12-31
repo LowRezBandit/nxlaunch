@@ -163,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             restoreDisplayOnQuit: config.restoreDisplayOnQuit,
             isConfirmationActive: settingsView.isConfirmationActive
         )
+        if config.disconnectControllersOnQuit {
+            ControllerBluetooth.disconnectActiveControllers()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -278,7 +281,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 controllerStatus: controller.currentStatus(),
                 games: libraryStore.allGames
             )
-            SoundFX.play(.open)
         }
         launcherView.setActiveProfile(profileStore.activeProfile)
         if config.showStartupProfilePicker, libraryStore.state.hasCompletedOnboarding,
@@ -307,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                 games: libraryStore.allGames
             )
             launcherView.alphaValue = 1
-            SoundFX.play(.open)
+            SoundFX.play(.reward)
             return
         }
         SoundFX.play(.reward)
@@ -427,12 +429,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
                     self?.launch(game, fullscreenDirect: fullscreenDirect)
                 },
                 onCancelActiveLaunch: { [weak self] in self?.cancelActiveLaunch() },
-                onSetSettingsOpen: { [weak self] open in self?.setSettingsOpen(open) },
-                onSetGameOptionsOpen: { [weak self] open in self?.setGameOptionsOpen(open) },
+                onSetSettingsOpen: { [weak self] open, playSound in
+                    self?.setSettingsOpen(open, initialRow: .gamesDir, playSound: playSound)
+                },
+                onSetGameOptionsOpen: { [weak self] open, playSound in
+                    self?.setGameOptionsOpen(open, playSound: playSound)
+                },
                 onSetOnboardingOpen: { [weak self] open in self?.setOnboardingOpen(open) },
                 onSetFolderPickerOpen: { [weak self] open in self?.setFolderPickerOpen(open) },
-                onSetProfileOpen: { [weak self] open, editSlot in
-                    self?.setProfileOpen(open, editSlot: editSlot)
+                onSetProfileOpen: { [weak self] open, editSlot, playSound in
+                    self?.setProfileOpen(open, editSlot: editSlot, playSound: playSound)
                 },
                 onSaveProfileStore: { [weak self] in
                     self?.profileStore.save()
@@ -561,21 +567,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     func setSettingsOpen(_ open: Bool) {
-        setSettingsOpen(open, initialRow: .gamesDir)
+        setSettingsOpen(open, initialRow: .gamesDir, playSound: true)
     }
 
-    private func setSettingsOpen(_ open: Bool, initialRow: SettingsView.Row) {
+    private func setSettingsOpen(_ open: Bool, initialRow: SettingsView.Row, playSound: Bool = true) {
         overlayPresentation.setSettingsOpen(
             open,
             initialRow: initialRow,
             config: effectiveConfig,
             controllerStatus: controller.currentStatus(),
             settingsView: settingsView,
-            launcherView: launcherView
+            launcherView: launcherView,
+            playSound: playSound
         )
     }
 
     func setGameOptionsOpen(_ open: Bool) {
+        setGameOptionsOpen(open, playSound: true)
+    }
+
+    private func setGameOptionsOpen(_ open: Bool, playSound: Bool) {
         overlayPresentation.setGameOptionsOpen(
             open,
             launchCoordinator: launchCoordinator,
@@ -585,7 +596,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             activeProfileSlot: profileStore.activeSlot,
             activeProfile: profileStore.activeProfile,
             customBackupDir: config.saveBackupDir,
-            gameOptionsView: gameOptionsView
+            gameOptionsView: gameOptionsView,
+            playSound: playSound
         )
     }
 
@@ -608,7 +620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         setProfileOpen(open, createNew: false, editSlot: nil)
     }
 
-    func setProfileOpen(_ open: Bool, createNew: Bool = false, editSlot: Int? = nil) {
+    func setProfileOpen(_ open: Bool, createNew: Bool = false, editSlot: Int? = nil, playSound: Bool = true) {
         overlayPresentation.setProfileOpen(
             open,
             store: profileStore,
@@ -616,6 +628,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             isGameRunning: isGameRunning,
             createNew: createNew,
             editSlot: editSlot,
+            playSound: playSound,
             profileModalView: profileModalView,
             launcherView: launcherView
         )

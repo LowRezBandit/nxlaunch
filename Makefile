@@ -23,6 +23,7 @@ SWIFT_FLAGS = \
 	-framework AppKit \
 	-framework QuartzCore \
 	-framework GameController \
+	-framework IOBluetooth \
 	-framework CoreHaptics \
 	-framework IOKit \
 	-framework Network \
@@ -30,7 +31,7 @@ SWIFT_FLAGS = \
 	-framework AVFoundation \
 	-framework Carbon
 
-SOUNDS = $(wildcard Resources/sounds/minimal/*.mp3)
+SOUNDS = $(wildcard Resources/sounds/*.wav) Resources/sounds/sound-map.json
 LICENSES = $(wildcard Resources/LICENSES/*)
 AVATAR_ASSETS = $(shell find Resources/Assets.xcassets/Avatars -type f 2>/dev/null)
 
@@ -64,12 +65,13 @@ Resources/AppIcon.icns: $(ICON_SVGS) $(ICONSET_DIR)/Contents.json
 	@rm -rf $(BUILD_DIR)/icon-tmp $(BUILD_DIR)/nxLaunch.iconset
 
 $(APP_BUNDLE): $(SRCS) Resources/Info.plist Resources/AppIcon.icns $(SOUNDS) $(LICENSES) $(AVATAR_ASSETS)
-	@mkdir -p $(MACOS_DIR) $(RES_DIR)/sounds/minimal $(RES_DIR)/LICENSES $(BUILD_DIR)
+	@mkdir -p $(MACOS_DIR) $(RES_DIR)/sounds $(RES_DIR)/LICENSES $(BUILD_DIR)
 	$(SWIFTC) $(SWIFT_FLAGS) -o $(MACOS_DIR)/$(APP_NAME) $(SRCS)
 	@cp Resources/Info.plist $(CONTENTS)/Info.plist
 	@cp Resources/AppIcon.icns $(RES_DIR)/AppIcon.icns
 	@xcrun actool Resources/Assets.xcassets --compile $(RES_DIR) --platform macosx --minimum-deployment-target $(MIN_OS) --app-icon AppIcon --output-partial-info-plist $(BUILD_DIR)/assetcatalog_generated_info.plist >/dev/null
-	@cp $(SOUNDS) $(RES_DIR)/sounds/minimal/
+	@rm -rf $(RES_DIR)/sounds/*
+	@cp $(SOUNDS) $(RES_DIR)/sounds/
 	@cp $(LICENSES) $(RES_DIR)/LICENSES/
 	@codesign --force --sign "$(CODESIGN_IDENTITY)" $(APP_BUNDLE)
 	@touch $(APP_BUNDLE)

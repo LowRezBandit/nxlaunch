@@ -31,6 +31,8 @@
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true />
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>nxLaunch uses Bluetooth to disconnect paired game controllers when you quit the app.</string>
 	<key>GCSupportedGameControllers</key>
 	<array>
 		<dict>

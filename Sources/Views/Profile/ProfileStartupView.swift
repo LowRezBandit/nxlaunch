@@ -372,7 +372,7 @@ final class ProfileStartupView: NSView {
         guard isOpen, let store else { return }
         if focusedIndex < store.profiles.count {
             let selected = store.profiles[focusedIndex]
-            SoundFX.play(.check)
+            SoundFX.play(.success)
             Haptics.play(.tick)
             onSelectProfile?(selected)
         } else if store.canAddProfile {
@@ -476,8 +476,8 @@ final class ProfileStartupView: NSView {
             hintBar,
             hints: hints,
             isControllerConnected: controllerStatus.connected,
-            fontSize: round(18 * currentScale),
-            glyphSize: round(24 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 }

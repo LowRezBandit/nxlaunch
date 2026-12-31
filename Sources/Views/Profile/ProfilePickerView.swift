@@ -12,7 +12,10 @@ final class ProfilePickerView: NSView {
     var onSelectAvatar: ((String) -> Void)?
 
     private let tabBar = NSStackView()
+    private let tabLeftGlyph = HintStackBuilder.makeTabShoulderGlyph(accessibilityDescription: "Previous Tab")
+    private let tabRightGlyph = HintStackBuilder.makeTabShoulderGlyph(accessibilityDescription: "Next Tab")
     private let gridStack = NSStackView()
+    private var lastControllerStatus: ControllerStatus?
 
     private var mode: Mode = .name
     private var accentColor: NSColor = ProfileAccentColor.cyan.nsColor
@@ -109,6 +112,14 @@ final class ProfilePickerView: NSView {
         }
         for button in tabButtons {
             button.updateScale(scale)
+        }
+        if let status = lastControllerStatus {
+            HintStackBuilder.updateTabShoulderGlyph(
+                tabLeftGlyph, symbol: status.glyphs.lb, isVisible: status.connected, scale: scale
+            )
+            HintStackBuilder.updateTabShoulderGlyph(
+                tabRightGlyph, symbol: status.glyphs.rb, isVisible: status.connected, scale: scale
+            )
         }
         for tile in nameTiles {
             tile.updateScale(scale)
@@ -244,9 +255,20 @@ final class ProfilePickerView: NSView {
         }
     }
 
+    func updateControllerStatus(_ status: ControllerStatus) {
+        lastControllerStatus = status
+        HintStackBuilder.updateTabShoulderGlyph(
+            tabLeftGlyph, symbol: status.glyphs.lb, isVisible: status.connected, scale: currentScale
+        )
+        HintStackBuilder.updateTabShoulderGlyph(
+            tabRightGlyph, symbol: status.glyphs.rb, isVisible: status.connected, scale: currentScale
+        )
+    }
+
     private func rebuildTabs() {
         tabBar.removeAllArrangedSubviews()
         tabButtons.removeAll()
+        tabBar.addArrangedSubview(tabLeftGlyph)
 
         let titles: [String] = switch mode {
         case .name:
@@ -270,6 +292,7 @@ final class ProfilePickerView: NSView {
             tabButtons.append(button)
             tabBar.addArrangedSubview(button)
         }
+        tabBar.addArrangedSubview(tabRightGlyph)
         refreshTabStyles()
     }
 

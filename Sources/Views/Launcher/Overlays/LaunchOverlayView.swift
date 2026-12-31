@@ -235,8 +235,8 @@ final class LaunchOverlayView: NSView {
             cancelHintStack,
             hints: [(glyphs.b, "Cancel", "Cancel (Esc)", { [weak self] in self?.onCancelLaunch?() })],
             isControllerConnected: isControllerConnected,
-            fontSize: round(16 * currentScale),
-            glyphSize: round(19 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 

@@ -1,0 +1,2641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>nxLaunch Sound Studio</title>
+  <style>
+    :root {
+      --bg: #0e1015;
+      --surface: #151820;
+      --surface-2: #1c202a;
+      --surface-3: #242936;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f5f8;
+      --muted: #98a2b3;
+      --subtle: #667085;
+      --accent: #52a6ff;
+      --accent-soft: rgba(82, 166, 255, 0.15);
+      --nav: #6bd6ff;
+      --action: #7de09b;
+      --transition: #c792ff;
+      --system: #ffb86b;
+      --warn: #ffcf5c;
+      --danger: #ff6b7a;
+      --radius: 11px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .studio {
+      --left-w: 240px;
+      --editor-w: 480px;
+      display: grid;
+      grid-template-columns: var(--left-w) minmax(0, 1fr) 6px var(--editor-w);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .studio.left-collapsed {
+      --left-w: 0px;
+    }
+
+    .studio.left-collapsed .col-global {
+      padding: 0;
+      border-right: none;
+      overflow: hidden;
+      visibility: hidden;
+    }
+
+    @media (max-width: 1120px) {
+      html, body { height: auto; }
+      .studio {
+        grid-template-columns: 1fr;
+        height: auto;
+        overflow: visible;
+      }
+      .studio.left-collapsed .col-global {
+        visibility: visible;
+        padding: 16px;
+        overflow: visible;
+      }
+      .col-resizer { display: none !important; }
+      .events-topbar { display: none !important; }
+      .editor-sticky { position: static !important; }
+      .col { height: auto !important; overflow: visible !important; border-right: none !important; border-left: none !important; }
+    }
+
+    .col-resizer {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      cursor: col-resize;
+      position: relative;
+      transition: background 0.12s ease;
+      touch-action: none;
+    }
+    .col-resizer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 2px;
+      height: 36px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.14);
+      transition: background 0.12s ease, height 0.12s ease;
+    }
+    .col-resizer:hover, .col-resizer.dragging {
+      background: rgba(82, 166, 255, 0.16);
+    }
+    .col-resizer:hover::after, .col-resizer.dragging::after {
+      background: var(--accent);
+      height: 64px;
+    }
+
+    .col {
+      height: 100vh;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .col-global {
+      background: #12151c;
+      border-right: 1px solid var(--border);
+    }
+
+    .col-events {
+      background: var(--bg);
+      padding: 12px 18px 40px;
+      gap: 10px;
+    }
+
+    .events-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .events-topbar .hint {
+      font-size: 11px;
+      color: var(--subtle);
+    }
+
+    .col-generator {
+      background: var(--surface);
+      border-left: none;
+      padding: 0 18px 28px;
+      gap: 12px;
+    }
+
+    .editor-sticky {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: var(--surface);
+      padding: 14px 0 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Controls */
+    button, select, input[type="text"] {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 9px;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+    }
+
+    button, select { cursor: pointer; }
+    button:hover, select:hover { background: var(--surface-3); border-color: var(--border-strong); }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: default; transform: none; }
+
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #071322;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #70b6ff; }
+    button.ghost { background: transparent; }
+    button.small { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+    button.full { width: 100%; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg);
+      transition: transform 0.08s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+
+    /* Brand & sections */
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .brand .subtitle {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .group:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .group-title {
+      font-size: 10.5px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--subtle);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+    .ctrl { display: flex; flex-direction: column; gap: 3px; }
+    .ctrl label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+      user-select: none;
+    }
+    .ctrl label span {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+    .ctrl label span[data-edit] {
+      cursor: text;
+      padding: 0 4px;
+      border-radius: 4px;
+      transition: background 0.1s ease;
+    }
+    .ctrl label span[data-edit]:hover {
+      background: rgba(82, 166, 255, 0.16);
+    }
+    .inline-num {
+      width: 68px;
+      padding: 0 4px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      background: var(--surface-3);
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      color: var(--text);
+      text-align: right;
+    }
+    .seq-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 3px;
+    }
+    .seq-chips button {
+      padding: 2px 7px;
+      font-size: 10.5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .seq-chips button:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-3);
+    }
+    .ab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr auto;
+      gap: 6px;
+      align-items: center;
+    }
+    .auto-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      padding: 3px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .auto-toggle input {
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .kbd-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 10px;
+      font-size: 11px;
+      color: var(--muted);
+      align-items: center;
+    }
+    .kbd-grid kbd {
+      font: 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 2px 5px;
+      text-align: center;
+      min-width: 24px;
+    }
+    .tool-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .ctrl label[data-reset]:hover { color: var(--text); }
+    .ctrl label[data-tooltip],
+    .ctrl label[title] {
+      cursor: help;
+      text-decoration: underline dotted rgba(152, 162, 179, 0.42);
+      text-underline-offset: 3px;
+    }
+
+    #uxTooltip {
+      position: fixed;
+      z-index: 100;
+      max-width: 240px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: #1f2431;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+      color: #e6ebf2;
+      font-size: 11.5px;
+      line-height: 1.38;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(3px);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+    #uxTooltip.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .chip {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 999px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: rgba(82, 166, 255, 0.45);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .chip .count {
+      opacity: 0.65;
+      margin-left: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .flow-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .flow-list button {
+      text-align: left;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      padding: 6px 9px;
+    }
+    .flow-list button span { color: var(--subtle); font-size: 10.5px; }
+
+    /* Column 2: Sound Events */
+    .bus-section { margin-bottom: 18px; }
+    .bus-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .bus-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .bus-header h2 {
+      margin: 0;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-weight: 650;
+    }
+    .bus-header span { font-size: 11.5px; color: var(--subtle); }
+
+    .cue-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 9px;
+    }
+
+    .cue-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+    }
+    .cue-card:hover { border-color: var(--border-strong); }
+    .cue-card.selected {
+      border-color: var(--accent);
+      background: linear-gradient(180deg, rgba(82, 166, 255, 0.10), var(--surface));
+    }
+    .cue-card.playing { box-shadow: 0 0 0 2px var(--accent); }
+
+    .cue-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .cue-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .mod-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+      opacity: 0;
+    }
+    .cue-card.modified .mod-dot { opacity: 1; }
+    .cue-name {
+      font-weight: 650;
+      font-size: 13px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cue-stats {
+      font-size: 10.5px;
+      color: var(--subtle);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .cue-desc {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .cue-events {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 1px;
+    }
+    .evt-tag {
+      font-size: 10px;
+      line-height: 1.25;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      color: #c2cad6;
+    }
+    .cue-actions { display: flex; gap: 5px; }
+    .cue-actions .play-new {
+      flex: 1;
+      background: var(--accent-soft);
+      border-color: rgba(82, 166, 255, 0.32);
+      color: #a9d3ff;
+      font-weight: 600;
+    }
+    .cue-actions .play-new:hover { background: rgba(82, 166, 255, 0.24); }
+
+    /* Column 3: Generator */
+    .editor-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .editor-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+    .editor-head p { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
+
+    .badge-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .pill.accent { background: var(--accent-soft); color: #a9d3ff; }
+
+    .scope-wrap {
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .scope-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .seg {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10.5px;
+      padding: 2px 9px;
+      border-radius: 4px;
+      font-weight: 500;
+    }
+    .seg button.active {
+      background: var(--surface-3);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .scope-legend {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--subtle);
+    }
+    .scope-legend i {
+      display: inline-block;
+      width: 8px;
+      height: 2px;
+      border-radius: 1px;
+      margin-right: 3px;
+      vertical-align: middle;
+    }
+    canvas#abScopeCanvas {
+      width: 100%;
+      height: 168px;
+      display: block;
+    }
+
+    .meter-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .meter-track {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--action), var(--warn) 82%, var(--danger));
+      transition: width 0.08s ease;
+    }
+    .meter-readout {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--subtle);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      background: #222735;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      z-index: 60;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="studio">
+    <!-- Column 1: Global Functions -->
+    <aside class="col col-global">
+      <div class="brand">
+        <h1>nxLaunch Sound Studio</h1>
+        <div class="subtitle" id="statusSummary">20 cues · 48 kHz WAV</div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">
+          <span>Kit Preset</span>
+          <span style="display:flex;gap:4px;">
+            <button id="btnUndo" class="small ghost" title="Undo" disabled>↶</button>
+            <button id="btnRedo" class="small ghost" title="Redo" disabled>↷</button>
+          </span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <select id="kitPreset" style="flex:1;min-width:0;">
+            <optgroup label="Modern Consoles">
+              <option value="switchPop">Switch Pop</option>
+              <option value="ps5Air">PS5 Air</option>
+              <option value="xboxClean">Xbox Clean</option>
+              <option value="steamDeck">Steam Deck</option>
+              <option value="softGlass">Soft Glass</option>
+            </optgroup>
+            <optgroup label="Previous-Gen Consoles">
+              <option value="wiiWarm">Wii Warm</option>
+              <option value="ps3Xmb">PS3 XMB</option>
+              <option value="ps4Flow">PS4 Flow</option>
+              <option value="xbox360">Xbox 360</option>
+              <option value="gameCube">GameCube Chime</option>
+              <option value="minimalWood">Minimal Wood</option>
+            </optgroup>
+          </select>
+          <button id="btnApplyPreset" class="small">Apply</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">
+          <span>Console DNA</span>
+          <button id="btnMute" class="small ghost">Audio On</button>
+        </div>
+        <div class="ctrl">
+          <label title="Sets the main musical note the whole app is tuned to, so all sound effects feel like they belong together.">Root Key</label>
+          <select id="dnaRoot" title="Sets the main musical note the whole app is tuned to, so all sound effects feel like they belong together.">
+            <option value="0">C</option>
+            <option value="2" selected>D</option>
+            <option value="3">E♭</option>
+            <option value="5">F</option>
+            <option value="7">G</option>
+            <option value="9">A</option>
+            <option value="10">B♭</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label title="Controls how sharp or muffled all sounds are overall. Lower = warmer and softer; higher = crisper and brighter.">Brightness <span id="valBright">8000 Hz</span></label>
+          <input id="dnaBright" type="range" min="1200" max="16000" step="100" value="8000" title="Controls how sharp or muffled all sounds are overall. Lower = warmer and softer; higher = crisper and brighter." />
+        </div>
+        <div class="ctrl">
+          <label title="Adds a sense of space or echo, like hearing the sound in a small room or big hall. 0% = completely dry and close.">Room Reverb <span id="valReverb">20%</span></label>
+          <input id="dnaReverb" type="range" min="0" max="0.6" step="0.02" value="0.20" title="Adds a sense of space or echo, like hearing the sound in a small room or big hall. 0% = completely dry and close." />
+        </div>
+        <div class="ctrl">
+          <label title="Overall volume for the whole sound kit in this preview studio.">Master Gain <span id="valMaster">85%</span></label>
+          <input id="dnaMaster" type="range" min="0.2" max="1.0" step="0.02" value="0.85" title="Overall volume for the whole sound kit in this preview studio." />
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">
+          <span>Reference Audio (WAV / MP3)</span>
+          <span id="valOldStatus" style="color:var(--muted);font-weight:500;">Auto</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="oldMp3Base" type="text" value="../Resources/sounds" style="flex:1;min-width:0;font-size:11px;" />
+          <button id="btnLoadOldDir" class="small">Folder</button>
+          <input id="dirOldMp3" type="file" webkitdirectory multiple accept=".wav,.mp3,audio/*" hidden />
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Filter Events</div>
+        <input id="searchInput" type="text" placeholder="Search cues…" style="font-size:12px;" />
+        <div class="chip-wrap" id="filterBar">
+          <button class="chip active" data-filter="all">All <span class="count" id="cntAll">20</span></button>
+          <button class="chip" data-filter="modified">Modified <span class="count" id="cntMod">0</span></button>
+          <button class="chip" data-filter="nav">Nav</button>
+          <button class="chip" data-filter="action">Action</button>
+          <button class="chip" data-filter="transition">Transition</button>
+          <button class="chip" data-filter="system">System</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Flow Simulator</div>
+        <div class="flow-list">
+          <button data-flow="scroll">Rapid Scroll <span>×6</span></button>
+          <button data-flow="settings">Settings Flow <span>4 cues</span></button>
+          <button data-flow="launch">Launch Game <span>3 cues</span></button>
+          <button data-flow="screensaver">Preview Screensaver <span>3 cues</span></button>
+          <button data-flow="system">System Events <span>3 cues</span></button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Export &amp; Patch</div>
+        <button id="btnExportZip" class="primary full">Export ZIP (WAVs + Manifest)</button>
+        <div class="row-2">
+          <button id="btnSavePatch" class="small ghost">Save Patch</button>
+          <button id="btnLoadPatch" class="small ghost">Load Patch</button>
+          <input id="fileLoadPatch" type="file" accept="application/json" hidden />
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Shortcuts</div>
+        <div class="kbd-grid">
+          <kbd>Space</kbd><span>Play new cue</span>
+          <kbd>A</kbd><span>Play reference (Old)</span>
+          <kbd>C</kbd><span>Compare Old → New</span>
+          <kbd>J / K</kbd><span>Next / previous cue</span>
+          <kbd>R</kbd><span>Randomize cue</span>
+          <kbd>M</kbd><span>Toggle mute</span>
+          <kbd>⌘Z</kbd><span>Undo (⇧⌘Z redo)</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Column 2: Sound Event Selection -->
+    <main class="col col-events">
+      <div class="events-topbar">
+        <button id="btnToggleLeft" class="small ghost" title="Collapse or expand global controls sidebar">◧ Controls</button>
+        <span class="hint">Double-click a label to reset · Click a readout to type</span>
+      </div>
+      <div id="cueList"></div>
+    </main>
+
+    <div class="col-resizer" id="editorResizer" title="Drag to resize editor column"></div>
+
+    <!-- Column 3: Generator Functions -->
+    <aside class="col col-generator">
+      <div class="editor-sticky">
+        <div class="editor-head">
+          <div>
+            <h3 id="edTitle">hover</h3>
+            <p id="edDesc">D-pad / arrow / mouse focus tick</p>
+            <div class="badge-row">
+              <span class="pill" id="edBus">nav</span>
+              <span class="pill" id="edUses">57 calls</span>
+              <span class="pill accent" id="edModBadge" hidden>Modified</span>
+            </div>
+          </div>
+          <button id="btnEdWav" class="small">WAV</button>
+        </div>
+
+        <div class="ab-bar">
+          <button id="btnEdPlay" class="primary small">▶ New</button>
+          <button id="btnEdCompare" class="small" title="Play reference audio followed by the new sound">⇄ Compare</button>
+          <button id="btnEdOld" class="small">▶ Old</button>
+          <label class="auto-toggle" title="Automatically play the cue when you finish adjusting a slider">
+            <input id="chkAutoPlay" type="checkbox" checked />
+            Auto
+          </label>
+        </div>
+
+        <div class="scope-wrap">
+          <div class="scope-head">
+            <div class="seg" id="scopeModeSeg">
+              <button data-mode="spectrum" class="active">Spectrum</button>
+              <button data-mode="wave">Wave</button>
+            </div>
+            <div class="scope-legend">
+              <span><i style="background:rgba(180,190,208,0.7)"></i>Old</span>
+              <span><i id="legendNewColor" style="background:var(--accent)"></i>New</span>
+            </div>
+          </div>
+          <canvas id="abScopeCanvas"></canvas>
+        </div>
+
+        <div class="meter-wrap">
+          <div class="meter-track"><div class="meter-fill" id="meterFill"></div></div>
+          <div class="meter-readout">
+            <span id="readoutPeak">Peak: — dBFS</span>
+            <span id="readoutDur">Length: — ms</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Body Layer</div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label title="The basic texture of the musical tone. Sine is smooth and pure; Triangle is soft and warm; Sawtooth is buzzy; Square is retro/video-gamey.">Waveform</label>
+            <select id="edWave" style="font-size:12px;" title="The basic texture of the musical tone. Sine is smooth and pure; Triangle is soft and warm; Sawtooth is buzzy; Square is retro/video-gamey.">
+              <option value="sine">Sine</option>
+              <option value="triangle">Triangle</option>
+              <option value="sawtooth">Sawtooth</option>
+              <option value="square">Square</option>
+            </select>
+          </div>
+          <div class="ctrl">
+            <label title="Adds a quick burst of texture right at the start of the sound: Click = snappy tap, Air = soft whoosh, Thud = low bump, Spark = bright shimmer.">Transient</label>
+            <select id="edTrans" style="font-size:12px;" title="Adds a quick burst of texture right at the start of the sound: Click = snappy tap, Air = soft whoosh, Thud = low bump, Spark = bright shimmer.">
+              <option value="none">None</option>
+              <option value="click">Click (Woody)</option>
+              <option value="air">Air (Soft Puff)</option>
+              <option value="thud">Thud (Low Bump)</option>
+              <option value="spark">Spark (High)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="startSemi" title="How high or low the sound starts, relative to the Root Key. Higher numbers = higher pitch. Double-click to reset.">Start Semi <span id="vStartSemi" data-edit="edStartSemi"></span></label>
+            <input id="edStartSemi" type="range" min="-24" max="36" step="1" title="How high or low the sound starts, relative to the Root Key. Higher numbers = higher pitch." />
+          </div>
+          <div class="ctrl">
+            <label data-reset="endSemi" title="The pitch the sound slides to by the end. Set higher than Start to glide up (open/confirm) or lower to drop down (close/back). Double-click to reset.">End Semi <span id="vEndSemi" data-edit="edEndSemi"></span></label>
+            <input id="edEndSemi" type="range" min="-24" max="36" step="1" title="The pitch the sound slides to by the end. Set higher than Start to glide up (open/confirm) or lower to drop down (close/back)." />
+          </div>
+        </div>
+        <div class="ctrl">
+          <label data-reset="seq" title="Optional mini-melody using comma-separated pitch steps (e.g. 0 = one note, 0,7 = two-note chime, 0,4,7 = happy chord). Negative numbers go lower. Double-click to reset.">Note Sequence (semitones)</label>
+          <div class="seq-chips" id="seqChips">
+            <button type="button" data-seq="0">Single</button>
+            <button type="button" data-seq="0,7">5th ↑</button>
+            <button type="button" data-seq="0,-5">5th ↓</button>
+            <button type="button" data-seq="0,4,7">Maj</button>
+            <button type="button" data-seq="0,3,7">Min</button>
+            <button type="button" data-seq="0,12">Octave</button>
+          </div>
+          <input id="edSeq" type="text" placeholder="0,4,7" style="font-size:12px;" title="Optional mini-melody using comma-separated pitch steps (e.g. 0 = one note, 0,7 = two-note chime, 0,4,7 = happy chord). Negative numbers go lower." />
+        </div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="stepMs" title="How quickly one note follows the next when Note Sequence has multiple numbers. Lower = faster chime. Double-click to reset.">Step ms <span id="vStepMs" data-edit="edStepMs"></span></label>
+            <input id="edStepMs" type="range" min="25" max="300" step="5" title="How quickly one note follows the next when Note Sequence has multiple numbers. Lower = faster chime." />
+          </div>
+          <div class="ctrl">
+            <label data-reset="durMs" title="How long each note lasts before fading out. Shorter feels snappy and crisp; longer feels soft and ringy. Double-click to reset.">Duration ms <span id="vDurMs" data-edit="edDurMs"></span></label>
+            <input id="edDurMs" type="range" min="20" max="600" step="5" title="How long each note lasts before fading out. Shorter feels snappy and crisp; longer feels soft and ringy." />
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="atkMs" title="How gently the sound fades in at the start. Low values (1-3 ms) feel punchy; higher values feel soft and swollen. Double-click to reset.">Attack ms <span id="vAtkMs" data-edit="edAtkMs"></span></label>
+            <input id="edAtkMs" type="range" min="1" max="80" step="1" title="How gently the sound fades in at the start. Low values (1-3 ms) feel punchy; higher values feel soft and swollen." />
+          </div>
+          <div class="ctrl">
+            <label data-reset="bodyGain" title="Volume of the main musical tone. Turn down to 0% to hear just the Transient texture on its own. Double-click to reset.">Body Gain <span id="vBodyGain" data-edit="edBodyGain"></span></label>
+            <input id="edBodyGain" type="range" min="0" max="1" step="0.02" title="Volume of the main musical tone. Turn down to 0% to hear just the Transient texture on its own." />
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="overtoneSemi" title="Pitch offset in semitones for the harmonic overtone layer (12 = octave, 7 = fifth, 19 = twelfth). Double-click to reset.">Overtone Semi <span id="vOvertoneSemi" data-edit="edOvertoneSemi"></span></label>
+            <input id="edOvertoneSemi" type="range" min="-12" max="24" step="1" title="Pitch offset in semitones for the harmonic overtone layer." />
+          </div>
+          <div class="ctrl">
+            <label data-reset="overtoneGain" title="Blends in a subtle sine overtone above/below the main tone for richer console-style chimes. 0% = off. Double-click to reset.">Overtone Mix <span id="vOvertoneGain" data-edit="edOvertoneGain"></span></label>
+            <input id="edOvertoneGain" type="range" min="0" max="1" step="0.02" title="Blends in a subtle sine overtone layer. 0% = off." />
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Transient &amp; Tone</div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="transGain" title="Volume of the starting texture burst (Click / Air / Thud / Spark). Double-click to reset.">Trans Gain <span id="vTransGain" data-edit="edTransGain"></span></label>
+            <input id="edTransGain" type="range" min="0" max="1" step="0.02" title="Volume of the starting texture burst (Click / Air / Thud / Spark)." />
+          </div>
+          <div class="ctrl">
+            <label data-reset="transMs" title="How long the starting texture burst lasts. Short = crisp tap; longer = airy whoosh. Double-click to reset.">Trans ms <span id="vTransMs" data-edit="edTransMs"></span></label>
+            <input id="edTransMs" type="range" min="5" max="120" step="1" title="How long the starting texture burst lasts. Short = crisp tap; longer = airy whoosh." />
+          </div>
+        </div>
+        <div class="ctrl">
+          <label data-reset="transFreq" title="Overrides the transient filter frequency (Hz). Set to 0 to use the preset frequency for the selected transient type. Double-click to reset.">Trans Freq <span id="vTransFreq" data-edit="edTransFreq"></span></label>
+          <input id="edTransFreq" type="range" min="0" max="10000" step="50" title="Overrides the transient filter frequency (Hz). 0 = preset default." />
+        </div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="filterType" title="Shape of the body tone filter. Lowpass softens highs; Bandpass focuses a narrow range; Highpass thins out lows. Double-click to reset.">Filter Type</label>
+            <select id="edFilterType" style="font-size:12px;" title="Shape of the body tone filter.">
+              <option value="lowpass">Lowpass</option>
+              <option value="bandpass">Bandpass</option>
+              <option value="highpass">Highpass</option>
+            </select>
+          </div>
+          <div class="ctrl">
+            <label data-reset="filterQ" title="Filter resonance/sharpness. Lower = smooth and gentle; higher = resonant peak near Filter Hz. Double-click to reset.">Filter Q <span id="vFilterQ" data-edit="edFilterQ"></span></label>
+            <input id="edFilterQ" type="range" min="0.3" max="8.0" step="0.1" title="Filter resonance/sharpness." />
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="filterHz" title="Cutoff/center frequency for the body tone filter. Lower = darker and rounder; higher = clearer and brighter. Double-click to reset.">Filter Hz <span id="vFilter" data-edit="edFilter"></span></label>
+            <input id="edFilter" type="range" min="300" max="14000" step="100" title="Cutoff/center frequency for the body tone filter." />
+          </div>
+          <div class="ctrl">
+            <label data-reset="reverb" title="How much room echo this specific sound gets, multiplied by the global Room Reverb slider. Double-click to reset.">Reverb Send <span id="vReverb" data-edit="edReverb"></span></label>
+            <input id="edReverb" type="range" min="0" max="1" step="0.02" title="How much room echo this specific sound gets, multiplied by the global Room Reverb slider." />
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Output &amp; Manifest</div>
+        <div class="row-2">
+          <div class="ctrl">
+            <label data-reset="gain" title="Baked loudness of this cue inside the exported WAV (sound-map.json exports gain: 1.0 for every cue). Keep scroll ticks quieter than launch/confirm sounds. Double-click to reset.">Output Level (baked) <span id="vGain" data-edit="edGain"></span></label>
+            <input id="edGain" type="range" min="0.1" max="1.0" step="0.02" title="Baked loudness of this cue inside the exported WAV." />
+          </div>
+          <div class="ctrl">
+            <label data-reset="jitter" title="Adds a tiny random pitch variation each time the sound plays so rapid scrolling feels natural instead of robotic. Double-click to reset.">Pitch Jitter <span id="vJitter" data-edit="edJitter"></span></label>
+            <input id="edJitter" type="range" min="0" max="0.08" step="0.005" title="Adds a tiny random pitch variation each time the sound plays so rapid scrolling feels natural instead of robotic." />
+          </div>
+        </div>
+        <div class="ctrl">
+          <label data-reset="cooldownMs" title="Minimum pause before this sound is allowed to trigger again, preventing buzz or chatter during fast button holds. Double-click to reset.">Cooldown ms <span id="vCooldown" data-edit="edCooldown"></span></label>
+          <input id="edCooldown" type="range" min="0" max="300" step="5" title="Minimum pause before this sound is allowed to trigger again, preventing buzz or chatter during fast button holds." />
+        </div>
+      </div>
+
+      <div class="tool-row">
+        <button id="btnEdCopy" class="small" title="Copy this cue's synth settings">Copy</button>
+        <button id="btnEdPaste" class="small" title="Paste copied synth settings onto this cue" disabled>Paste</button>
+        <button id="btnEdRandom" class="small">Random</button>
+        <button id="btnEdReset" class="small ghost">Reset</button>
+        <button id="btnEdJson" class="small ghost">JSON</button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div id="uxTooltip" role="tooltip"></div>
+
+  <script>
+    const SAMPLE_RATE = 48000;
+    const STORAGE_KEY = "nxlaunch-sound-studio-v2";
+    const ROOT_NAMES = { 0: "C", 2: "D", 3: "E♭", 5: "F", 7: "G", 9: "A", 10: "B♭" };
+    const BUS_HEX = { nav: "#6bd6ff", action: "#7de09b", transition: "#c792ff", system: "#ffb86b" };
+    const BUS_META = {
+      nav: { label: "Navigation", color: "var(--nav)", note: "Quiet, debounced, subtle pitch jitter" },
+      action: { label: "Action", color: "var(--action)", note: "Crisp feedback, cancels nav" },
+      transition: { label: "Transition", color: "var(--transition)", note: "Cancels trailing nav & action cues" },
+      system: { label: "System", color: "var(--system)", note: "Always audible, distinct timbre" },
+    };
+
+    const BASE_CUES = [
+      { id: "hover", bus: "nav", uses: 59, oldFile: "hover.mp3", desc: "Navigation & focus tick",
+        events: ["Move selection (Home / All Games)", "Settings & Game Options rows", "Tab switch", "Folder Picker / Save Browser", "Profile Picker / Onboarding"],
+        wave: "sine", trans: "click", startSemi: 14, endSemi: 10, seq: [0], stepMs: 40, durMs: 38, atkMs: 2,
+        bodyGain: 0.42, transGain: 0.35, transMs: 12, filterHz: 4200, reverb: 0.08, gain: 0.45, jitter: 0.025, cooldownMs: 90 },
+
+      { id: "check", bus: "action", uses: 30, oldFile: "check.mp3", desc: "Primary confirmation & value step",
+        events: ["Cycle setting / choice / range value", "Display mode apply", "Reset game options", "Select folder preset / backup location", "Preview screensaver", "Sort mode change"],
+        wave: "triangle", trans: "click", startSemi: 7, endSemi: 12, seq: [0], stepMs: 45, durMs: 75, atkMs: 2,
+        bodyGain: 0.65, transGain: 0.32, transMs: 16, filterHz: 5600, reverb: 0.14, gain: 0.72, jitter: 0.01, cooldownMs: 40 },
+      { id: "blocked", bus: "action", uses: 54, oldFile: "blocked.mp3", desc: "Boundary or unavailable action",
+        events: ["Edge of shelf / grid / list", "Disabled setting or locked row", "Age-restricted game launch", "No-op reset / empty action"],
+        wave: "triangle", trans: "thud", startSemi: -5, endSemi: -12, seq: [0], stepMs: 45, durMs: 85, atkMs: 3,
+        bodyGain: 0.58, transGain: 0.42, transMs: 28, filterHz: 1100, reverb: 0.06, gain: 0.55, jitter: 0.015, cooldownMs: 110 },
+      { id: "toggle-on", bus: "action", uses: 9, oldFile: "toggle-on.mp3", desc: "Toggle switched on",
+        events: ["Settings toggles ON", "Game Options toggles ON", "Fullscreen / UI Sounds ON", "Onboarding toggles ON"],
+        wave: "sine", trans: "click", startSemi: 7, endSemi: 7, seq: [0, 5], stepMs: 42, durMs: 90, atkMs: 2,
+        bodyGain: 0.65, transGain: 0.25, transMs: 12, filterHz: 6000, reverb: 0.18, gain: 0.7, jitter: 0, cooldownMs: 40 },
+      { id: "toggle-off", bus: "action", uses: 8, oldFile: "toggle-off.mp3", desc: "Toggle switched off",
+        events: ["Settings toggles OFF", "Game Options toggles OFF", "Fullscreen / UI Sounds OFF", "Onboarding toggles OFF"],
+        wave: "sine", trans: "click", startSemi: 12, endSemi: 12, seq: [0, -5], stepMs: 42, durMs: 85, atkMs: 2,
+        bodyGain: 0.58, transGain: 0.25, transMs: 12, filterHz: 4200, reverb: 0.14, gain: 0.65, jitter: 0, cooldownMs: 40 },
+
+      { id: "open", bus: "transition", uses: 16, oldFile: "open.mp3", desc: "Enter modal or screen",
+        events: ["Open Settings", "Open Game Options", "Open Folder Picker", "Open Profile Modal / Startup Picker", "Open Saves / Reveal in Finder"],
+        wave: "sine", trans: "air", startSemi: 0, endSemi: 7, seq: [0, 7], stepMs: 45, durMs: 145, atkMs: 6,
+        bodyGain: 0.6, transGain: 0.24, transMs: 38, filterHz: 5200, reverb: 0.28, gain: 0.72, jitter: 0, cooldownMs: 60 },
+      { id: "back", bus: "transition", uses: 14, oldFile: "back.mp3", desc: "Dismiss modal or return",
+        events: ["Close Settings / Game Options", "Close Profile / Folder Picker / Saves", "Cancel Quit Prompt"],
+        wave: "sine", trans: "air", startSemi: 7, endSemi: 0, seq: [0, -5], stepMs: 40, durMs: 120, atkMs: 4,
+        bodyGain: 0.52, transGain: 0.22, transMs: 30, filterHz: 3600, reverb: 0.22, gain: 0.65, jitter: 0, cooldownMs: 60 },
+      { id: "expand", bus: "transition", uses: 5, oldFile: "expand.mp3", desc: "Expand view or section",
+        events: ["Open All Games stage", "Expand Advanced options", "Open Description / Lightbox", "Mid-game return to launcher"],
+        wave: "triangle", trans: "air", startSemi: 2, endSemi: 14, seq: [0], stepMs: 50, durMs: 150, atkMs: 10,
+        bodyGain: 0.45, transGain: 0.3, transMs: 65, filterHz: 4800, reverb: 0.3, gain: 0.62, jitter: 0, cooldownMs: 60 },
+      { id: "collapse", bus: "transition", uses: 6, oldFile: "collapse.mp3", desc: "Collapse view or section",
+        events: ["Exit All Games", "Collapse Advanced options", "Close Description / Lightbox", "Resume active game from launcher"],
+        wave: "triangle", trans: "air", startSemi: 14, endSemi: 2, seq: [0], stepMs: 50, durMs: 125, atkMs: 8,
+        bodyGain: 0.42, transGain: 0.26, transMs: 50, filterHz: 3200, reverb: 0.22, gain: 0.58, jitter: 0, cooldownMs: 60 },
+      { id: "launch", bus: "transition", uses: 1, oldFile: "processing.mp3", desc: "Game launch confirmed",
+        events: ["Launch game (Home / All Games / Game Options)", "Launch from Screensaver"],
+        wave: "triangle", trans: "spark", startSemi: 0, endSemi: 0, seq: [0, 4, 7, 12], stepMs: 60, durMs: 340, atkMs: 6,
+        bodyGain: 0.72, transGain: 0.28, transMs: 45, filterHz: 7500, reverb: 0.42, gain: 0.88, jitter: 0, cooldownMs: 200 },
+      { id: "stop", bus: "transition", uses: 5, oldFile: "stop.mp3", desc: "Stop or cancel activity",
+        events: ["Cancel pending launch", "Quit active game", "Switch game terminates old game"],
+        wave: "triangle", trans: "thud", startSemi: 4, endSemi: -5, seq: [0, -7], stepMs: 55, durMs: 150, atkMs: 4,
+        bodyGain: 0.55, transGain: 0.28, transMs: 26, filterHz: 2400, reverb: 0.2, gain: 0.68, jitter: 0, cooldownMs: 80 },
+      { id: "sleep", bus: "transition", uses: 1, oldFile: "sleep.mp3", desc: "Sleep / quit launcher",
+        events: ["Quit from launcher"],
+        wave: "sine", trans: "air", startSemi: 7, endSemi: 0, seq: [7, 2, 0], stepMs: 85, durMs: 320, atkMs: 18,
+        bodyGain: 0.52, transGain: 0.16, transMs: 60, filterHz: 2600, reverb: 0.48, gain: 0.62, jitter: 0, cooldownMs: 200 },
+
+      { id: "connect", bus: "system", uses: 1, oldFile: "connect.mp3", desc: "Controller paired",
+        events: ["Bluetooth / USB controller connected"],
+        wave: "sine", trans: "spark", startSemi: 0, endSemi: 0, seq: [0, 7, 12], stepMs: 55, durMs: 240, atkMs: 4,
+        bodyGain: 0.68, transGain: 0.22, transMs: 22, filterHz: 7200, reverb: 0.34, gain: 0.8, jitter: 0, cooldownMs: 200 },
+      { id: "disconnect", bus: "system", uses: 1, oldFile: "disconnect.mp3", desc: "Controller dropped",
+        events: ["Bluetooth / USB controller disconnected"],
+        wave: "sine", trans: "none", startSemi: 12, endSemi: 12, seq: [0, -5, -12], stepMs: 60, durMs: 220, atkMs: 4,
+        bodyGain: 0.58, transGain: 0.1, transMs: 18, filterHz: 3200, reverb: 0.28, gain: 0.72, jitter: 0, cooldownMs: 200 },
+      { id: "success", bus: "system", uses: 9, oldFile: "success.mp3", desc: "Operation completed",
+        events: ["Library scan found games", "Save backup / restore succeeded", "Display mode change applied"],
+        wave: "triangle", trans: "spark", startSemi: 0, endSemi: 0, seq: [0, 4, 7], stepMs: 62, durMs: 270, atkMs: 4,
+        bodyGain: 0.68, transGain: 0.24, transMs: 24, filterHz: 7800, reverb: 0.36, gain: 0.82, jitter: 0, cooldownMs: 120 },
+      { id: "error", bus: "system", uses: 4, oldFile: "error.mp3", desc: "Failure alert",
+        events: ["Game launch failed", "Display / audio switch error", "Save backup / restore / copy failed"],
+        wave: "sawtooth", trans: "thud", startSemi: -3, endSemi: -3, seq: [0, -3], stepMs: 90, durMs: 200, atkMs: 4,
+        bodyGain: 0.45, transGain: 0.32, transMs: 30, filterHz: 1500, reverb: 0.18, gain: 0.78, jitter: 0, cooldownMs: 150 },
+      { id: "info", bus: "system", uses: 4, oldFile: "info.mp3", desc: "Neutral status notice",
+        events: ["Scan completed (0 games)", "Background status toast", "Mid-game notification"],
+        wave: "sine", trans: "none", startSemi: 7, endSemi: 7, seq: [0, 2], stepMs: 55, durMs: 160, atkMs: 6,
+        bodyGain: 0.55, transGain: 0.12, transMs: 15, filterHz: 4500, reverb: 0.28, gain: 0.64, jitter: 0, cooldownMs: 120 },
+      { id: "checkpoint", bus: "system", uses: 6, oldFile: "checkpoint.mp3", desc: "Important prompt / milestone",
+        events: ["Quit / switch-game prompt opens", "Save copy / backup checkpoint", "Profile milestone"],
+        wave: "triangle", trans: "click", startSemi: 0, endSemi: 0, seq: [0, 7], stepMs: 65, durMs: 190, atkMs: 3,
+        bodyGain: 0.62, transGain: 0.2, transMs: 16, filterHz: 5200, reverb: 0.3, gain: 0.72, jitter: 0, cooldownMs: 100 },
+      { id: "reward", bus: "system", uses: 3, oldFile: "reward.mp3", desc: "Startup reveal chime",
+        events: ["Launcher initial reveal", "Onboarding complete", "Profile unlocked / switched"],
+        wave: "sine", trans: "spark", startSemi: 0, endSemi: 0, seq: [0, 4, 7, 11, 12], stepMs: 65, durMs: 420, atkMs: 12,
+        bodyGain: 0.65, transGain: 0.2, transMs: 30, filterHz: 8500, reverb: 0.48, gain: 0.85, jitter: 0, cooldownMs: 300 },
+      { id: "loading", bus: "system", uses: 1, oldFile: "loading.mp3", desc: "Background task started",
+        events: ["Library rescan started"],
+        wave: "sine", trans: "air", startSemi: 5, endSemi: 7, seq: [0, 7], stepMs: 140, durMs: 360, atkMs: 35,
+        bodyGain: 0.42, transGain: 0.12, transMs: 50, filterHz: 3000, reverb: 0.4, gain: 0.52, jitter: 0, cooldownMs: 300 },
+    ];
+
+    const KIT_PRESETS = {
+      // Modern
+      switchPop: { root: 2, brightness: 8000, reverb: 0.20, master: 0.85, waveOverride: null, transMul: 1.0, filterMul: 1.0, durMul: 1.0, atkMul: 1.0, semiShift: 0 },
+      ps5Air: { root: 7, brightness: 6400, reverb: 0.44, master: 0.82, waveOverride: "sine", transMul: 0.72, filterMul: 0.9, durMul: 1.18, atkMul: 1.4, semiShift: -2 },
+      xboxClean: { root: 3, brightness: 4600, reverb: 0.14, master: 0.86, waveOverride: "triangle", transMul: 0.85, filterMul: 0.75, durMul: 0.92, atkMul: 1.0, semiShift: -3 },
+      steamDeck: { root: 5, brightness: 7600, reverb: 0.12, master: 0.84, waveOverride: "sine", transMul: 1.05, filterMul: 1.05, durMul: 0.82, atkMul: 0.8, semiShift: 2 },
+      softGlass: { root: 5, brightness: 12000, reverb: 0.38, master: 0.82, waveOverride: "sine", transMul: 0.55, filterMul: 1.35, durMul: 1.12, atkMul: 1.25, semiShift: 4 },
+      // Previous-Gen
+      wiiWarm: { root: 0, brightness: 9200, reverb: 0.28, master: 0.84, waveOverride: "sine", transMul: 0.6, filterMul: 1.15, durMul: 1.15, atkMul: 1.1, semiShift: 3 },
+      ps3Xmb: { root: 9, brightness: 13200, reverb: 0.32, master: 0.80, waveOverride: "sine", transMul: 1.15, filterMul: 1.45, durMul: 0.78, atkMul: 0.7, semiShift: 5 },
+      ps4Flow: { root: 10, brightness: 5200, reverb: 0.48, master: 0.82, waveOverride: "sine", transMul: 0.48, filterMul: 0.78, durMul: 1.32, atkMul: 1.8, semiShift: -2 },
+      xbox360: { root: 7, brightness: 9800, reverb: 0.16, master: 0.86, waveOverride: "triangle", transMul: 1.28, filterMul: 1.2, durMul: 0.85, atkMul: 0.75, semiShift: 0 },
+      gameCube: { root: 2, brightness: 10800, reverb: 0.22, master: 0.84, waveOverride: "triangle", transMul: 0.9, filterMul: 1.25, durMul: 0.95, atkMul: 0.85, semiShift: 4 },
+      minimalWood: { root: 0, brightness: 3600, reverb: 0.12, master: 0.88, waveOverride: "triangle", transMul: 1.25, filterMul: 0.65, durMul: 0.88, atkMul: 0.9, semiShift: -4 },
+    };
+
+    const CUE_DEFAULTS = {
+      overtoneSemi: 12,
+      overtoneGain: 0,
+      transFreq: 0,
+      filterType: "lowpass",
+      filterQ: 0.7,
+    };
+
+    const EDITABLE_KEYS = [
+      "wave", "trans", "startSemi", "endSemi", "seq", "stepMs", "durMs", "atkMs",
+      "bodyGain", "overtoneSemi", "overtoneGain",
+      "transGain", "transMs", "transFreq",
+      "filterType", "filterQ", "filterHz", "reverb",
+      "gain", "jitter", "cooldownMs",
+    ];
+
+    const UI_PREFS_KEY = "nxlaunch-sound-studio-ui-v1";
+    const NOTE_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+
+    const clone = (v) => JSON.parse(JSON.stringify(v));
+    const normalizeCueDefaults = (cue) => ({ ...CUE_DEFAULTS, ...cue });
+
+    BASE_CUES.forEach((c, idx) => { BASE_CUES[idx] = normalizeCueDefaults(c); });
+
+    let state = {
+      dna: { root: 2, brightness: 8000, reverb: 0.20, master: 0.85 },
+      cues: clone(BASE_CUES),
+      selectedId: "hover",
+    };
+
+    let activeFilter = "all";
+    let searchQuery = "";
+    let isMuted = false;
+    let autoPlay = true;
+    let copiedCueParams = null;
+    let scopeMode = "spectrum";
+    let scopeRenderToken = 0;
+    let undoStack = [];
+    let redoStack = [];
+    let audioCtx = null;
+    let reverbIR = null;
+    let oldBufferCache = new Map();
+    let localOldFiles = new Map();
+    let waveTimer = null;
+    let meterTimer = null;
+
+    function semiToNoteName(semi) {
+      const midi = 60 + Number(state.dna.root) + Number(semi);
+      const name = NOTE_NAMES[((midi % 12) + 12) % 12];
+      const octave = Math.floor(midi / 12) - 1;
+      return `${name}${octave}`;
+    }
+
+    function isCueModified(cue) {
+      const base = BASE_CUES.find((b) => b.id === cue.id);
+      return base ? EDITABLE_KEYS.some((k) => JSON.stringify(cue[k]) !== JSON.stringify(base[k])) : false;
+    }
+
+    function pushUndo() {
+      undoStack.push(JSON.stringify({ dna: state.dna, cues: state.cues }));
+      if (undoStack.length > 30) undoStack.shift();
+      redoStack = [];
+      updateUndoButtons();
+    }
+
+    function updateUndoButtons() {
+      document.getElementById("btnUndo").disabled = undoStack.length === 0;
+      document.getElementById("btnRedo").disabled = redoStack.length === 0;
+    }
+
+    function applySnapshot(json) {
+      const snap = JSON.parse(json);
+      state.dna = snap.dna;
+      state.cues = snap.cues;
+      syncDnaUI();
+      renderCueList();
+      loadEditor();
+      saveState();
+      updateUndoButtons();
+    }
+
+    function undo() {
+      if (!undoStack.length) return;
+      redoStack.push(JSON.stringify({ dna: state.dna, cues: state.cues }));
+      applySnapshot(undoStack.pop());
+      showToast("Undid change");
+    }
+
+    function redo() {
+      if (!redoStack.length) return;
+      undoStack.push(JSON.stringify({ dna: state.dna, cues: state.cues }));
+      applySnapshot(redoStack.pop());
+      showToast("Redid change");
+    }
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.dna && Array.isArray(parsed.cues)) {
+          state.dna = { ...state.dna, ...parsed.dna };
+          state.cues = BASE_CUES.map((base) => {
+            const saved = parsed.cues.find((c) => c.id === base.id);
+            if (!saved) return clone(base);
+            const merged = clone(base);
+            EDITABLE_KEYS.forEach((k) => {
+              if (k in saved) merged[k] = saved[k];
+            });
+            return merged;
+          });
+          if (parsed.selectedId) state.selectedId = parsed.selectedId;
+        }
+      } catch (err) {
+        console.warn("Could not restore state:", err);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.warn("Could not save state:", err);
+      }
+      updateCounts();
+    }
+
+    function updateCounts() {
+      const modCount = state.cues.filter(isCueModified).length;
+      document.getElementById("cntAll").textContent = String(state.cues.length);
+      document.getElementById("cntMod").textContent = String(modCount);
+      document.getElementById("statusSummary").textContent =
+        `${state.cues.length} cues · ${modCount} modified · 48 kHz WAV`;
+    }
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SAMPLE_RATE });
+        reverbIR = createImpulseResponse(audioCtx, 0.9, 2.8);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    }
+
+    function createSeededRandom(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function createImpulseResponse(ctx, seconds, decay) {
+      const rand = createSeededRandom(0x51a7c3);
+      const len = Math.floor(ctx.sampleRate * seconds);
+      const buffer = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          data[i] = (rand() * 2 - 1) * Math.pow(1 - i / len, decay);
+        }
+      }
+      return buffer;
+    }
+
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function computeCueDurationSeconds(cue) {
+      const seq = Array.isArray(cue.seq) && cue.seq.length ? cue.seq : [0];
+      const bodyEnd = ((seq.length - 1) * cue.stepMs + cue.durMs) / 1000;
+      const transEnd = (cue.trans === "none" ? 0 : cue.transMs) / 1000;
+      const reverbTail = cue.reverb * state.dna.reverb > 0.01 ? 0.45 : 0.04;
+      return Math.max(0.08, Math.max(bodyEnd, transEnd) + reverbTail);
+    }
+
+    function renderCueIntoContext(ctx, cue, dna, pitchMultiplier = 1.0, startTime = 0) {
+      const masterGain = ctx.createGain();
+      masterGain.gain.value = dna.master * cue.gain;
+
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = cue.filterType || "lowpass";
+      lowpass.frequency.value = Math.min(dna.brightness, cue.filterHz);
+      lowpass.Q.value = Math.max(0.1, Number(cue.filterQ ?? 0.7));
+      lowpass.connect(masterGain);
+
+      const revMix = cue.reverb * dna.reverb;
+      if (revMix > 0.005) {
+        const convolver = ctx.createConvolver();
+        convolver.buffer = ctx === audioCtx ? reverbIR : createImpulseResponse(ctx, 0.9, 2.8);
+        const wet = ctx.createGain();
+        wet.gain.value = revMix;
+        lowpass.connect(convolver);
+        convolver.connect(wet);
+        wet.connect(masterGain);
+      }
+      masterGain.connect(ctx.destination);
+
+      const baseMidi = 60 + Number(dna.root);
+      const seq = Array.isArray(cue.seq) && cue.seq.length ? cue.seq : [0];
+      const atk = Math.max(0.001, cue.atkMs / 1000);
+      const dur = Math.max(0.015, cue.durMs / 1000);
+      const step = Math.max(0.015, cue.stepMs / 1000);
+
+      if (cue.bodyGain > 0.005) {
+        seq.forEach((semiOffset, i) => {
+          const t0 = startTime + i * step;
+          const osc = ctx.createOscillator();
+          osc.type = cue.wave;
+          const fStart = midiToFreq(baseMidi + cue.startSemi + semiOffset) * pitchMultiplier;
+          const fEnd = midiToFreq(baseMidi + cue.endSemi + semiOffset) * pitchMultiplier;
+          osc.frequency.setValueAtTime(Math.max(40, fStart), t0);
+          if (Math.abs(fEnd - fStart) > 0.5) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd), t0 + dur * 0.85);
+          }
+          const env = ctx.createGain();
+          const noteGain = cue.bodyGain / Math.sqrt(Math.max(1, seq.length * 0.65));
+          env.gain.setValueAtTime(0.0001, t0);
+          env.gain.linearRampToValueAtTime(noteGain, t0 + Math.min(atk, dur * 0.4));
+          env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(env);
+          env.connect(lowpass);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.02);
+
+          const ovGain = Number(cue.overtoneGain ?? 0);
+          if (ovGain > 0.005) {
+            const ovSemi = Number(cue.overtoneSemi ?? 12);
+            const ovOsc = ctx.createOscillator();
+            ovOsc.type = "sine";
+            const ovStart = midiToFreq(baseMidi + cue.startSemi + semiOffset + ovSemi) * pitchMultiplier;
+            const ovEnd = midiToFreq(baseMidi + cue.endSemi + semiOffset + ovSemi) * pitchMultiplier;
+            ovOsc.frequency.setValueAtTime(Math.max(40, ovStart), t0);
+            if (Math.abs(ovEnd - ovStart) > 0.5) {
+              ovOsc.frequency.exponentialRampToValueAtTime(Math.max(40, ovEnd), t0 + dur * 0.85);
+            }
+            const ovEnv = ctx.createGain();
+            const ovNoteGain = (cue.bodyGain * ovGain) / Math.sqrt(Math.max(1, seq.length * 0.65));
+            ovEnv.gain.setValueAtTime(0.0001, t0);
+            ovEnv.gain.linearRampToValueAtTime(ovNoteGain, t0 + Math.min(atk, dur * 0.4));
+            ovEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            ovOsc.connect(ovEnv);
+            ovEnv.connect(lowpass);
+            ovOsc.start(t0);
+            ovOsc.stop(t0 + dur + 0.02);
+          }
+        });
+      }
+
+      if (cue.trans !== "none" && cue.transGain > 0.005) {
+        const tDur = Math.max(0.008, cue.transMs / 1000);
+        const bufLen = Math.max(1, Math.floor(ctx.sampleRate * tDur));
+        const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        const noiseRand = createSeededRandom(0x9e3779b9);
+        for (let i = 0; i < bufLen; i++) data[i] = noiseRand() * 2 - 1;
+        const noise = ctx.createBufferSource();
+        noise.buffer = noiseBuf;
+
+        const filt = ctx.createBiquadFilter();
+        const customTransFreq = Number(cue.transFreq ?? 0);
+        let typeGain = 1.0;
+        if (cue.trans === "click") {
+          filt.type = "bandpass";
+          filt.frequency.value = customTransFreq > 0 ? customTransFreq : 2800;
+          filt.Q.value = 1.6;
+          typeGain = 1.9;
+        } else if (cue.trans === "air") {
+          filt.type = "bandpass";
+          filt.frequency.value = customTransFreq > 0 ? customTransFreq : 1600;
+          filt.Q.value = 0.7;
+          typeGain = 1.45;
+        } else if (cue.trans === "thud") {
+          filt.type = "lowpass";
+          filt.frequency.value = customTransFreq > 0 ? customTransFreq : 320;
+          filt.Q.value = 2.2;
+          typeGain = 2.2;
+        } else {
+          filt.type = "highpass";
+          filt.frequency.value = customTransFreq > 0 ? customTransFreq : 4800;
+          filt.Q.value = 0.8;
+          typeGain = 1.85;
+        }
+
+        const tEnv = ctx.createGain();
+        const peakGain = Math.min(1.5, cue.transGain * typeGain);
+        tEnv.gain.setValueAtTime(0.0001, startTime);
+        tEnv.gain.linearRampToValueAtTime(peakGain, startTime + 0.0015);
+        tEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + tDur);
+
+        // Route transient directly to masterGain (bypassing dark body lowpass) so click/spark stay crisp.
+        const dnaCeiling = ctx.createBiquadFilter();
+        dnaCeiling.type = "lowpass";
+        dnaCeiling.frequency.value = Math.max(dna.brightness, 2200);
+        dnaCeiling.Q.value = 0.6;
+
+        noise.connect(filt);
+        filt.connect(tEnv);
+        tEnv.connect(dnaCeiling);
+        dnaCeiling.connect(masterGain);
+        noise.start(startTime);
+        noise.stop(startTime + tDur + 0.01);
+      }
+    }
+
+    function measureSamples(raw, sampleRate, trim = true) {
+      let start = 0;
+      let end = raw.length - 1;
+      if (trim) {
+        const threshold = 0.0008;
+        while (start < raw.length && Math.abs(raw[start]) < threshold) start++;
+        while (end > start && Math.abs(raw[end]) < threshold) end--;
+        if (end <= start) return { samples: new Float32Array(256), peak: 0, durationMs: 0, sampleRate };
+        end = Math.min(raw.length - 1, end + 64);
+      }
+      const slice = raw.subarray(start, end + 1);
+      let peak = 0;
+      for (let i = 0; i < slice.length; i++) {
+        const a = Math.abs(slice[i]);
+        if (a > peak) peak = a;
+      }
+      return { samples: slice, peak, durationMs: Math.round((slice.length / sampleRate) * 1000), sampleRate };
+    }
+
+    function normalizeSamples(slice, peak, targetPeak = 0.89) {
+      const out = new Float32Array(slice.length);
+      const scale = peak > 0.0001 ? targetPeak / peak : 1;
+      for (let i = 0; i < slice.length; i++) {
+        out[i] = Math.max(-1, Math.min(1, slice[i] * scale));
+      }
+      return out;
+    }
+
+    function updateMeterFromMeasurement(label, peak, durationMs, animate = false) {
+      const dbfs = peak > 0.0001 ? (20 * Math.log10(peak)).toFixed(1) : "-∞";
+      document.getElementById("readoutPeak").textContent = `${label} Peak: ${dbfs} dBFS`;
+      document.getElementById("readoutDur").textContent = `Length: ${durationMs} ms`;
+      const fill = document.getElementById("meterFill");
+      fill.style.width = `${Math.min(100, Math.round(peak * 100))}%`;
+      if (animate) {
+        clearTimeout(meterTimer);
+        meterTimer = setTimeout(() => { fill.style.width = "0%"; }, Math.max(240, Math.min(900, durationMs + 140)));
+      }
+    }
+
+    async function getOldMp3Buffer(cue) {
+      const candidates = [`${cue.id}.wav`, `${cue.id}.mp3`, cue.oldFile];
+      for (const name of candidates) {
+        if (localOldFiles.has(name)) {
+          const key = `local:${name}`;
+          if (oldBufferCache.has(key)) return oldBufferCache.get(key);
+          try {
+            const ctx = ensureAudio();
+            const buf = await localOldFiles.get(name).arrayBuffer();
+            const decoded = await ctx.decodeAudioData(buf);
+            oldBufferCache.set(key, decoded);
+            return decoded;
+          } catch {
+            return null;
+          }
+        }
+      }
+      const base = document.getElementById("oldMp3Base").value.replace(/\/+$/, "");
+      for (const name of candidates) {
+        const path = `${base}/${name}`;
+        if (oldBufferCache.has(path)) return oldBufferCache.get(path);
+        try {
+          const res = await fetch(path);
+          if (!res.ok) continue;
+          const ctx = ensureAudio();
+          const decoded = await ctx.decodeAudioData(await res.arrayBuffer());
+          oldBufferCache.set(path, decoded);
+          return decoded;
+        } catch {
+          // Try next candidate
+        }
+      }
+      return null;
+    }
+
+    async function renderCueBuffer(cue) {
+      const dur = computeCueDurationSeconds(cue);
+      const off = new OfflineAudioContext(1, Math.ceil(dur * SAMPLE_RATE), SAMPLE_RATE);
+      renderCueIntoContext(off, cue, state.dna, 1.0, 0);
+      return await off.startRendering();
+    }
+
+    async function playCue(cue, useJitter = true) {
+      if (!isMuted) {
+        const ctx = ensureAudio();
+        const jitter = useJitter && cue.jitter > 0 ? 1 + (Math.random() * 2 - 1) * cue.jitter : 1;
+        renderCueIntoContext(ctx, cue, state.dna, jitter, ctx.currentTime + 0.005);
+      }
+      const card = document.querySelector(`.cue-card[data-id="${cue.id}"]`);
+      if (card) {
+        card.classList.add("playing");
+        setTimeout(() => card.classList.remove("playing"), 180);
+      }
+      if (cue.id === state.selectedId) {
+        const buf = await renderCueBuffer(cue);
+        const m = measureSamples(buf.getChannelData(0), SAMPLE_RATE, true);
+        updateMeterFromMeasurement("New", m.peak, m.durationMs, true);
+      }
+    }
+
+    async function playOldMp3(cue) {
+      const buffer = await getOldMp3Buffer(cue);
+      if (!buffer) {
+        showToast("Click Folder to load Resources/sounds");
+        return;
+      }
+      if (!isMuted) {
+        const ctx = ensureAudio();
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(ctx.destination);
+        src.start();
+      }
+      const card = document.querySelector(`.cue-card[data-id="${cue.id}"]`);
+      if (card) {
+        card.classList.add("playing");
+        setTimeout(() => card.classList.remove("playing"), 180);
+      }
+      if (cue.id === state.selectedId) {
+        const m = measureSamples(buffer.getChannelData(0), buffer.sampleRate, false);
+        updateMeterFromMeasurement("Old", m.peak, m.durationMs, true);
+      }
+    }
+
+    function fftRadix2(re, im) {
+      const n = re.length;
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+          let t = re[i]; re[i] = re[j]; re[j] = t;
+          t = im[i]; im[i] = im[j]; im[j] = t;
+        }
+      }
+      for (let len = 2; len <= n; len <<= 1) {
+        const ang = (-2 * Math.PI) / len;
+        const wRe = Math.cos(ang);
+        const wIm = Math.sin(ang);
+        for (let i = 0; i < n; i += len) {
+          let curRe = 1, curIm = 0;
+          const half = len >> 1;
+          for (let j = 0; j < half; j++) {
+            const uRe = re[i + j];
+            const uIm = im[i + j];
+            const vRe = re[i + j + half] * curRe - im[i + j + half] * curIm;
+            const vIm = re[i + j + half] * curIm + im[i + j + half] * curRe;
+            re[i + j] = uRe + vRe;
+            im[i + j] = uIm + vIm;
+            re[i + j + half] = uRe - vRe;
+            im[i + j + half] = uIm - vIm;
+            const nextRe = curRe * wRe - curIm * wIm;
+            curIm = curRe * wIm + curIm * wRe;
+            curRe = nextRe;
+          }
+        }
+      }
+    }
+
+    function computeSpectrumDb(samples, sampleRate, fftSize = 2048) {
+      const half = fftSize >> 1;
+      const accum = new Float32Array(half);
+      const re = new Float32Array(fftSize);
+      const im = new Float32Array(fftSize);
+      const hop = fftSize >> 2;
+      const frames = Math.max(1, Math.ceil((samples.length - fftSize) / hop) + 1);
+      const win = new Float32Array(fftSize);
+      let winSum = 0;
+      for (let i = 0; i < fftSize; i++) {
+        win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (fftSize - 1)));
+        winSum += win[i];
+      }
+      for (let f = 0; f < frames; f++) {
+        const start = f * hop;
+        for (let i = 0; i < fftSize; i++) {
+          re[i] = (start + i < samples.length ? samples[start + i] : 0) * win[i];
+          im[i] = 0;
+        }
+        fftRadix2(re, im);
+        for (let k = 0; k < half; k++) {
+          const mag = Math.hypot(re[k], im[k]) / (winSum * 0.5);
+          if (mag > accum[k]) accum[k] = mag;
+        }
+      }
+      const db = new Float32Array(half);
+      for (let k = 0; k < half; k++) {
+        db[k] = accum[k] > 1e-6 ? 20 * Math.log10(accum[k]) : -96;
+      }
+      return { db, sampleRate, fftSize };
+    }
+
+    async function drawABScope(cue) {
+      const token = ++scopeRenderToken;
+      const canvas = document.getElementById("abScopeCanvas");
+      if (!canvas) return;
+      const newColor = BUS_HEX[cue.bus] || "#52a6ff";
+      document.getElementById("legendNewColor").style.background = newColor;
+
+      const [newBuf, oldBuf] = await Promise.all([renderCueBuffer(cue), getOldMp3Buffer(cue)]);
+      if (token !== scopeRenderToken) return; // Drop stale async render.
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(220, Math.floor(rect.width || 300));
+      const h = Math.max(90, Math.floor(rect.height || 112));
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const newMeas = measureSamples(newBuf.getChannelData(0), SAMPLE_RATE, true);
+      const oldMeas = oldBuf ? measureSamples(oldBuf.getChannelData(0), oldBuf.sampleRate, false) : null;
+
+      if (scopeMode === "wave") {
+        const plotH = h - 14;
+        const mid = plotH / 2;
+        const maxDurSec = Math.max(
+          newMeas.samples.length / newMeas.sampleRate,
+          oldMeas ? oldMeas.samples.length / oldMeas.sampleRate : 0,
+          0.06
+        );
+
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, mid);
+        ctx.lineTo(w, mid);
+        ctx.stroke();
+
+        const drawWaveTrace = (meas, stroke, fill) => {
+          const totalCols = Math.max(2, Math.floor((meas.samples.length / meas.sampleRate / maxDurSec) * w));
+          const step = Math.max(1, meas.samples.length / totalCols);
+          ctx.beginPath();
+          for (let x = 0; x < totalCols; x++) {
+            const s0 = Math.floor(x * step);
+            const s1 = Math.min(meas.samples.length, Math.floor((x + 1) * step) + 1);
+            let maxV = 0;
+            for (let i = s0; i < s1; i++) {
+              const a = Math.abs(meas.samples[i]);
+              if (a > maxV) maxV = a;
+            }
+            const y = mid - Math.min(1, maxV) * mid * 0.92;
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          for (let x = totalCols - 1; x >= 0; x--) {
+            const s0 = Math.floor(x * step);
+            const s1 = Math.min(meas.samples.length, Math.floor((x + 1) * step) + 1);
+            let maxV = 0;
+            for (let i = s0; i < s1; i++) {
+              const a = Math.abs(meas.samples[i]);
+              if (a > maxV) maxV = a;
+            }
+            ctx.lineTo(x, mid + Math.min(1, maxV) * mid * 0.92);
+          }
+          ctx.closePath();
+          ctx.fillStyle = fill;
+          ctx.fill();
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        };
+
+        if (oldMeas) drawWaveTrace(oldMeas, "rgba(180,190,208,0.65)", "rgba(180,190,208,0.16)");
+        drawWaveTrace(newMeas, newColor, `${newColor}2b`);
+
+        ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillStyle = "rgba(152,162,179,0.7)";
+        ctx.textAlign = "left";
+        ctx.fillText("0 ms", 2, h - 2);
+        ctx.textAlign = "right";
+        ctx.fillText(`${Math.round(maxDurSec * 1000)} ms`, w - 2, h - 2);
+      } else {
+        const fMin = 60;
+        const fMax = 16000;
+        const dbMin = -72;
+        const dbMax = 0;
+        const plotH = h - 14;
+        const freqToX = (f) => ((Math.log10(f) - Math.log10(fMin)) / (Math.log10(fMax) - Math.log10(fMin))) * w;
+        const dbToY = (db) => plotH - ((Math.max(dbMin, Math.min(dbMax, db)) - dbMin) / (dbMax - dbMin)) * plotH;
+
+        ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        for (const f of [100, 500, 1000, 5000, 12000]) {
+          const x = freqToX(f);
+          ctx.strokeStyle = "rgba(255,255,255,0.06)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, plotH);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(152,162,179,0.7)";
+          ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x, h - 2);
+        }
+
+        const drawSpec = (spec, stroke, fill) => {
+          const binHz = spec.sampleRate / spec.fftSize;
+          ctx.beginPath();
+          ctx.moveTo(0, plotH);
+          for (let x = 0; x < w; x++) {
+            const f = fMin * Math.pow(fMax / fMin, x / (w - 1));
+            const exactBin = f / binHz;
+            const b0 = Math.min(spec.db.length - 1, Math.max(1, Math.floor(exactBin)));
+            const b1 = Math.min(spec.db.length - 1, b0 + 1);
+            const t = exactBin - Math.floor(exactBin);
+            const db = spec.db[b0] * (1 - t) + spec.db[b1] * t;
+            ctx.lineTo(x, dbToY(db));
+          }
+          ctx.lineTo(w - 1, plotH);
+          ctx.closePath();
+          ctx.fillStyle = fill;
+          ctx.fill();
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        };
+
+        if (oldMeas) {
+          drawSpec(computeSpectrumDb(oldMeas.samples, oldMeas.sampleRate, 2048), "rgba(180,190,208,0.68)", "rgba(180,190,208,0.14)");
+        }
+        drawSpec(computeSpectrumDb(newMeas.samples, newMeas.sampleRate, 2048), newColor, `${newColor}2a`);
+      }
+
+      if (!oldMeas) {
+        ctx.font = "9.5px -apple-system, system-ui, sans-serif";
+        ctx.fillStyle = "rgba(152,162,179,0.6)";
+        ctx.textAlign = "right";
+        ctx.fillText("Load WAV / MP3 folder to compare", w - 4, 11);
+      }
+    }
+
+    function encodeWav16Bytes(samples, sampleRate) {
+      const dataBytes = samples.length * 2;
+      const buf = new ArrayBuffer(44 + dataBytes);
+      const view = new DataView(buf);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataBytes, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataBytes, true);
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++, offset += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return new Uint8Array(buf);
+    }
+
+    const CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        t[i] = c >>> 0;
+      }
+      return t;
+    })();
+
+    function crc32(bytes) {
+      let c = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    }
+
+    function buildZip(files) {
+      const enc = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+      for (const file of files) {
+        const name = enc.encode(file.name);
+        const data = file.data;
+        const crc = crc32(data);
+        const local = new DataView(new ArrayBuffer(30 + name.length));
+        local.setUint32(0, 0x04034b50, true);
+        local.setUint16(4, 20, true);
+        local.setUint32(14, crc, true);
+        local.setUint32(18, data.length, true);
+        local.setUint32(22, data.length, true);
+        local.setUint16(26, name.length, true);
+        new Uint8Array(local.buffer, 30).set(name);
+        localParts.push(new Uint8Array(local.buffer), data);
+
+        const central = new DataView(new ArrayBuffer(46 + name.length));
+        central.setUint32(0, 0x02014b50, true);
+        central.setUint16(4, 20, true);
+        central.setUint16(6, 20, true);
+        central.setUint32(16, crc, true);
+        central.setUint32(20, data.length, true);
+        central.setUint32(24, data.length, true);
+        central.setUint16(28, name.length, true);
+        central.setUint32(42, offset, true);
+        new Uint8Array(central.buffer, 46).set(name);
+        centralParts.push(new Uint8Array(central.buffer));
+        offset += 30 + name.length + data.length;
+      }
+      const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true);
+      end.setUint16(8, files.length, true);
+      end.setUint16(10, files.length, true);
+      end.setUint32(12, centralSize, true);
+      end.setUint32(16, offset, true);
+      return new Blob([...localParts, ...centralParts, new Uint8Array(end.buffer)], { type: "application/zip" });
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function buildManifestObject() {
+      return {
+        format: "wav",
+        sampleRate: SAMPLE_RATE,
+        channels: 1,
+        rootKey: ROOT_NAMES[state.dna.root],
+        cues: Object.fromEntries(
+          state.cues.map((c) => [
+            c.id,
+            {
+              file: `${c.id}.wav`,
+              bus: c.bus,
+              gain: 1.0,
+              cooldownMs: c.cooldownMs,
+              pitchJitter: Number(Math.min(0.025, c.jitter).toFixed(3)),
+            },
+          ])
+        ),
+      };
+    }
+
+    function preservePreviewGain(samples, peak) {
+      // Preserve exact studio preview loudness; only attenuate if clipping above -0.2 dBFS.
+      const ceiling = 0.98;
+      const scale = peak > ceiling ? ceiling / peak : 1.0;
+      const out = new Float32Array(samples.length);
+      for (let i = 0; i < samples.length; i++) {
+        out[i] = Math.max(-1, Math.min(1, samples[i] * scale));
+      }
+      return out;
+    }
+
+    async function exportCueWav(cue) {
+      const buf = await renderCueBuffer(cue);
+      const m = measureSamples(buf.getChannelData(0), SAMPLE_RATE, true);
+      const out = preservePreviewGain(m.samples, m.peak);
+      triggerDownload(new Blob([encodeWav16Bytes(out, SAMPLE_RATE)], { type: "audio/wav" }), `${cue.id}.wav`);
+      showToast(`Exported ${cue.id}.wav (${m.durationMs} ms)`);
+    }
+
+    async function exportAllZip() {
+      showToast("Building nxlaunch-sounds.zip…");
+      const files = [];
+      for (const cue of state.cues) {
+        const buf = await renderCueBuffer(cue);
+        const m = measureSamples(buf.getChannelData(0), SAMPLE_RATE, true);
+        const out = preservePreviewGain(m.samples, m.peak);
+        files.push({ name: `${cue.id}.wav`, data: encodeWav16Bytes(out, SAMPLE_RATE) });
+      }
+      files.push({ name: "sound-map.json", data: new TextEncoder().encode(JSON.stringify(buildManifestObject(), null, 2)) });
+      triggerDownload(buildZip(files), "nxlaunch-sounds.zip");
+      showToast(`Exported ZIP (${state.cues.length} WAVs + sound-map.json)`);
+    }
+
+    async function drawCardWaveform(canvas, cue, statsEl) {
+      const buffer = await renderCueBuffer(cue);
+      const m = measureSamples(buffer.getChannelData(0), SAMPLE_RATE, true);
+      if (statsEl) statsEl.textContent = `${m.durationMs} ms · ${cue.uses}×`;
+    }
+
+    function getVisibleCues() {
+      const q = searchQuery.trim().toLowerCase();
+      return state.cues.filter((c) => {
+        if (activeFilter === "modified" && !isCueModified(c)) return false;
+        if (["nav", "action", "transition", "system"].includes(activeFilter) && c.bus !== activeFilter) return false;
+        if (q && !c.id.includes(q) && !c.desc.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderCueList() {
+      const root = document.getElementById("cueList");
+      root.innerHTML = "";
+      const visible = getVisibleCues();
+      if (!visible.length) {
+        root.innerHTML = `<div class="empty-state">No cues match the current filter.</div>`;
+        updateCounts();
+        return;
+      }
+
+      for (const bus of ["nav", "action", "transition", "system"]) {
+        const cues = visible.filter((c) => c.bus === bus);
+        if (!cues.length) continue;
+        const sec = document.createElement("div");
+        sec.className = "bus-section";
+        sec.innerHTML = `
+          <div class="bus-header">
+            <span class="bus-dot" style="background:${BUS_META[bus].color}"></span>
+            <h2>${BUS_META[bus].label}</h2>
+            <span>${BUS_META[bus].note}</span>
+          </div>
+          <div class="cue-grid"></div>
+        `;
+        const grid = sec.querySelector(".cue-grid");
+        for (const cue of cues) {
+          const card = document.createElement("div");
+          const mod = isCueModified(cue);
+          card.className = `cue-card${cue.id === state.selectedId ? " selected" : ""}${mod ? " modified" : ""}`;
+          card.dataset.id = cue.id;
+          card.innerHTML = `
+            <div class="cue-top">
+              <div class="cue-title-wrap">
+                <span class="mod-dot" title="Modified from default"></span>
+                <span class="cue-name">${cue.id}</span>
+              </div>
+              <span class="cue-stats">— ms · ${cue.uses}×</span>
+            </div>
+            <div class="cue-desc">${cue.desc}</div>
+            <div class="cue-events">${(cue.events || []).map((ev) => `<span class="evt-tag">${ev}</span>`).join("")}</div>
+            <div class="cue-actions">
+              <button class="small play-new">▶ New</button>
+              <button class="small play-old">Old</button>
+            </div>
+          `;
+          card.addEventListener("click", (e) => {
+            if (e.target.closest("button")) return;
+            selectCue(cue.id, false);
+          });
+          card.querySelector(".play-new").addEventListener("click", () => selectCue(cue.id, true));
+          card.querySelector(".play-old").addEventListener("click", () => {
+            selectCue(cue.id, false);
+            playOldMp3(cue);
+          });
+          grid.appendChild(card);
+          drawCardWaveform(card.querySelector("canvas"), cue, card.querySelector(".cue-stats"));
+        }
+        root.appendChild(sec);
+      }
+      updateCounts();
+    }
+
+    function selectCue(id, shouldPlay) {
+      state.selectedId = id;
+      document.querySelectorAll(".cue-card").forEach((el) => {
+        el.classList.toggle("selected", el.dataset.id === id);
+      });
+      loadEditor();
+      saveState();
+      if (shouldPlay) playCue(getSelectedCue(), false);
+    }
+
+    function getSelectedCue() {
+      return state.cues.find((c) => c.id === state.selectedId) || state.cues[0];
+    }
+
+    async function loadEditor() {
+      const cue = getSelectedCue();
+      document.getElementById("edTitle").textContent = cue.id;
+      document.getElementById("edDesc").textContent = cue.desc;
+      document.getElementById("edBus").textContent = cue.bus;
+      document.getElementById("edUses").textContent = `${cue.uses} call${cue.uses === 1 ? "" : "s"}`;
+      document.getElementById("edModBadge").hidden = !isCueModified(cue);
+
+      const set = (id, val) => { document.getElementById(id).value = val; };
+      set("edWave", cue.wave);
+      set("edTrans", cue.trans);
+      set("edStartSemi", cue.startSemi);
+      set("edEndSemi", cue.endSemi);
+      set("edSeq", (cue.seq || [0]).join(","));
+      set("edStepMs", cue.stepMs);
+      set("edDurMs", cue.durMs);
+      set("edAtkMs", cue.atkMs);
+      set("edBodyGain", cue.bodyGain);
+      set("edOvertoneSemi", cue.overtoneSemi ?? 12);
+      set("edOvertoneGain", cue.overtoneGain ?? 0);
+      set("edTransGain", cue.transGain);
+      set("edTransMs", cue.transMs);
+      set("edTransFreq", cue.transFreq ?? 0);
+      set("edFilterType", cue.filterType || "lowpass");
+      set("edFilterQ", cue.filterQ ?? 0.7);
+      set("edFilter", cue.filterHz);
+      set("edReverb", cue.reverb);
+      set("edGain", cue.gain);
+      set("edJitter", cue.jitter);
+      set("edCooldown", cue.cooldownMs);
+      updateEditorLabels(cue);
+      drawABScope(cue);
+      const buf = await renderCueBuffer(cue);
+      if (cue.id !== state.selectedId) return;
+      const m = measureSamples(buf.getChannelData(0), SAMPLE_RATE, true);
+      updateMeterFromMeasurement("New", m.peak, m.durationMs, false);
+    }
+
+    function updateEditorLabels(cue) {
+      document.getElementById("vStartSemi").textContent = `${cue.startSemi} (${semiToNoteName(cue.startSemi)})`;
+      document.getElementById("vEndSemi").textContent = `${cue.endSemi} (${semiToNoteName(cue.endSemi)})`;
+      document.getElementById("vStepMs").textContent = `${cue.stepMs}ms`;
+      document.getElementById("vDurMs").textContent = `${cue.durMs}ms`;
+      document.getElementById("vAtkMs").textContent = `${cue.atkMs}ms`;
+      document.getElementById("vBodyGain").textContent = `${Math.round(cue.bodyGain * 100)}%`;
+      document.getElementById("vOvertoneSemi").textContent = `${(cue.overtoneSemi ?? 12) >= 0 ? "+" : ""}${cue.overtoneSemi ?? 12}`;
+      document.getElementById("vOvertoneGain").textContent = `${Math.round((cue.overtoneGain ?? 0) * 100)}%`;
+      document.getElementById("vTransGain").textContent = `${Math.round(cue.transGain * 100)}%`;
+      document.getElementById("vTransMs").textContent = `${cue.transMs}ms`;
+      const tf = Number(cue.transFreq ?? 0);
+      document.getElementById("vTransFreq").textContent = tf > 0 ? `${tf}Hz` : "Auto";
+      document.getElementById("vFilterQ").textContent = `${Number(cue.filterQ ?? 0.7).toFixed(1)}`;
+      document.getElementById("vFilter").textContent = `${cue.filterHz}Hz`;
+      document.getElementById("vReverb").textContent = `${Math.round(cue.reverb * 100)}%`;
+      document.getElementById("vGain").textContent = `${Math.round(cue.gain * 100)}%`;
+      document.getElementById("vJitter").textContent = `±${(cue.jitter * 100).toFixed(1)}%`;
+      document.getElementById("vCooldown").textContent = `${cue.cooldownMs}ms`;
+    }
+
+    function refreshCard(cue) {
+      const card = document.querySelector(`.cue-card[data-id="${cue.id}"]`);
+      if (card) card.classList.toggle("modified", isCueModified(cue));
+      document.getElementById("edModBadge").hidden = !isCueModified(cue);
+      clearTimeout(waveTimer);
+      waveTimer = setTimeout(async () => {
+        if (card) drawCardWaveform(card.querySelector("canvas"), cue, card.querySelector(".cue-stats"));
+        drawABScope(cue);
+        const buf = await renderCueBuffer(cue);
+        if (cue.id === state.selectedId) {
+          const m = measureSamples(buf.getChannelData(0), SAMPLE_RATE, true);
+          updateMeterFromMeasurement("New", m.peak, m.durationMs, false);
+        }
+      }, 35);
+    }
+
+    async function compareOldAndNew(cue) {
+      const oldBuf = await getOldMp3Buffer(cue);
+      if (oldBuf) {
+        await playOldMp3(cue);
+        const waitMs = Math.min(1800, Math.max(260, Math.round(oldBuf.duration * 1000) + 180));
+        setTimeout(() => playCue(cue, false), waitMs);
+      } else {
+        showToast("No reference audio loaded — playing New");
+        playCue(cue, false);
+      }
+    }
+
+    function copyCueParams() {
+      const cue = getSelectedCue();
+      copiedCueParams = {};
+      EDITABLE_KEYS.forEach((k) => { copiedCueParams[k] = clone(cue[k]); });
+      document.getElementById("btnEdPaste").disabled = false;
+      showToast(`Copied settings from ${cue.id}`);
+    }
+
+    function pasteCueParams() {
+      if (!copiedCueParams) return;
+      const cue = getSelectedCue();
+      pushUndo();
+      Object.assign(cue, clone(copiedCueParams));
+      loadEditor();
+      refreshCard(cue);
+      saveState();
+      playCue(cue, false);
+      showToast(`Pasted settings onto ${cue.id}`);
+    }
+
+    function initInlineNumericEdits() {
+      document.querySelectorAll(".ctrl label span[data-edit]").forEach((span) => {
+        span.title = "Click to type exact value";
+        span.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const input = document.getElementById(span.dataset.edit);
+          if (!input || input.type !== "range") return;
+          if (span.querySelector("input")) return;
+
+          const prevText = span.textContent;
+          const editor = document.createElement("input");
+          editor.type = "number";
+          editor.className = "inline-num";
+          editor.min = input.min;
+          editor.max = input.max;
+          editor.step = input.step;
+          editor.value = input.value;
+          span.textContent = "";
+          span.appendChild(editor);
+          editor.focus();
+          editor.select();
+
+          const finish = (commit) => {
+            if (!editor.isConnected) return;
+            if (commit) {
+              const num = Number(editor.value);
+              if (!Number.isNaN(num)) {
+                const clamped = Math.min(Number(input.max), Math.max(Number(input.min), num));
+                pushUndo();
+                input.value = String(clamped);
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                input.dispatchEvent(new Event("change", { bubbles: true }));
+              }
+            }
+            editor.remove();
+            if (!commit) span.textContent = prevText;
+          };
+
+          editor.addEventListener("keydown", (ke) => {
+            if (ke.key === "Enter") { ke.preventDefault(); finish(true); }
+            else if (ke.key === "Escape") { ke.preventDefault(); finish(false); }
+          });
+          editor.addEventListener("blur", () => finish(true));
+        });
+      });
+    }
+
+    function bindEditor() {
+      const bindCtrl = (id, key, parse = Number) => {
+        const el = document.getElementById(id);
+        el.addEventListener("pointerdown", () => pushUndo());
+        el.addEventListener("input", (e) => {
+          const cue = getSelectedCue();
+          cue[key] = parse(e.target.value);
+          updateEditorLabels(cue);
+          refreshCard(cue);
+          saveState();
+        });
+        el.addEventListener("change", () => {
+          if (autoPlay) playCue(getSelectedCue(), false);
+        });
+      };
+
+      bindCtrl("edWave", "wave", String);
+      bindCtrl("edTrans", "trans", String);
+      bindCtrl("edStartSemi", "startSemi");
+      bindCtrl("edEndSemi", "endSemi");
+      bindCtrl("edStepMs", "stepMs");
+      bindCtrl("edDurMs", "durMs");
+      bindCtrl("edAtkMs", "atkMs");
+      bindCtrl("edBodyGain", "bodyGain");
+      bindCtrl("edOvertoneSemi", "overtoneSemi");
+      bindCtrl("edOvertoneGain", "overtoneGain");
+      bindCtrl("edTransGain", "transGain");
+      bindCtrl("edTransMs", "transMs");
+      bindCtrl("edTransFreq", "transFreq");
+      bindCtrl("edFilterType", "filterType", String);
+      bindCtrl("edFilterQ", "filterQ");
+      bindCtrl("edFilter", "filterHz");
+      bindCtrl("edReverb", "reverb");
+      bindCtrl("edGain", "gain");
+      bindCtrl("edJitter", "jitter");
+      bindCtrl("edCooldown", "cooldownMs");
+
+      document.getElementById("edSeq").addEventListener("focus", () => pushUndo());
+      document.getElementById("edSeq").addEventListener("input", (e) => {
+        const cue = getSelectedCue();
+        const nums = e.target.value.split(",").map((s) => Number(s.trim())).filter((n) => !Number.isNaN(n));
+        cue.seq = nums.length ? nums.slice(0, 8) : [0];
+        refreshCard(cue);
+        saveState();
+      });
+
+      document.querySelectorAll("#seqChips button[data-seq]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const cue = getSelectedCue();
+          pushUndo();
+          const nums = btn.dataset.seq.split(",").map(Number);
+          cue.seq = nums;
+          document.getElementById("edSeq").value = btn.dataset.seq;
+          refreshCard(cue);
+          saveState();
+          if (autoPlay) playCue(cue, false);
+        });
+      });
+
+      document.querySelectorAll("label[data-reset]").forEach((label) => {
+        label.addEventListener("dblclick", (e) => {
+          if (e.target.closest("[data-edit]")) return;
+          const key = label.dataset.reset;
+          const cue = getSelectedCue();
+          const base = BASE_CUES.find((b) => b.id === cue.id);
+          if (!base) return;
+          pushUndo();
+          cue[key] = clone(base[key]);
+          loadEditor();
+          refreshCard(cue);
+          saveState();
+          playCue(cue, false);
+          showToast(`Reset ${key}`);
+        });
+      });
+
+      document.getElementById("btnEdPlay").addEventListener("click", () => playCue(getSelectedCue(), false));
+      document.getElementById("btnEdCompare").addEventListener("click", () => compareOldAndNew(getSelectedCue()));
+      document.getElementById("btnEdOld").addEventListener("click", () => playOldMp3(getSelectedCue()));
+      document.getElementById("chkAutoPlay").addEventListener("change", (e) => {
+        autoPlay = e.target.checked;
+        saveUiPrefs();
+      });
+      document.getElementById("btnEdWav").addEventListener("click", () => exportCueWav(getSelectedCue()));
+      document.getElementById("btnEdJson").addEventListener("click", () => {
+        triggerDownload(new Blob([JSON.stringify(buildManifestObject(), null, 2)], { type: "application/json" }), "sound-map.json");
+        showToast("Exported sound-map.json");
+      });
+      document.getElementById("btnEdCopy").addEventListener("click", copyCueParams);
+      document.getElementById("btnEdPaste").addEventListener("click", pasteCueParams);
+      document.getElementById("btnEdReset").addEventListener("click", () => {
+        const cue = getSelectedCue();
+        const base = BASE_CUES.find((b) => b.id === cue.id);
+        pushUndo();
+        Object.assign(cue, clone(base));
+        loadEditor();
+        refreshCard(cue);
+        saveState();
+        playCue(cue, false);
+        showToast(`Reset ${cue.id}`);
+      });
+      document.getElementById("btnEdRandom").addEventListener("click", randomizeSelected);
+
+      document.querySelectorAll("#scopeModeSeg button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          scopeMode = btn.dataset.mode;
+          document.querySelectorAll("#scopeModeSeg button").forEach((b) => b.classList.toggle("active", b === btn));
+          drawABScope(getSelectedCue());
+        });
+      });
+
+      initInlineNumericEdits();
+    }
+
+    function randomizeSelected() {
+      const cue = getSelectedCue();
+      pushUndo();
+      const waves = ["sine", "triangle"];
+      const trans = ["none", "click", "air", "thud", "spark"];
+      cue.wave = waves[Math.floor(Math.random() * waves.length)];
+      cue.trans = cue.bus === "nav" ? "click" : trans[Math.floor(Math.random() * trans.length)];
+      cue.startSemi = Math.floor(Math.random() * 20) - 4;
+      cue.endSemi = Math.floor(Math.random() * 20) - 4;
+      cue.durMs = cue.bus === "nav" ? 30 + Math.floor(Math.random() * 45) : 70 + Math.floor(Math.random() * 200);
+      cue.filterHz = 1800 + Math.floor(Math.random() * 7500);
+      loadEditor();
+      refreshCard(cue);
+      saveState();
+      playCue(cue, false);
+    }
+
+    function syncDnaUI() {
+      document.getElementById("dnaRoot").value = String(state.dna.root);
+      document.getElementById("dnaBright").value = String(state.dna.brightness);
+      document.getElementById("dnaReverb").value = String(state.dna.reverb);
+      document.getElementById("dnaMaster").value = String(state.dna.master);
+      document.getElementById("valBright").textContent = `${state.dna.brightness} Hz`;
+      document.getElementById("valReverb").textContent = `${Math.round(state.dna.reverb * 100)}%`;
+      document.getElementById("valMaster").textContent = `${Math.round(state.dna.master * 100)}%`;
+    }
+
+    function bindGlobal() {
+      const refreshAllVisuals = () => {
+        document.querySelectorAll(".cue-card").forEach((card) => {
+          const cue = state.cues.find((c) => c.id === card.dataset.id);
+          if (cue) drawCardWaveform(card.querySelector("canvas"), cue, card.querySelector(".cue-stats"));
+        });
+        drawABScope(getSelectedCue());
+      };
+
+      document.getElementById("btnUndo").addEventListener("click", undo);
+      document.getElementById("btnRedo").addEventListener("click", redo);
+      document.getElementById("btnMute").addEventListener("click", toggleMute);
+
+      document.getElementById("btnLoadOldDir").addEventListener("click", () => {
+        document.getElementById("dirOldMp3").click();
+      });
+      document.getElementById("dirOldMp3").addEventListener("change", (e) => {
+        localOldFiles.clear();
+        oldBufferCache.clear();
+        let count = 0;
+        for (const file of e.target.files) {
+          const lower = file.name.toLowerCase();
+          if (lower.endsWith(".wav") || lower.endsWith(".mp3")) {
+            localOldFiles.set(file.name, file);
+            count++;
+          }
+        }
+        document.getElementById("valOldStatus").textContent = count ? `${count} files` : "None";
+        showToast(`Loaded ${count} local audio files`);
+        drawABScope(getSelectedCue());
+      });
+
+      document.getElementById("dnaRoot").addEventListener("change", (e) => {
+        pushUndo();
+        state.dna.root = Number(e.target.value);
+        syncDnaUI();
+        updateEditorLabels(getSelectedCue());
+        saveState();
+        refreshAllVisuals();
+        playCue(getSelectedCue(), false);
+      });
+      document.getElementById("dnaBright").addEventListener("pointerdown", () => pushUndo());
+      document.getElementById("dnaBright").addEventListener("input", (e) => {
+        state.dna.brightness = Number(e.target.value);
+        syncDnaUI();
+        saveState();
+        clearTimeout(waveTimer);
+        waveTimer = setTimeout(refreshAllVisuals, 60);
+      });
+      document.getElementById("dnaReverb").addEventListener("pointerdown", () => pushUndo());
+      document.getElementById("dnaReverb").addEventListener("input", (e) => {
+        state.dna.reverb = Number(e.target.value);
+        syncDnaUI();
+        saveState();
+        clearTimeout(waveTimer);
+        waveTimer = setTimeout(refreshAllVisuals, 60);
+      });
+      document.getElementById("dnaMaster").addEventListener("pointerdown", () => pushUndo());
+      document.getElementById("dnaMaster").addEventListener("input", (e) => {
+        state.dna.master = Number(e.target.value);
+        syncDnaUI();
+        saveState();
+        clearTimeout(waveTimer);
+        waveTimer = setTimeout(refreshAllVisuals, 60);
+      });
+
+      document.getElementById("btnApplyPreset").addEventListener("click", () => {
+        const key = document.getElementById("kitPreset").value;
+        const preset = KIT_PRESETS[key];
+        if (!preset) return;
+        pushUndo();
+        state.dna = { root: preset.root, brightness: preset.brightness, reverb: preset.reverb, master: preset.master };
+        state.cues = BASE_CUES.map((base) => {
+          const next = clone(base);
+          if (preset.waveOverride) next.wave = preset.waveOverride;
+          next.transGain = Math.min(1, Math.max(0, Number((next.transGain * preset.transMul).toFixed(2))));
+          next.filterHz = Math.min(14000, Math.max(400, Math.round((next.filterHz * preset.filterMul) / 100) * 100));
+          next.durMs = Math.min(600, Math.max(20, Math.round((next.durMs * preset.durMul) / 5) * 5));
+          next.atkMs = Math.min(80, Math.max(1, Math.round(next.atkMs * preset.atkMul)));
+          next.startSemi = Math.min(36, Math.max(-24, next.startSemi + preset.semiShift));
+          next.endSemi = Math.min(36, Math.max(-24, next.endSemi + preset.semiShift));
+          return next;
+        });
+        syncDnaUI();
+        renderCueList();
+        loadEditor();
+        saveState();
+        playCue(state.cues.find((c) => c.id === "success") || state.cues[0], false);
+        showToast(`Applied ${document.getElementById("kitPreset").selectedOptions[0].text}`);
+      });
+
+      document.getElementById("btnSavePatch").addEventListener("click", () => {
+        triggerDownload(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "nxlaunch-sound-patch.json");
+        showToast("Saved nxlaunch-sound-patch.json");
+      });
+      document.getElementById("btnLoadPatch").addEventListener("click", () => document.getElementById("fileLoadPatch").click());
+      document.getElementById("fileLoadPatch").addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const loaded = JSON.parse(reader.result);
+            if (!loaded.dna || !Array.isArray(loaded.cues)) throw new Error("Invalid");
+            pushUndo();
+            state.dna = loaded.dna;
+            state.cues = loaded.cues;
+            syncDnaUI();
+            renderCueList();
+            loadEditor();
+            saveState();
+            showToast("Loaded patch");
+          } catch {
+            showToast("Invalid patch JSON");
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById("btnExportZip").addEventListener("click", exportAllZip);
+
+      document.querySelectorAll("#filterBar .chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          activeFilter = chip.dataset.filter;
+          document.querySelectorAll("#filterBar .chip").forEach((c) => c.classList.toggle("active", c === chip));
+          renderCueList();
+        });
+      });
+      document.getElementById("searchInput").addEventListener("input", (e) => {
+        searchQuery = e.target.value;
+        renderCueList();
+      });
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      const btn = document.getElementById("btnMute");
+      btn.textContent = isMuted ? "Muted" : "Audio On";
+      btn.style.color = isMuted ? "var(--danger)" : "";
+    }
+
+    function bindFlows() {
+      const byId = (id) => state.cues.find((c) => c.id === id);
+      const runSeq = (steps) => {
+        steps.forEach(([ms, id]) => {
+          setTimeout(() => {
+            const cue = byId(id);
+            if (cue) playCue(cue, true);
+          }, ms);
+        });
+      };
+      document.querySelectorAll("[data-flow]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          switch (btn.dataset.flow) {
+            case "scroll": runSeq([[0, "hover"], [110, "hover"], [220, "hover"], [330, "hover"], [440, "hover"], [550, "hover"]]); break;
+            case "settings": runSeq([[0, "open"], [260, "hover"], [440, "toggle-on"], [720, "toggle-off"], [980, "back"]]); break;
+            case "launch": runSeq([[0, "open"], [260, "hover"], [420, "launch"]]); break;
+            case "screensaver": runSeq([[0, "open"], [280, "hover"], [520, "sleep"]]); break;
+            case "system": runSeq([[0, "connect"], [560, "error"], [1040, "success"]]); break;
+          }
+        });
+      });
+    }
+
+    function stepSelection(delta) {
+      const list = getVisibleCues();
+      if (!list.length) return;
+      const idx = Math.max(0, list.findIndex((c) => c.id === state.selectedId));
+      const next = list[(idx + delta + list.length) % list.length];
+      selectCue(next.id, true);
+      document.querySelector(`.cue-card[data-id="${next.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+
+    window.addEventListener("keydown", (e) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+      if (e.code === "Space") { e.preventDefault(); playCue(getSelectedCue(), false); }
+      else if (e.key === "a" || e.key === "A") playOldMp3(getSelectedCue());
+      else if (e.key === "c" || e.key === "C") compareOldAndNew(getSelectedCue());
+      else if (e.key === "r" || e.key === "R") randomizeSelected();
+      else if (e.key === "m" || e.key === "M") toggleMute();
+      else if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); stepSelection(1); }
+      else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); stepSelection(-1); }
+    });
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function initTooltips() {
+      const tip = document.getElementById("uxTooltip");
+      let showTimer = null;
+      let activeTarget = null;
+      const DELAY_MS = 700;
+
+      // Migrate native title attributes to data-tooltip so browser delays never interfere.
+      document.querySelectorAll(".ctrl label[title], .ctrl input[title], .ctrl select[title]").forEach((el) => {
+        const text = el.getAttribute("title");
+        if (!text) return;
+        el.setAttribute("data-tooltip", text);
+        el.removeAttribute("title");
+      });
+
+      const hide = () => {
+        clearTimeout(showTimer);
+        showTimer = null;
+        activeTarget = null;
+        tip.classList.remove("show");
+      };
+
+      const position = (target) => {
+        const rect = target.getBoundingClientRect();
+        tip.style.left = "0px";
+        tip.style.top = "0px";
+        const tw = tip.offsetWidth;
+        const th = tip.offsetHeight;
+        const pad = 10;
+        let left = rect.left + rect.width / 2 - tw / 2;
+        left = Math.max(pad, Math.min(window.innerWidth - tw - pad, left));
+        let top = rect.top - th - 8;
+        if (top < pad) top = rect.bottom + 8;
+        tip.style.left = `${Math.round(left)}px`;
+        tip.style.top = `${Math.round(top)}px`;
+      };
+
+      document.querySelectorAll("[data-tooltip]").forEach((el) => {
+        el.addEventListener("pointerenter", () => {
+          clearTimeout(showTimer);
+          activeTarget = el;
+          showTimer = setTimeout(() => {
+            if (activeTarget !== el) return;
+            tip.textContent = el.getAttribute("data-tooltip");
+            position(el);
+            tip.classList.add("show");
+          }, DELAY_MS);
+        });
+        el.addEventListener("pointerleave", hide);
+        el.addEventListener("pointerdown", hide);
+      });
+
+      document.addEventListener("scroll", hide, true);
+      window.addEventListener("blur", hide);
+    }
+
+    function loadUiPrefs() {
+      try {
+        const raw = localStorage.getItem(UI_PREFS_KEY);
+        if (!raw) return {};
+        return JSON.parse(raw) || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveUiPrefs() {
+      const studio = document.querySelector(".studio");
+      const editorW = parseInt(getComputedStyle(studio).getPropertyValue("--editor-w"), 10) || 480;
+      const prefs = {
+        editorW,
+        leftCollapsed: studio.classList.contains("left-collapsed"),
+        autoPlay,
+      };
+      try {
+        localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+
+    function initLayoutControls() {
+      const studio = document.querySelector(".studio");
+      const resizer = document.getElementById("editorResizer");
+      const toggleBtn = document.getElementById("btnToggleLeft");
+      const prefs = loadUiPrefs();
+
+      if (typeof prefs.editorW === "number") {
+        const clamped = Math.max(360, Math.min(720, prefs.editorW));
+        studio.style.setProperty("--editor-w", `${clamped}px`);
+      }
+      if (prefs.leftCollapsed) {
+        studio.classList.add("left-collapsed");
+        toggleBtn.textContent = "◧ Show Controls";
+      }
+      if (typeof prefs.autoPlay === "boolean") {
+        autoPlay = prefs.autoPlay;
+        document.getElementById("chkAutoPlay").checked = autoPlay;
+      }
+
+      toggleBtn.addEventListener("click", () => {
+        const collapsed = studio.classList.toggle("left-collapsed");
+        toggleBtn.textContent = collapsed ? "◧ Show Controls" : "◧ Controls";
+        saveUiPrefs();
+        drawABScope(getSelectedCue());
+      });
+
+      let dragging = false;
+      resizer.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        resizer.classList.add("dragging");
+        resizer.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      resizer.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const maxW = Math.min(760, Math.floor(window.innerWidth * 0.58));
+        const nextW = Math.max(360, Math.min(maxW, Math.round(window.innerWidth - e.clientX)));
+        studio.style.setProperty("--editor-w", `${nextW}px`);
+      });
+      const endDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        resizer.classList.remove("dragging");
+        saveUiPrefs();
+        drawABScope(getSelectedCue());
+      };
+      resizer.addEventListener("pointerup", endDrag);
+      resizer.addEventListener("pointercancel", endDrag);
+
+      window.addEventListener("resize", () => {
+        clearTimeout(waveTimer);
+        waveTimer = setTimeout(() => drawABScope(getSelectedCue()), 80);
+      });
+    }
+
+    loadSavedState();
+    initLayoutControls();
+    syncDnaUI();
+    renderCueList();
+    loadEditor();
+    bindEditor();
+    bindGlobal();
+    bindFlows();
+    initTooltips();
+  </script>
+</body>
+</html>

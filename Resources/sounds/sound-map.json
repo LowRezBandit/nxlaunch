@@ -1,0 +1,148 @@
+{
+  "format": "wav",
+  "sampleRate": 48000,
+  "channels": 1,
+  "rootKey": "F",
+  "cues": {
+    "hover": {
+      "file": "hover.wav",
+      "bus": "nav",
+      "gain": 1,
+      "cooldownMs": 90,
+      "pitchJitter": 0.025
+    },
+    "check": {
+      "file": "check.wav",
+      "bus": "action",
+      "gain": 1,
+      "cooldownMs": 40,
+      "pitchJitter": 0.01
+    },
+    "blocked": {
+      "file": "blocked.wav",
+      "bus": "action",
+      "gain": 1,
+      "cooldownMs": 110,
+      "pitchJitter": 0.015
+    },
+    "toggle-on": {
+      "file": "toggle-on.wav",
+      "bus": "action",
+      "gain": 1,
+      "cooldownMs": 40,
+      "pitchJitter": 0
+    },
+    "toggle-off": {
+      "file": "toggle-off.wav",
+      "bus": "action",
+      "gain": 1,
+      "cooldownMs": 40,
+      "pitchJitter": 0
+    },
+    "open": {
+      "file": "open.wav",
+      "bus": "transition",
+      "gain": 1,
+      "cooldownMs": 60,
+      "pitchJitter": 0
+    },
+    "back": {
+      "file": "back.wav",
+      "bus": "transition",
+      "gain": 1,
+      "cooldownMs": 60,
+      "pitchJitter": 0
+    },
+    "expand": {
+      "file": "expand.wav",
+      "bus": "transition",
+      "gain": 1,
+      "cooldownMs": 60,
+      "pitchJitter": 0
+    },
+    "collapse": {
+      "file": "collapse.wav",
+      "bus": "transition",
+      "gain": 1,
+      "cooldownMs": 60,
+      "pitchJitter": 0
+    },
+    "launch": {
+      "file": "launch.wav",
+      "bus": "transition",
+      "gain": 1,
+      "cooldownMs": 200,
+      "pitchJitter": 0
+    },
+    "stop": {
+      "file": "stop.wav",
+      "bus": "transition",
+      "gain": 1,
+      "cooldownMs": 80,
+      "pitchJitter": 0
+    },
+    "sleep": {
+      "file": "sleep.wav",
+      "bus": "transition",
+      "gain": 1,
+      "cooldownMs": 200,
+      "pitchJitter": 0
+    },
+    "connect": {
+      "file": "connect.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 200,
+      "pitchJitter": 0
+    },
+    "disconnect": {
+      "file": "disconnect.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 200,
+      "pitchJitter": 0
+    },
+    "success": {
+      "file": "success.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 120,
+      "pitchJitter": 0
+    },
+    "error": {
+      "file": "error.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 150,
+      "pitchJitter": 0
+    },
+    "info": {
+      "file": "info.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 120,
+      "pitchJitter": 0
+    },
+    "checkpoint": {
+      "file": "checkpoint.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 100,
+      "pitchJitter": 0
+    },
+    "reward": {
+      "file": "reward.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 300,
+      "pitchJitter": 0
+    },
+    "loading": {
+      "file": "loading.wav",
+      "bus": "system",
+      "gain": 1,
+      "cooldownMs": 300,
+      "pitchJitter": 0
+    }
+  }
+}

@@ -39,6 +39,7 @@ struct ConfigTests {
         #expect(config.hapticsEnabled == true)
         #expect(config.keepScreenAwake == true)
         #expect(config.batteryDisplayMode == .battery)
+        #expect(config.disconnectControllersOnQuit == true)
         #expect(config.returnChordMode == .startSelect)
         #expect(config.pauseGameInBackground == false)
         #expect(config.fullscreen == true)
@@ -86,6 +87,18 @@ struct ConfigTests {
         let roundTripped = try JSONDecoder().decode(LauncherConfig.self, from: JSONEncoder().encode(config))
         #expect(roundTripped.pauseGameInBackground == true)
         #expect(LauncherConfig.defaultConfig.pauseGameInBackground == false)
+    }
+
+    @Test("disconnectControllersOnQuit decodes explicit false and round-trips")
+    func disconnectControllersOnQuitDecoding() throws {
+        let json = #"{"disconnect_controllers_on_quit": false}"#
+        let data = try #require(json.data(using: .utf8))
+        let config = try JSONDecoder().decode(LauncherConfig.self, from: data)
+        #expect(config.disconnectControllersOnQuit == false)
+
+        let roundTripped = try JSONDecoder().decode(LauncherConfig.self, from: JSONEncoder().encode(config))
+        #expect(roundTripped.disconnectControllersOnQuit == false)
+        #expect(LauncherConfig.defaultConfig.disconnectControllersOnQuit == true)
     }
 
     @Test("restoreDisplayOnQuit decodes explicit false and round-trips")

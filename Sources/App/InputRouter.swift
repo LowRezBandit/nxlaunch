@@ -106,19 +106,6 @@ final class InputRouter {
                 break
             }
         }
-        controller.onRescan = { [weak self] in
-            guard let d = self?.delegate else { return }
-            switch self?.activeModal(for: d) ?? .launcher {
-            case .gameOptions:
-                d.gameOptionsView.resetFocusedOrAll()
-            case .profile:
-                d.profileModalView.triggerDelete()
-            case .launcher:
-                d.rescanGames(playFeedback: true)
-            default:
-                break
-            }
-        }
         controller.onToggleSort = { [weak self] in
             guard let d = self?.delegate else { return }
             switch self?.activeModal(for: d) ?? .launcher {
@@ -456,7 +443,7 @@ final class InputRouter {
                     d.profileModalView.triggerEditSelected()
                 } else if chars == "r" {
                     d.profileModalView.triggerShuffle()
-                } else if chars == "s", NSEvent.modifierFlags.contains(.command) {
+                } else if chars == "s", !isRepeat {
                     d.profileModalView.triggerQuickSave()
                 } else if chars == "[", !isRepeat {
                     d.profileModalView.switchTab(-1)

@@ -14,13 +14,13 @@ struct ControllerGlyphs: Equatable {
     var y: String = "y.circle"
     var x: String = "x.circle"
     var lb: String = "l1.rectangle.roundedbottom"
+    var rb: String = "r1.rectangle.roundedbottom"
     var lt: String = "l2.rectangle.roundedtop"
     var rt: String = "r2.rectangle.roundedtop"
     var grid: String = "rectangle.grid.2x2"
     var options: String = "ellipsis.circle"
     var menu: String = "line.3.horizontal.circle"
     var home: String = "house.circle"
-    var l3: String = "l.joystick.press.down"
 }
 
 struct ConnectedControllerInfo: Equatable {
@@ -48,7 +48,6 @@ final class ControllerInput {
     var onPlay: (() -> Void)?
     var onBack: (() -> Void)?
     var onGameOptions: (() -> Void)?
-    var onRescan: (() -> Void)?
     var onToggleSort: (() -> Void)?
     var onToggleGrid: (() -> Void)?
     var onPageUp: (() -> Void)?
@@ -79,7 +78,6 @@ final class ControllerInput {
     private var wasRightTriggerPressed = false
     private var wasGridPressed = false
     private var wasMenuPressed = false
-    private var wasLeftThumbstickPressed = false
     private var wasReturnChordPressed = false
 
     private let stickDeadzone: Float = 0.45
@@ -149,7 +147,6 @@ final class ControllerInput {
         wasRightTriggerPressed = false
         wasGridPressed = false
         wasMenuPressed = false
-        wasLeftThumbstickPressed = false
         wasReturnChordPressed = false
         homePressStartedAt = nil
     }
@@ -171,7 +168,6 @@ final class ControllerInput {
                 wasRightTriggerPressed = wasRightTriggerPressed || gp.rightTrigger.isPressed
                 wasGridPressed = wasGridPressed || (gp.buttonOptions?.isPressed ?? false) || (gp.rightThumbstickButton?.isPressed ?? false)
                 wasMenuPressed = wasMenuPressed || gp.buttonMenu.isPressed
-                wasLeftThumbstickPressed = wasLeftThumbstickPressed || (gp.leftThumbstickButton?.isPressed ?? false)
                 let chordPressed = isReturnChordPressed(gp)
                 wasReturnChordPressed = wasReturnChordPressed || chordPressed
             }
@@ -203,13 +199,13 @@ final class ControllerInput {
                     y: gp.buttonY.sfSymbolsName ?? "y.circle",
                     x: gp.buttonX.sfSymbolsName ?? "x.circle",
                     lb: gp.leftShoulder.sfSymbolsName ?? "l1.rectangle.roundedbottom",
+                    rb: gp.rightShoulder.sfSymbolsName ?? "r1.rectangle.roundedbottom",
                     lt: gp.leftTrigger.sfSymbolsName ?? "l2.rectangle.roundedtop",
                     rt: gp.rightTrigger.sfSymbolsName ?? "r2.rectangle.roundedtop",
                     grid: gp.buttonOptions?.sfSymbolsName ?? "rectangle.grid.2x2",
                     options: gp.buttonOptions?.sfSymbolsName ?? "ellipsis.circle",
                     menu: gp.buttonMenu.sfSymbolsName ?? "line.3.horizontal.circle",
-                    home: gp.buttonHome?.sfSymbolsName ?? "house.circle",
-                    l3: gp.leftThumbstickButton?.sfSymbolsName ?? "l.joystick.press.down"
+                    home: gp.buttonHome?.sfSymbolsName ?? "house.circle"
                 )
             }
 
@@ -463,12 +459,6 @@ final class ControllerInput {
             onGameOptions?()
         }
         wasXPressed = x
-
-        let l3 = gp.leftThumbstickButton?.isPressed ?? false
-        if l3, !wasLeftThumbstickPressed {
-            onRescan?()
-        }
-        wasLeftThumbstickPressed = l3
 
         let lb = gp.leftShoulder.isPressed
         if lb, !wasLeftShoulderPressed {

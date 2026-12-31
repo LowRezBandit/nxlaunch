@@ -11,6 +11,7 @@ final class ProfileModalView: NSView {
     }
 
     var onClose: (() -> Void)?
+    var onCloseSilently: (() -> Void)?
     var onActiveProfileChanged: ((PlayerProfile) -> Void)?
     var onProfileToast: ((_ message: String, _ symbol: String) -> Void)?
     var onProfileAvatarToast: ((_ message: String, _ profile: PlayerProfile) -> Void)?
@@ -278,6 +279,7 @@ final class ProfileModalView: NSView {
 
     func updateControllerStatus(_ status: ControllerStatus) {
         controllerStatus = status
+        pickerView.updateControllerStatus(status)
         rebuildHints()
     }
 
@@ -318,15 +320,15 @@ final class ProfileModalView: NSView {
             if focusedIndex < store.profiles.count {
                 let target = store.profiles[focusedIndex]
                 let changed = target.slot != store.activeSlot
-                if store.setActiveSlot(target.slot) {
-                    SoundFX.play(.check)
+                if store.setActiveSlot(target.slot), changed {
+                    SoundFX.play(.info)
                     Haptics.play(.tick)
                     onActiveProfileChanged?(store.activeProfile)
-                    if changed {
-                        onProfileAvatarToast?("Switched to \(target.name)", store.activeProfile)
-                    }
+                    onProfileAvatarToast?("Switched to \(target.name)", store.activeProfile)
+                    closeSilently()
+                } else {
+                    onClose?()
                 }
-                onClose?()
             } else if store.canAddProfile {
                 enterEditorMode(slot: nil)
             }
@@ -554,7 +556,7 @@ final class ProfileModalView: NSView {
                 SoundFX.play(.reward)
                 Haptics.play(.tick)
                 onCreatedFromStartup?(created)
-                onClose?()
+                closeSilently()
                 return
             }
             onActiveProfileChanged?(created)
@@ -563,7 +565,7 @@ final class ProfileModalView: NSView {
         SoundFX.play(.reward)
         Haptics.play(.tick)
         if isEditingFromOnboarding {
-            onClose?()
+            closeSilently()
             return
         }
         enterSwitcherMode()
@@ -574,10 +576,10 @@ final class ProfileModalView: NSView {
         let deletedName = store.profile(for: slot)?.name ?? "Profile"
         let wasActive = slot == store.activeSlot
         if store.deleteProfile(slot: slot) {
-            SoundFX.play(.stop)
+            SoundFX.play(.info)
             Haptics.play(.bump)
             if wasActive, store.profiles.count > 1 {
-                onClose?()
+                closeSilently()
                 onDeletedActiveProfile?(deletedName)
                 return
             }
@@ -585,6 +587,14 @@ final class ProfileModalView: NSView {
             onActiveProfileChanged?(store.activeProfile)
             onProfileToast?("Deleted \(deletedName)", "trash")
             enterSwitcherMode()
+        }
+    }
+
+    private func closeSilently() {
+        if let onCloseSilently {
+            onCloseSilently()
+        } else {
+            onClose?()
         }
     }
 
@@ -661,7 +671,7 @@ final class ProfileModalView: NSView {
         case .editor:
             var items: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = []
             if editorView.isConfirmingDelete {
-                items.append(HintStackBuilder.item(symbol: glyphs.a, label: "Confirm Delete", key: "Return") { [weak self] in
+                items.append(HintStackBuilder.item(symbol: glyphs.a, label: "Delete", key: "Return") { [weak self] in
                     self?.editorView.requestDelete()
                 })
                 items.append(HintStackBuilder.item(symbol: glyphs.b, label: "Keep", key: "Esc") { [weak self] in
@@ -670,19 +680,31 @@ final class ProfileModalView: NSView {
             } else {
                 items.append(HintStackBuilder.item(
                     symbol: glyphs.a,
-                    label: editorView.primaryActionHint,
+                    label: "Select",
                     key: "Return"
                 ) { [weak self] in
                     self?.editorView.confirm()
                 })
-                items.append(HintStackBuilder.item(symbol: glyphs.y, label: "Save", key: "⌘S") { [weak self] in
+                items.append(HintStackBuilder.item(
+                    symbol: glyphs.y,
+                    label: "Save",
+                    key: "S"
+                ) { [weak self] in
                     self?.editorView.quickSave()
                 })
-                items.append(HintStackBuilder.item(symbol: glyphs.x, label: "Shuffle", key: "R") { [weak self] in
+                items.append(HintStackBuilder.item(
+                    symbol: glyphs.x,
+                    label: "Shuffle",
+                    key: "R"
+                ) { [weak self] in
                     self?.editorView.randomize()
                 })
                 if editorView.canDeleteProfile {
-                    items.append(HintStackBuilder.item(symbol: glyphs.l3, label: "Delete", key: "⌫") { [weak self] in
+                    items.append(HintStackBuilder.item(
+                        symbol: "trash",
+                        label: "Delete",
+                        key: "⌫"
+                    ) { [weak self] in
                         self?.editorView.requestDelete()
                     })
                 }
@@ -694,17 +716,15 @@ final class ProfileModalView: NSView {
             }
             hints = items
         case .namePicker, .avatarPicker:
+            pickerView.updateControllerStatus(controllerStatus)
             hints = [
                 HintStackBuilder.item(symbol: glyphs.a, label: "Select", key: "Return") { [weak self] in
                     self?.pickerView.confirm()
                 },
-                HintStackBuilder.item(symbol: glyphs.lb, label: "Switch Tab", key: "Tab") { [weak self] in
-                    self?.pickerView.switchTab(1)
-                },
                 HintStackBuilder.item(symbol: glyphs.x, label: "Shuffle", key: "R") { [weak self] in
                     self?.pickerView.shuffleInTab()
                 },
-                HintStackBuilder.item(symbol: glyphs.b, label: "Cancel", key: "Esc") { [weak self] in
+                HintStackBuilder.item(symbol: glyphs.b, label: "Back", key: "Esc") { [weak self] in
                     _ = self?.handleBack()
                 },
             ]
@@ -713,8 +733,8 @@ final class ProfileModalView: NSView {
             hintBar,
             hints: hints,
             isControllerConnected: isController,
-            fontSize: round(18 * currentScale),
-            glyphSize: round(24 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 }

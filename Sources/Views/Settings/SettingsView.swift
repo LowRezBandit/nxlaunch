@@ -24,6 +24,7 @@ final class SettingsView: NSView {
         case keepScreenAwake
         case hapticsEnabled
         case showBatteryPercentage
+        case disconnectControllersOnQuit
         case returnChordMode
         case pauseGameInBackground
 
@@ -33,7 +34,8 @@ final class SettingsView: NSView {
                 .library
             case .backgroundStyle, .heroBackdrop, .screensaverTimeout, .screensaverStyle, .keepScreenAwake:
                 .appearance
-            case .hapticsEnabled, .showBatteryPercentage, .returnChordMode, .pauseGameInBackground:
+            case .hapticsEnabled, .showBatteryPercentage, .disconnectControllersOnQuit, .returnChordMode,
+                 .pauseGameInBackground:
                 .controllers
             }
         }
@@ -63,6 +65,8 @@ final class SettingsView: NSView {
     private let controllersStack = SettingsView.makeTabStack()
     private let hintsStack = NSStackView()
     private let tabBar = NSStackView()
+    private let tabLeftGlyph = HintStackBuilder.makeTabShoulderGlyph(accessibilityDescription: "Previous Tab")
+    private let tabRightGlyph = HintStackBuilder.makeTabShoulderGlyph(accessibilityDescription: "Next Tab")
     private let libraryTabButton = TabButtonView(title: "Library", minWidth: 120)
     private let savesTabButton = TabButtonView(title: "Save Data", minWidth: 126)
     private let videoTabButton = TabButtonView(title: "Display & Audio", minWidth: 152)
@@ -166,11 +170,13 @@ final class SettingsView: NSView {
         tabBar.spacing = 10
         tabBar.alignment = .centerY
         tabBar.translatesAutoresizingMaskIntoConstraints = false
+        tabBar.addArrangedSubview(tabLeftGlyph)
         tabBar.addArrangedSubview(libraryTabButton)
         tabBar.addArrangedSubview(savesTabButton)
         tabBar.addArrangedSubview(videoTabButton)
         tabBar.addArrangedSubview(appearanceTabButton)
         tabBar.addArrangedSubview(controllersTabButton)
+        tabBar.addArrangedSubview(tabRightGlyph)
         libraryTabButton.onClick = { [weak self] in self?.selectTab(.library) }
         savesTabButton.onClick = { [weak self] in self?.selectTab(.saves) }
         videoTabButton.onClick = { [weak self] in self?.selectTab(.video) }
@@ -485,6 +491,14 @@ final class SettingsView: NSView {
             appearanceTabButton.updateScale(scale)
             videoTabButton.updateScale(scale)
             controllersTabButton.updateScale(scale)
+            if let status = lastControllerStatus {
+                HintStackBuilder.updateTabShoulderGlyph(
+                    tabLeftGlyph, symbol: status.glyphs.lb, isVisible: status.connected, scale: scale
+                )
+                HintStackBuilder.updateTabShoulderGlyph(
+                    tabRightGlyph, symbol: status.glyphs.rb, isVisible: status.connected, scale: scale
+                )
+            }
             scrollTopConstraint?.constant = round(20 * scale)
             scrollLeadingConstraint?.constant = round(36 * scale)
             scrollTrailingConstraint?.constant = -round(36 * scale)
@@ -630,18 +644,16 @@ final class SettingsView: NSView {
         guard let row = Row(rawValue: selectedRow) else { return }
         switch row {
         case .gamesDir:
-            SoundFX.play(.check)
             Haptics.play(.tick)
             onChooseCustomFolder?()
         case .rescanLibrary:
-            SoundFX.play(.check)
             Haptics.play(.tick)
             onRescanLibrary?()
         case .backgroundStyle:
             SoundFX.play(.check)
             Haptics.play(.tick)
         case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
-             .keepScreenAwake, .hapticsEnabled:
+             .keepScreenAwake, .hapticsEnabled, .disconnectControllersOnQuit:
             guard let result = SettingsConfigController.toggle(row: row, config: &config) else { return }
             SoundFX.play(result.sound)
             Haptics.play(result.sound == .blocked ? .bump : .tick)
@@ -651,7 +663,6 @@ final class SettingsView: NSView {
         case .showBatteryPercentage, .screensaverTimeout, .returnChordMode:
             cycleCurrentRow(step: 1)
         case .screensaverStyle:
-            SoundFX.play(.check)
             Haptics.play(.tick)
             onPreviewScreensaver?()
         }
@@ -665,64 +676,41 @@ final class SettingsView: NSView {
     func updateHints(controllerStatus: ControllerStatus) {
         lastControllerStatus = controllerStatus
         let glyphs = controllerStatus.glyphs
-        let tabHint = HintStackBuilder.item(
-            symbol: glyphs.lb, label: "Switch Tab", key: "Tab", action: { [weak self] in self?.switchTab(1) }
+        HintStackBuilder.updateTabShoulderGlyph(
+            tabLeftGlyph, symbol: glyphs.lb, isVisible: controllerStatus.connected, scale: currentScale
         )
-        let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)]
-
-        if confirmView.isActive {
-            hints = [
-                HintStackBuilder.item(symbol: "dpad", label: "Choose", key: "Arrows"),
-                HintStackBuilder.item(
-                    symbol: glyphs.a, label: "Confirm", key: "Return", action: { [weak self] in self?.confirmView.confirm() }
-                ),
-                HintStackBuilder.item(
-                    symbol: glyphs.b, label: "Revert", key: "Esc", action: { [weak self] in self?.confirmView.cancel() }
-                ),
-            ]
-        } else {
-            let confirmLabel = if activeTab == .saves {
-                saveDataTabView.confirmHintLabel
-            } else if activeTab == .video {
-                videoOptionsView.confirmHintLabel
+        HintStackBuilder.updateTabShoulderGlyph(
+            tabRightGlyph, symbol: glyphs.rb, isVisible: controllerStatus.connected, scale: currentScale
+        )
+        let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] =
+            if confirmView.isActive {
+                [
+                    HintStackBuilder.item(
+                        symbol: glyphs.a, label: "Confirm", key: "Return", action: { [weak self] in self?.confirmView.confirm() }
+                    ),
+                    HintStackBuilder.item(
+                        symbol: glyphs.b, label: "Revert", key: "Esc", action: { [weak self] in self?.confirmView.cancel() }
+                    ),
+                ]
             } else {
-                confirmLabel(for: Row(rawValue: selectedRow))
+                [
+                    HintStackBuilder.item(
+                        symbol: glyphs.a, label: "Select", key: "Return",
+                        action: { [weak self] in self?.confirmCurrentRow() }
+                    ),
+                    HintStackBuilder.item(
+                        symbol: glyphs.b, label: "Close", key: "Esc", action: { [weak self] in self?.onClose?() }
+                    ),
+                ]
             }
-            hints = [
-                tabHint,
-                HintStackBuilder.item(symbol: "dpad", label: "Navigate / Adjust", key: "Arrows"),
-                HintStackBuilder.item(
-                    symbol: glyphs.a, label: confirmLabel, key: "Return",
-                    action: { [weak self] in self?.confirmCurrentRow() }
-                ),
-                HintStackBuilder.item(
-                    symbol: glyphs.b, label: "Close", key: "Esc", action: { [weak self] in self?.onClose?() }
-                ),
-            ]
-        }
 
         HintStackBuilder.populateHintStack(
             hintsStack,
             hints: hints,
             isControllerConnected: controllerStatus.connected,
-            fontSize: round(18 * currentScale),
-            glyphSize: round(24 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
-    }
-
-    private func confirmLabel(for row: Row?) -> String {
-        switch row {
-        case .onlyNxnative, .onlineMetadata, .showStartupProfilePicker, .pauseGameInBackground, .heroBackdrop,
-             .keepScreenAwake, .hapticsEnabled:
-            "Toggle"
-        case .rescanLibrary:
-            "Rescan"
-        case .screensaverStyle:
-            "Preview"
-        case .gamesDir, .backgroundStyle, .screensaverTimeout, .showBatteryPercentage, .returnChordMode,
-             nil:
-            "Cycle"
-        }
     }
 
     func updateGamesDir(_ path: String) {
@@ -835,6 +823,11 @@ final class SettingsView: NSView {
                 self?.selectedRow = Row.showBatteryPercentage.rawValue
                 self?.cycleCurrentRow(step: step)
             }
+        )
+        rowViews[Row.disconnectControllersOnQuit.rawValue].configure(
+            isOn: config.disconnectControllersOnQuit,
+            selected: selectedRow == Row.disconnectControllersOnQuit.rawValue,
+            animated: animated
         )
     }
 }

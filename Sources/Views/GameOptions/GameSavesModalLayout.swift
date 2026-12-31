@@ -110,7 +110,6 @@ enum GameSavesModalLayout {
             [HintStackBuilder.item(symbol: status.glyphs.b, label: "Cancel", key: "Esc")]
         } else {
             [
-                HintStackBuilder.item(symbol: "dpad", label: "Navigate", key: "Arrows"),
                 HintStackBuilder.item(symbol: status.glyphs.a, label: "Select", key: "Return"),
                 HintStackBuilder.item(
                     symbol: status.glyphs.b,
@@ -123,8 +122,8 @@ enum GameSavesModalLayout {
             stack,
             hints: hints,
             isControllerConnected: status.connected,
-            fontSize: round(18 * scale),
-            glyphSize: round(24 * scale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: scale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: scale)
         )
     }
 }

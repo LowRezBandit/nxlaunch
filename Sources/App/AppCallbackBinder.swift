@@ -34,11 +34,11 @@ enum AppCallbackBinder {
         let onLaunchSelected: (_ fullscreenDirect: Bool) -> Void
         let onLaunchGame: (_ game: GameEntry, _ fullscreenDirect: Bool) -> Void
         let onCancelActiveLaunch: () -> Void
-        let onSetSettingsOpen: (Bool) -> Void
-        let onSetGameOptionsOpen: (Bool) -> Void
+        let onSetSettingsOpen: (_ open: Bool, _ playSound: Bool) -> Void
+        let onSetGameOptionsOpen: (_ open: Bool, _ playSound: Bool) -> Void
         let onSetOnboardingOpen: (Bool) -> Void
         let onSetFolderPickerOpen: (Bool) -> Void
-        let onSetProfileOpen: (Bool, Int?) -> Void
+        let onSetProfileOpen: (_ open: Bool, _ editSlot: Int?, _ playSound: Bool) -> Void
         let onSaveProfileStore: () -> Void
         let onOpenSavesForGame: (GameEntry) -> Void
         let onOpenSavesForProfile: (PlayerProfile) -> Void
@@ -91,7 +91,7 @@ enum AppCallbackBinder {
                 setQuitPromptOpen: { open in hooks.overlayPresentation.isQuitPromptOpen = open },
                 dismissModals: {
                     if hooks.overlayPresentation.isSettingsOpen {
-                        hooks.onSetSettingsOpen(false)
+                        hooks.onSetSettingsOpen(false, true)
                     }
                 },
                 activateLauncher: hooks.onActivateLauncher,
@@ -111,7 +111,7 @@ enum AppCallbackBinder {
             guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen,
                   !overlay.isSettingsOpen, !overlay.isGameOptionsOpen
             else { return }
-            hooks.onSetGameOptionsOpen(true)
+            hooks.onSetGameOptionsOpen(true, true)
         }
         launcherView.onRescanAction = {
             guard !overlay.isQuitPromptOpen, !overlay.isSettingsOpen else { return }
@@ -127,13 +127,13 @@ enum AppCallbackBinder {
         }
         launcherView.onOpenSettingsAction = {
             guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isProfileOpen else { return }
-            hooks.onSetSettingsOpen(true)
+            hooks.onSetSettingsOpen(true, true)
         }
         launcherView.onOpenProfileAction = {
             guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isSettingsOpen,
                   !overlay.isGameOptionsOpen, !overlay.isFolderPickerOpen
             else { return }
-            hooks.onSetProfileOpen(true, nil)
+            hooks.onSetProfileOpen(true, nil, true)
         }
         launcherView.onChooseFolderAction = {
             guard !overlay.isOnboardingOpen, !overlay.isQuitPromptOpen, !overlay.isSettingsOpen else { return }
@@ -193,11 +193,12 @@ enum AppCallbackBinder {
         }
         settingsView.onPreviewScreensaver = {
             hooks.onSetReturnToSettingsAfterScreensaver(true)
-            hooks.onSetSettingsOpen(false)
+            hooks.onSetSettingsOpen(false, false)
+            SoundFX.play(.check)
             hooks.onPresentScreensaver()
         }
         settingsView.onRescanLibrary = {
-            hooks.onSetSettingsOpen(false)
+            hooks.onSetSettingsOpen(false, false)
             if hooks.config().onlineMetadataEnabled {
                 hooks.onRescanGames(true, true)
             } else {
@@ -210,13 +211,13 @@ enum AppCallbackBinder {
                 }
             }
         }
-        settingsView.onClose = { hooks.onSetSettingsOpen(false) }
+        settingsView.onClose = { hooks.onSetSettingsOpen(false, true) }
 
         gameOptionsView.onPlay = { _ in
-            hooks.onSetGameOptionsOpen(false)
+            hooks.onSetGameOptionsOpen(false, false)
             hooks.onLaunchSelected(true)
         }
-        gameOptionsView.onClose = { hooks.onSetGameOptionsOpen(false) }
+        gameOptionsView.onClose = { hooks.onSetGameOptionsOpen(false, true) }
         gameOptionsView.onRevealInFinder = { url in
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
@@ -243,7 +244,7 @@ enum AppCallbackBinder {
         }
         onboardingView.onChooseCustomFolder = { hooks.onSetFolderPickerOpen(true) }
         onboardingView.onCustomizeProfile = {
-            hooks.onSetProfileOpen(true, hooks.activeProfileSlot())
+            hooks.onSetProfileOpen(true, hooks.activeProfileSlot(), true)
         }
         onboardingView.onComplete = { updated in
             updated.save()
@@ -278,7 +279,8 @@ enum AppCallbackBinder {
         }
         folderPickerView.onCancel = { hooks.onSetFolderPickerOpen(false) }
 
-        profileModalView.onClose = { hooks.onSetProfileOpen(false, nil) }
+        profileModalView.onClose = { hooks.onSetProfileOpen(false, nil, true) }
+        profileModalView.onCloseSilently = { hooks.onSetProfileOpen(false, nil, false) }
         profileModalView.onOpenSaves = { profile in
             hooks.onOpenSavesForProfile(profile)
         }

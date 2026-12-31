@@ -85,14 +85,13 @@ final class LauncherEmptyStateView: NSStackView {
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
             (glyphs.a, "Choose Folder", "Choose Folder (Return)", { [weak self] in self?.onChooseFolder?() }),
             (glyphs.menu, "Settings", "Settings (,)", { [weak self] in self?.onOpenSettings?() }),
-            (glyphs.l3, "Rescan", "Rescan (R)", { [weak self] in self?.onRescan?() }),
         ]
         HintStackBuilder.populateHintStack(
             hintsStack,
             hints: hints,
             isControllerConnected: isControllerConnected,
-            fontSize: round(17 * currentScale),
-            glyphSize: round(22 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 

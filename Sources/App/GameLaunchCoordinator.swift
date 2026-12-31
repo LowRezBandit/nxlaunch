@@ -140,7 +140,7 @@ final class GameLaunchCoordinator {
             return
         }
         isLaunchPending = true
-        SoundFX.play(.processing)
+        SoundFX.play(.launch)
         Haptics.play(.launch)
 
         let key = LauncherState.key(for: game)

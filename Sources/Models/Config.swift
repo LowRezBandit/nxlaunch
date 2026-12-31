@@ -246,6 +246,7 @@ struct LauncherConfig: Codable {
     var hapticsEnabled: Bool
     var keepScreenAwake: Bool
     var batteryDisplayMode: BatteryDisplayMode
+    var disconnectControllersOnQuit: Bool
     var returnChordMode: ReturnChordMode
     var pauseGameInBackground: Bool
     var fullscreen: Bool
@@ -267,6 +268,7 @@ struct LauncherConfig: Codable {
         case hapticsEnabled = "haptics_enabled"
         case keepScreenAwake = "keep_screen_awake"
         case batteryDisplayMode = "battery_display_mode"
+        case disconnectControllersOnQuit = "disconnect_controllers_on_quit"
         case returnChordMode = "return_chord_mode"
         case pauseGameInBackground = "pause_game_in_background"
         case fullscreen
@@ -293,6 +295,7 @@ struct LauncherConfig: Codable {
         hapticsEnabled: true,
         keepScreenAwake: true,
         batteryDisplayMode: .battery,
+        disconnectControllersOnQuit: true,
         returnChordMode: .startSelect,
         pauseGameInBackground: false,
         fullscreen: true,
@@ -315,6 +318,7 @@ struct LauncherConfig: Codable {
         hapticsEnabled: Bool = true,
         keepScreenAwake: Bool = true,
         batteryDisplayMode: BatteryDisplayMode = .battery,
+        disconnectControllersOnQuit: Bool = true,
         returnChordMode: ReturnChordMode = .startSelect,
         pauseGameInBackground: Bool = false,
         fullscreen: Bool = true,
@@ -335,6 +339,7 @@ struct LauncherConfig: Codable {
         self.hapticsEnabled = hapticsEnabled
         self.keepScreenAwake = keepScreenAwake
         self.batteryDisplayMode = batteryDisplayMode
+        self.disconnectControllersOnQuit = disconnectControllersOnQuit
         self.returnChordMode = returnChordMode
         self.pauseGameInBackground = pauseGameInBackground
         self.fullscreen = fullscreen
@@ -367,6 +372,8 @@ struct LauncherConfig: Codable {
             let legacyShowPct = try legacy.decodeIfPresent(Bool.self, forKey: .showBatteryPercentage)
             batteryDisplayMode = legacyShowPct == true ? .percentage : .battery
         }
+        disconnectControllersOnQuit =
+            try container.decodeIfPresent(Bool.self, forKey: .disconnectControllersOnQuit) ?? true
         returnChordMode =
             try container.decodeIfPresent(ReturnChordMode.self, forKey: .returnChordMode) ?? .startSelect
         pauseGameInBackground =

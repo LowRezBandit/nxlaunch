@@ -283,7 +283,6 @@ final class ScreenshotLightboxView: NSView {
         let glyphs = status?.glyphs ?? ControllerGlyphs()
         let isController = status?.connected ?? false
         let hints: [(symbol: String, controllerText: String, keyboardText: String, action: (() -> Void)?)] = [
-            HintStackBuilder.item(symbol: "dpad", label: "Browse", key: "Left / Right"),
             HintStackBuilder.item(symbol: glyphs.b, label: "Close", key: "Esc") { [weak self] in
                 self?.onClose?()
             },
@@ -292,8 +291,8 @@ final class ScreenshotLightboxView: NSView {
             hintsStack,
             hints: hints,
             isControllerConnected: isController,
-            fontSize: round(18 * currentScale),
-            glyphSize: round(24 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 

@@ -339,7 +339,7 @@ final class FolderPickerView: NSView {
     func confirmCurrentRow() {
         if isShortcutRowFocused {
             guard shortcutURLs.indices.contains(focusedShortcutIndex) else { return }
-            SoundFX.play(.select)
+            SoundFX.play(.check)
             Haptics.play(.tick)
             navigateTo(shortcutURLs[focusedShortcutIndex])
             return
@@ -349,7 +349,7 @@ final class FolderPickerView: NSView {
         case .selectCurrent:
             selectCurrentFolder()
         case let .parent(url), let .shortcut(_, url, _), let .folder(_, url):
-            SoundFX.play(.select)
+            SoundFX.play(.check)
             Haptics.play(.tick)
             navigateTo(url)
         }
@@ -368,13 +368,13 @@ final class FolderPickerView: NSView {
     }
 
     func selectCurrentFolder() {
-        SoundFX.play(.select)
+        SoundFX.play(.check)
         Haptics.play(.tick)
         onSelectFolder?(currentURL)
     }
 
     @objc func handleCancel() {
-        SoundFX.play(.cancel)
+        SoundFX.play(.back)
         Haptics.play(.tick)
         onCancel?()
     }
@@ -483,14 +483,9 @@ final class FolderPickerView: NSView {
 
     private func updateHints() {
         let hints = [
-            HintStackBuilder.item(symbol: "dpad", label: "Navigate", key: "Arrows"),
             HintStackBuilder.item(
-                symbol: controllerStatus.glyphs.a, label: "Open / Select", key: "Return",
+                symbol: controllerStatus.glyphs.a, label: "Open", key: "Return",
                 action: { [weak self] in self?.confirmCurrentRow() }
-            ),
-            HintStackBuilder.item(
-                symbol: controllerStatus.glyphs.x, label: "Up", key: "Backspace",
-                action: { [weak self] in self?.goUp() }
             ),
             HintStackBuilder.item(
                 symbol: controllerStatus.glyphs.y, label: "Use Folder", key: "Space",
@@ -505,8 +500,8 @@ final class FolderPickerView: NSView {
             hintsStack,
             hints: hints,
             isControllerConnected: controllerStatus.connected,
-            fontSize: round(15 * currentScale),
-            glyphSize: round(19 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 }

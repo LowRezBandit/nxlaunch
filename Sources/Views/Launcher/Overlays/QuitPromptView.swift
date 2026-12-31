@@ -155,8 +155,8 @@ final class QuitPromptView: NSView {
             hintStack,
             hints: hints,
             isControllerConnected: isControllerConnected,
-            fontSize: round(18 * currentScale),
-            glyphSize: round(24 * currentScale)
+            fontSize: HintStackBuilder.defaultFontSize(scale: currentScale),
+            glyphSize: HintStackBuilder.defaultGlyphSize(scale: currentScale)
         )
     }
 

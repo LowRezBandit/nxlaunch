@@ -328,7 +328,7 @@ final class SaveDataBrowserView: NSView {
                     summaries: summaries,
                     profilesBySlot: bySlot,
                     onSelectSlot: { [weak self] ctx in
-                        SoundFX.play(.select)
+                        SoundFX.play(.check)
                         Haptics.play(.tick)
                         self?.showSlotActions(ctx)
                     }
@@ -389,7 +389,7 @@ final class SaveDataBrowserView: NSView {
             },
             onSelectProfile: { [weak self] profile in
                 guard let self else { return }
-                SoundFX.play(.select)
+                SoundFX.play(.check)
                 Haptics.play(.tick)
                 pendingSuccessBanner = nil
                 cameFromAllPlayers = true
@@ -430,7 +430,7 @@ final class SaveDataBrowserView: NSView {
                 }
             },
             onSelectGame: { [weak self] ctx in
-                SoundFX.play(.select)
+                SoundFX.play(.check)
                 Haptics.play(.tick)
                 self?.pendingTransition = .forward
                 self?.showSlotActions(ctx)
@@ -627,7 +627,7 @@ final class SaveDataBrowserView: NSView {
             setBusy(false)
             invalidateCache()
             if outcome.failed > 0 {
-                SoundFX.play(.blocked)
+                SoundFX.play(.error)
                 Haptics.play(.bump)
                 showStatus(outcome.lastError ?? "Backed up \(outcome.backedUp), failed \(outcome.failed).", isError: true)
             } else {
@@ -711,7 +711,7 @@ final class SaveDataBrowserView: NSView {
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 setBusy(false)
-                SoundFX.play(.blocked)
+                SoundFX.play(.error)
                 Haptics.play(.bump)
                 showStatus(error.localizedDescription, isError: true)
             }
