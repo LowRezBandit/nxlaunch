@@ -235,6 +235,7 @@ final class ProfileStartupView: NSView {
 
         isHidden = false
         alphaValue = 1
+        resetTransitionState()
         pendingIconGames = games
         layoutSubtreeIfNeeded()
         updateFocusedState(animated: false)
@@ -358,6 +359,14 @@ final class ProfileStartupView: NSView {
         CATransaction.commit()
     }
 
+    private func resetTransitionState() {
+        ProfileStartupAnimator.resetTransitionState(
+            rootLayer: layer,
+            metadataStack: metadataStack,
+            hintBar: hintBar
+        )
+    }
+
     func dismiss(completion: (() -> Void)? = nil) {
         guard isOpen else {
             completion?()
@@ -369,18 +378,13 @@ final class ProfileStartupView: NSView {
         artworkTask = nil
         iconLoadTask?.cancel()
         iconLoadTask = nil
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.22
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, !isOpen else { return }
-                isHidden = true
-                clearBackdrop()
-                clearAvatars()
-                completion?()
-            }
+        ProfileStartupAnimator.animatePushThroughDismiss(view: self) { [weak self] in
+            guard let self, !isOpen else { return }
+            isHidden = true
+            resetTransitionState()
+            clearBackdrop()
+            clearAvatars()
+            completion?()
         }
     }
 
@@ -424,9 +428,11 @@ final class ProfileStartupView: NSView {
     func confirmCurrent() {
         guard isOpen else { return }
         if let selected = profile(at: focusedIndex) {
-            if avatarViews.indices.contains(focusedIndex) {
-                avatarViews[focusedIndex].animateSelectPop()
-            }
+            ProfileStartupAnimator.beginSelectTransition(
+                avatars: avatarViews,
+                selectedIndex: focusedIndex,
+                chromeViews: [metadataStack, hintBar]
+            )
             SoundFX.play(.success)
             Haptics.play(.tick)
             onSelectProfile?(selected)
@@ -523,24 +529,7 @@ final class ProfileStartupView: NSView {
     }
 
     private func animateAvatarsEntrance() {
-        guard let stackLayer = contentStack.layer else { return }
-        stackLayer.removeAnimation(forKey: "startupContentRise")
-        let timing = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
-
-        let rise = CABasicAnimation(keyPath: "transform.translation.y")
-        rise.fromValue = -round(18 * currentScale)
-        rise.toValue = CGFloat(0)
-        rise.duration = 0.28
-        rise.timingFunction = timing
-        stackLayer.add(rise, forKey: "startupContentRise")
-
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = Float(0.0)
-        fade.toValue = Float(1.0)
-        fade.duration = 0.24
-        fade.timingFunction = timing
-        stackLayer.opacity = 1.0
-        stackLayer.add(fade, forKey: "startupContentFade")
+        ProfileStartupAnimator.animateEntrance(stack: contentStack, scale: currentScale)
     }
 
     private func updateFocusedState(animated: Bool) {

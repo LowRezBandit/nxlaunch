@@ -444,6 +444,32 @@ final class LauncherView: NSView {
         await library.prepareHomeShelfForReveal()
     }
 
+    /// Gently settles the Home shelf and hero details forward on profile reveal while
+    /// keeping the ambient/hero backdrop pinned edge-to-edge.
+    func animateRevealFromProfile() {
+        let timing = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+        for view in [scrollController.scrollView, heroStage.detailsView] {
+            guard !view.isHidden, let targetLayer = view.layer,
+                  view.bounds.width > 0, view.bounds.height > 0
+            else { continue }
+            let cx = view.bounds.midX
+            let cy = view.bounds.midY
+            var start = CATransform3DMakeTranslation(cx, cy, 0)
+            start = CATransform3DScale(start, 0.97, 0.97, 1.0)
+            start = CATransform3DTranslate(start, -cx, -cy, 0)
+            let settle = CABasicAnimation(keyPath: "transform")
+            settle.fromValue = start
+            settle.toValue = CATransform3DIdentity
+            settle.duration = 0.28
+            settle.timingFunction = timing
+            targetLayer.add(settle, forKey: "homeRevealSettle")
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            targetLayer.transform = CATransform3DIdentity
+            CATransaction.commit()
+        }
+    }
+
     func resetHomeToFirstSlot() {
         library.resetHomeToFirstSlot()
     }

@@ -173,6 +173,7 @@ final class LibraryScanCoordinator {
         Task { @MainActor [weak self] in
             await launcherView.prepareHomeShelfForReveal()
             launcherView.layoutSubtreeIfNeeded()
+            launcherView.animateRevealFromProfile()
             profileStartupView.dismiss { [weak self] in
                 onComplete()
                 self?.startDeferredMetadataSync(

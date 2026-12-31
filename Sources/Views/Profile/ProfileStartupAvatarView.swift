@@ -199,16 +199,30 @@ final class ProfileStartupAvatarView: NSView, HoverResettable {
 
     func animateSelectPop() {
         guard let layer, bounds.width > 0 else { return }
-        let targetTransform = centeredScaleTransform(1.24)
+        let targetTransform = centeredScaleTransform(1.22)
         let pop = CABasicAnimation(keyPath: "transform")
         pop.fromValue = layer.presentation()?.transform ?? layer.transform
         pop.toValue = targetTransform
-        pop.duration = 0.22
-        pop.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        pop.duration = 0.26
+        pop.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
         layer.add(pop, forKey: "avatarScale")
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.transform = targetTransform
+        CATransaction.commit()
+    }
+
+    func fadeOutAsUnselected(duration: CFTimeInterval = 0.12) {
+        guard let layer else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+        fade.toValue = Float(0.0)
+        fade.duration = duration
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "avatarUnselectedFade")
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = 0.0
         CATransaction.commit()
     }
 
