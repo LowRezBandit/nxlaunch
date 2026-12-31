@@ -143,9 +143,10 @@ final class AllGamesCardView: NSView, HoverResettable {
         applySelectionTransform(animated: false)
     }
 
-    func configureIcons(overflowGames: [GameEntry]) {
+    func configureIcons(overflowGames: [GameEntry], fallbackGames: [GameEntry] = []) {
         collageCycler.configure(
             overflowGames: overflowGames,
+            fallbackGames: fallbackGames,
             fallbackIconView: iconView,
             collageSlots: collageSlots
         )

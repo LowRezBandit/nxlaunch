@@ -390,12 +390,34 @@ final class GameCardView: NSView, HoverResettable {
         cachedAverageColor = nil
     }
 
+    func applyPreloadedAssets(_ loaded: GameVisualAssets) {
+        iconLoadTask?.cancel()
+        iconLoadTask = nil
+        imageView.image = loaded.image
+        imageView.layer?.backgroundColor =
+            loaded.isNearSquare ? NSColor.clear.cgColor : Theme.surface.cgColor
+        cachedAverageColor = loaded.averageColor
+        cachedBorderColor = loaded.primaryColor
+        imageView.alphaValue = 1
+        if isSelected {
+            applySelectionTransform(animated: false)
+        }
+        onIconLoaded?()
+    }
+
     func loadIcon() {
         guard imageView.image == nil, iconLoadTask == nil else { return }
         let iconURL = entry.iconURL
         let appURL = entry.appURL
 
         iconLoadTask = Task { [weak self] in
+            if let warm = await GameAssetStore.shared.cachedAsset(for: appURL),
+               let self,
+               !Task.isCancelled
+            {
+                applyPreloadedAssets(warm)
+                return
+            }
             if let cached = await GameAssetStore.shared.cachedColors(for: appURL, iconURL: iconURL),
                let self,
                !Task.isCancelled

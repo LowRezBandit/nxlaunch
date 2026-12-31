@@ -271,11 +271,24 @@ final class HeroStageCoordinator {
     var currentSelectedTitleIDProvider: (() -> String?)?
     var isHeroLayoutProvider: (() -> Bool)?
 
+    /// Loads already-cached banner and screenshot artwork for the currently selected game
+    /// without hitting the network or sleeping, applying it immediately if found.
+    func preloadSelectedArtworkFromCache(selectedGame: GameEntry?) async {
+        guard let entry = selectedGame else { return }
+        let titleID = entry.titleID.uppercased()
+        guard !titleID.isEmpty,
+              let artwork = await MetadataService.shared.cachedArtwork(for: titleID)
+        else { return }
+        let meta = (onlineMetadataEnabled && !titleID.isEmpty) ? metadataByTitleID[titleID] : nil
+        finishArtworkLoad(artwork: artwork, titleID: titleID, meta: meta, navDir: 0, animated: false)
+    }
+
     private func finishArtworkLoad(
         artwork: (banner: NSImage?, screenshots: [NSImage]),
         titleID: String,
         meta: GameMetadata?,
-        navDir: CGFloat
+        navDir: CGFloat,
+        animated: Bool = true
     ) {
         guard isHeroLayoutProvider?() == true,
               currentSelectedTitleIDProvider?() == titleID
@@ -294,11 +307,11 @@ final class HeroStageCoordinator {
         backdropView.setVisible(
             showBackdrop,
             image: showBackdrop ? artwork.banner : nil,
-            animated: true,
+            animated: animated,
             direction: navDir
         )
         if wasAwaitingInitial, !showBackdrop {
-            onNeedsAmbientFallback?(true)
+            onNeedsAmbientFallback?(animated)
         }
     }
 

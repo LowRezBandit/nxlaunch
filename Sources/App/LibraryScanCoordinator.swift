@@ -7,6 +7,8 @@ final class LibraryScanCoordinator {
     private var pendingRescanFeedback = false
     private var knownGameCount: Int?
     private var prewarmTask: Task<Void, Never>?
+    private var hasDeferredHomeWork = false
+    private var pendingDeferredMetadata: [String: GameMetadata] = [:]
 
     func rescan(
         config: LauncherConfig,
@@ -16,6 +18,7 @@ final class LibraryScanCoordinator {
         launcherView: LauncherView,
         playFeedback: Bool = false,
         forceMetadataRefresh: Bool = false,
+        deferUIUpdates: @escaping () -> Bool = { false },
         beforeScan: @escaping () -> Void,
         onGamesUpdated: (([GameEntry]) -> Void)? = nil
     ) {
@@ -59,11 +62,32 @@ final class LibraryScanCoordinator {
                 }
                 let games = libraryStore.updateScannedGames(scannedGames, profile: activeProfile)
                 onGamesUpdated?(games)
-                let visibleGames = libraryStore.visibleGames(for: activeProfile)
-                let state = libraryStore.state
                 knownGameCount = games.count
                 isScanning = false
                 launcherView.setScanning(false)
+
+                if deferUIUpdates(), !playFeedback {
+                    hasDeferredHomeWork = true
+                    pendingDeferredMetadata = cachedMetadata
+                    let visible = libraryStore.visibleGames(for: activeProfile)
+                    let priorityGames = LauncherState.recentHomeGames(
+                        from: visible,
+                        lastPlayed: libraryStore.state.lastPlayed(for: activeProfile),
+                        activeKey: nil
+                    )
+                    let priorityKeys = Set(priorityGames.map { LauncherState.key(for: $0) })
+                    let prioritized = priorityGames + games.filter { !priorityKeys.contains(LauncherState.key(for: $0)) }
+                    prewarmTask?.cancel()
+                    prewarmTask = Task(priority: .utility) {
+                        await GameAssetStore.shared.prewarm(games: prioritized)
+                    }
+                    return
+                }
+
+                hasDeferredHomeWork = false
+                pendingDeferredMetadata = [:]
+                let visibleGames = libraryStore.visibleGames(for: activeProfile)
+                let state = libraryStore.state
                 launcherView.updateLastPlayed(
                     state.lastPlayed(for: activeProfile),
                     playTime: state.playTimeSeconds(for: activeProfile)
@@ -121,12 +145,64 @@ final class LibraryScanCoordinator {
                         controllerStatusProvider: controllerStatusProvider,
                         launcherView: launcherView,
                         playFeedback: queuedFeedback,
+                        deferUIUpdates: deferUIUpdates,
                         beforeScan: beforeScan,
                         onGamesUpdated: onGamesUpdated
                     )
                 }
             }
         }
+    }
+
+    func applyDeferredMetadata(to launcherView: LauncherView) {
+        guard !pendingDeferredMetadata.isEmpty else { return }
+        launcherView.updateMetadata(pendingDeferredMetadata)
+        pendingDeferredMetadata = [:]
+    }
+
+    func finishStartupHandoff(
+        config: LauncherConfig,
+        libraryStore: LibraryStore,
+        activeProfile: PlayerProfile,
+        launcherView: LauncherView,
+        profileStartupView: ProfileStartupView,
+        onComplete: @escaping () -> Void
+    ) {
+        applyDeferredMetadata(to: launcherView)
+        launcherView.layoutSubtreeIfNeeded()
+        Task { @MainActor [weak self] in
+            await launcherView.prepareHomeShelfForReveal()
+            launcherView.layoutSubtreeIfNeeded()
+            profileStartupView.dismiss { [weak self] in
+                onComplete()
+                self?.startDeferredMetadataSync(
+                    config: config,
+                    libraryStore: libraryStore,
+                    activeProfile: activeProfile,
+                    launcherView: launcherView
+                )
+            }
+        }
+    }
+
+    func startDeferredMetadataSync(
+        config: LauncherConfig,
+        libraryStore: LibraryStore,
+        activeProfile: PlayerProfile,
+        launcherView: LauncherView
+    ) {
+        guard hasDeferredHomeWork else { return }
+        hasDeferredHomeWork = false
+        let games = libraryStore.allGames
+        hydrateMetadata(
+            games: games,
+            config: config,
+            libraryStore: libraryStore,
+            activeProfile: activeProfile,
+            allowOnline: config.onlineMetadataEnabled,
+            forceRefresh: false,
+            launcherView: launcherView
+        )
     }
 
     private func hydrateMetadata(

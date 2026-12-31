@@ -47,7 +47,8 @@ final class LauncherLibraryCoordinator {
         config: LauncherConfig,
         selectedKey: String?,
         sortMode: SortMode,
-        gridLayout: GridLayout
+        gridLayout: GridLayout,
+        animateEntrance: Bool = true
     ) {
         if hooks.isSettingsFocused() {
             hooks.setSettingsFocused(false)
@@ -167,9 +168,49 @@ final class LauncherLibraryCoordinator {
             if !allGamesTransition.isOpen, homeShelf.cards.indices.contains(homeShelf.selectedIndex) {
                 hooks.onUpdateAmbientColor(homeShelf.cards[homeShelf.selectedIndex].currentAverageColor, false)
             }
-            if wasEmpty, !allGamesTransition.isOpen {
+            if wasEmpty, animateEntrance, !allGamesTransition.isOpen {
                 LauncherGridLayout.animateGridEntrance(cards: homeShelf.cards)
             }
+        }
+    }
+
+    /// Loads visible Home shelf icons and disk-cached hero artwork before revealing the shelf
+    /// so there are no blank icons, pop-in fades, or delayed hero screenshots on landing.
+    func prepareHomeShelfForReveal() async {
+        let homeShelf = hooks.homeShelf()
+        let cards = homeShelf.cards
+        let heroStage = hooks.heroStage()
+        let selectedGame = hooks.selectedGame()
+
+        async let preloadIcons: [(Int, GameVisualAssets)] = withTaskGroup(of: (Int, GameVisualAssets)?.self) { group in
+            for (index, card) in cards.enumerated() {
+                let appURL = card.entry.appURL
+                let iconURL = card.entry.iconURL
+                group.addTask {
+                    guard let asset = await GameAssetStore.shared.assets(for: appURL, iconURL: iconURL) else {
+                        return nil
+                    }
+                    return (index, asset)
+                }
+            }
+            var loaded: [(Int, GameVisualAssets)] = []
+            for await item in group {
+                if let item {
+                    loaded.append(item)
+                }
+            }
+            return loaded
+        }
+
+        async let preloadHero: Void = heroStage.preloadSelectedArtworkFromCache(selectedGame: selectedGame)
+        let loadedIcons = await preloadIcons
+        await preloadHero
+
+        for (index, asset) in loadedIcons where cards.indices.contains(index) {
+            cards[index].applyPreloadedAssets(asset)
+        }
+        if cards.indices.contains(homeShelf.selectedIndex) {
+            hooks.onUpdateAmbientColor(cards[homeShelf.selectedIndex].currentAverageColor, false)
         }
     }
 

@@ -421,11 +421,27 @@ final class LauncherView: NSView {
     // MARK: - Public Forwarding API
 
     func setGames(
-        _ games: [GameEntry], config: LauncherConfig, selectedKey: String?, sortMode: SortMode, gridLayout: GridLayout
+        _ games: [GameEntry],
+        config: LauncherConfig,
+        selectedKey: String?,
+        sortMode: SortMode,
+        gridLayout: GridLayout,
+        animateEntrance: Bool = true
     ) {
         chrome.sortMode = sortMode
         chrome.gridLayout = gridLayout.normalized()
-        library.setGames(games, config: config, selectedKey: selectedKey, sortMode: sortMode, gridLayout: gridLayout)
+        library.setGames(
+            games,
+            config: config,
+            selectedKey: selectedKey,
+            sortMode: sortMode,
+            gridLayout: gridLayout,
+            animateEntrance: animateEntrance
+        )
+    }
+
+    func prepareHomeShelfForReveal() async {
+        await library.prepareHomeShelfForReveal()
     }
 
     func resetHomeToFirstSlot() {

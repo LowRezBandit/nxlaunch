@@ -119,6 +119,20 @@ final class LibraryStore {
         saveIfEnabled()
     }
 
+    func mostRecentVisibleGameWithTimestamp(for profile: PlayerProfile) -> (game: GameEntry, timestamp: Double)? {
+        let played = state.lastPlayed(for: profile)
+        return visibleGames(for: profile)
+            .compactMap { game -> (game: GameEntry, timestamp: Double)? in
+                guard let timestamp = played[LauncherState.key(for: game)] else { return nil }
+                return (game, timestamp)
+            }
+            .max { $0.timestamp < $1.timestamp }
+    }
+
+    func mostRecentVisibleGame(for profile: PlayerProfile) -> GameEntry? {
+        mostRecentVisibleGameWithTimestamp(for: profile)?.game
+    }
+
     @discardableResult
     func toggleSortMode(profileSlot: Int = 1) -> SortMode {
         state.sortMode = state.sortMode.toggled()

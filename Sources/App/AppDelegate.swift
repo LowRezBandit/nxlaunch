@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
 
     private(set) var isStartupProfileOpen = false
     private var hasShownStartupProfilePicker = false
+    private var isFinishingStartupProfileSelection = false
 
     private var returnToSettingsAfterScreensaver = false
     private var hasRevealedLauncherUI = false
@@ -74,6 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
         bindCoordinators()
         setupDisplayAndAudio()
         controller.start()
+        if config.savedDisplayPreferences.isEmpty {
+            revealLauncherUI()
+        }
         if libraryStore.state.hasCompletedOnboarding {
             rescanGames(playFeedback: false)
         } else {
@@ -279,7 +283,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             profileStartupView.present(
                 store: profileStore,
                 controllerStatus: controller.currentStatus(),
-                games: libraryStore.allGames
+                games: libraryStore.allGames,
+                recentGameProvider: { [weak self] profile in
+                    self?.libraryStore.mostRecentVisibleGameWithTimestamp(for: profile)
+                },
+                allowNetworkMetadata: config.onlineMetadataEnabled
             )
         }
         launcherView.setActiveProfile(profileStore.activeProfile)
@@ -287,9 +295,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
            profileStore.profiles.count > 1
         {
             launcherView.setStartupProfileVisible(true)
-        }
-        if config.savedDisplayPreferences.isEmpty {
-            revealLauncherUI()
         }
     }
 
@@ -306,7 +311,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             profileStartupView.present(
                 store: profileStore,
                 controllerStatus: controller.currentStatus(),
-                games: libraryStore.allGames
+                games: libraryStore.allGames,
+                recentGameProvider: { [weak self] profile in
+                    self?.libraryStore.mostRecentVisibleGameWithTimestamp(for: profile)
+                },
+                allowNetworkMetadata: config.onlineMetadataEnabled
             )
             launcherView.alphaValue = 1
             SoundFX.play(.reward)
@@ -325,6 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
     }
 
     private func finishStartupProfileSelection(_ profile: PlayerProfile) {
+        guard !isFinishingStartupProfileSelection else { return }
+        isFinishingStartupProfileSelection = true
         profileStore.setActiveSlot(profile.slot)
         let activeProfile = profileStore.activeProfile
         let state = libraryStore.state
@@ -340,11 +351,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             config: config,
             selectedKey: nil,
             sortMode: state.sortMode,
-            gridLayout: state.gridLayout
+            gridLayout: state.gridLayout,
+            animateEntrance: false
         )
         launcherView.resetHomeToFirstSlot()
-        profileStartupView.dismiss { [weak self] in
+        scanCoordinator.finishStartupHandoff(
+            config: config,
+            libraryStore: libraryStore,
+            activeProfile: activeProfile,
+            launcherView: launcherView,
+            profileStartupView: profileStartupView
+        ) { [weak self] in
             self?.isStartupProfileOpen = false
+            self?.isFinishingStartupProfileSelection = false
             self?.launcherView.setStartupProfileVisible(false)
         }
     }
@@ -742,6 +761,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, InputRouterDelegate {
             launcherView: launcherView,
             playFeedback: playFeedback,
             forceMetadataRefresh: forceMetadataRefresh,
+            deferUIUpdates: { [weak self] in self?.isStartupProfileOpen ?? false },
             beforeScan: { [weak self] in self?.applyConfigSideEffects() },
             onGamesUpdated: { [weak self] games in
                 guard let self, isStartupProfileOpen else { return }

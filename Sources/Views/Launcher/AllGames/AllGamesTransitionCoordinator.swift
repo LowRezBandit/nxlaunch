@@ -136,7 +136,7 @@ final class AllGamesTransitionCoordinator {
         let recent = LauncherState.recentHomeGames(from: games, lastPlayed: lastPlayed, activeKey: activeKey)
         let homeKeys = Set(recent.map { LauncherState.key(for: $0) })
         let overflow = games.filter { !homeKeys.contains(LauncherState.key(for: $0)) }
-        tile?.configureIcons(overflowGames: overflow)
+        tile?.configureIcons(overflowGames: overflow, fallbackGames: games)
         return changed
     }
 

@@ -98,6 +98,13 @@ actor GameAssetStore {
         return (cached.averageColor, cached.primaryColor, cached.secondaryColor, cached.tertiaryColor, cached.isNearSquare)
     }
 
+    /// Returns an already-decoded asset from memory without triggering disk I/O or decoding.
+    func cachedAsset(for appURL: URL) -> GameVisualAssets? {
+        guard let cached = assetCache[appURL] else { return nil }
+        touchOrder(appURL)
+        return cached
+    }
+
     /// Populates any missing `icon` or palette colors on screensaver items from already-cached
     /// in-memory assets or `mtime`-valid disk color entries without triggering new decodes.
     func hydratedScreensaverItems(_ items: [ScreensaverGameItem]) -> [ScreensaverGameItem] {

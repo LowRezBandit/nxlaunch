@@ -25,11 +25,20 @@ final class AllGamesCollageCycler {
 
     func configure(
         overflowGames: [GameEntry],
+        fallbackGames: [GameEntry] = [],
         fallbackIconView: NSImageView,
         collageSlots: [NSImageView]
     ) {
         overflowPool = overflowGames
-        guard !overflowGames.isEmpty else {
+        let pool: [GameEntry]
+        if overflowGames.count >= 4 || fallbackGames.isEmpty {
+            pool = overflowGames
+        } else {
+            let overflowKeys = Set(overflowGames.map { LauncherState.key(for: $0) })
+            let extra = fallbackGames.filter { !overflowKeys.contains(LauncherState.key(for: $0)) }.shuffled()
+            pool = overflowGames + extra.prefix(max(0, 4 - overflowGames.count))
+        }
+        guard !pool.isEmpty else {
             sampledKeys = []
             iconLoadTask?.cancel()
             iconLoadTask = nil
@@ -43,16 +52,16 @@ final class AllGamesCollageCycler {
         }
 
         let byKey = Dictionary(
-            overflowGames.map { (LauncherState.key(for: $0), $0) },
+            pool.map { (LauncherState.key(for: $0), $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let targetCount = min(4, overflowGames.count)
+        let targetCount = min(4, pool.count)
         let existingMatches = sampledKeys.compactMap { byKey[$0] }
         let selectedGames: [GameEntry]
         if existingMatches.count == targetCount {
             selectedGames = existingMatches
         } else {
-            selectedGames = Array(overflowGames.shuffled().prefix(targetCount))
+            selectedGames = Array(pool.shuffled().prefix(targetCount))
             sampledKeys = selectedGames.map { LauncherState.key(for: $0) }
         }
 
