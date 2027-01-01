@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Console Welcome Screen:** Redesigned the Profile selection `Welcome` screen to be less sloppy and more `console-y`.
 - **Japanese eShop Metadata Support:** Added support for Japanese region title metadata scraping. All of the metadata (game description, genre, publisher etc) is entirely in Japanese so grab a dictionary, a used Minna no Nihongo I & II, or equivalent and enjoy.
-- **Cross-Region Age Rating Bucketing:** Normalized CERO, PEGI, USK, and generic numeric regional age ratings to the existing ESRB `ProfileAgeLimit` buckets (`0`, `10`, `13`, `17`, `18`) so parental age limits work consistently across non-US games while keeping the regional rating label for display.
+- **Cross-Region Age Rating Bucketing:** Normalized CERO, PEGI, USK, and generic numeric regional age ratings to the existing ESRB `ProfileAgeLimit` buckets (`0`, `10`, `13`, `17`, `18`) so parental age limits work consistently across non-US games while keeping the regional rating label for display. No Hentai games for the little ones anymore.
 
 ### Changed
 
