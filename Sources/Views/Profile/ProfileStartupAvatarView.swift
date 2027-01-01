@@ -13,6 +13,7 @@ final class ProfileStartupAvatarView: NSView, HoverResettable {
     private let plusIconView = NSImageView()
     private var accentColor: NSColor = ProfileAccentColor.cyan.nsColor
     private var isFocused = false
+    private var distanceFromFocus = 0
     private var isHovered = false
     private var isAddOption = false
     private var currentScale: CGFloat = 1.0
@@ -95,7 +96,7 @@ final class ProfileStartupAvatarView: NSView, HoverResettable {
         if let layer {
             layer.shadowPath = CGPath(ellipseIn: bounds, transform: nil)
             if bounds.width > 0, layer.animation(forKey: "avatarScale") == nil {
-                layer.transform = centeredScaleTransform(isFocused ? 1.15 : 1.0)
+                layer.transform = centeredScaleTransform(isFocused ? 1.22 : 0.92)
             }
         }
         if bounds.width > 0, circleLayer.animation(forKey: "avatarBorderColor") == nil {
@@ -191,15 +192,16 @@ final class ProfileStartupAvatarView: NSView, HoverResettable {
         applyVisualState(animated: false)
     }
 
-    func setFocused(_ focused: Bool, animated: Bool = true) {
-        guard focused != isFocused || !animated else { return }
+    func setFocused(_ focused: Bool, distance: Int = 0, animated: Bool = true) {
+        guard focused != isFocused || distance != distanceFromFocus || !animated else { return }
         isFocused = focused
+        distanceFromFocus = distance
         applyVisualState(animated: animated)
     }
 
     func animateSelectPop() {
         guard let layer, bounds.width > 0 else { return }
-        let targetTransform = centeredScaleTransform(1.22)
+        let targetTransform = centeredScaleTransform(1.28)
         let pop = CABasicAnimation(keyPath: "transform")
         pop.fromValue = layer.presentation()?.transform ?? layer.transform
         pop.toValue = targetTransform
@@ -236,10 +238,19 @@ final class ProfileStartupAvatarView: NSView, HoverResettable {
         return transform
     }
 
+    private func targetOpacity(for distance: Int) -> Float {
+        switch distance {
+        case ...0: 1.0
+        case 1: 0.78
+        default: 0.50
+        }
+    }
+
     private func applyVisualState(animated: Bool) {
         guard let layer else { return }
-        let targetScale: CGFloat = isFocused ? 1.15 : 1.0
+        let targetScale: CGFloat = isFocused ? 1.22 : 0.92
         let targetTransform = centeredScaleTransform(targetScale)
+        let targetAlpha = targetOpacity(for: distanceFromFocus)
         let targetBorderWidth = max(2, round(3 * currentScale))
         let targetBorderColor = (isFocused ? accentColor : accentColor.withAlphaComponent(0)).cgColor
 
@@ -247,15 +258,22 @@ final class ProfileStartupAvatarView: NSView, HoverResettable {
             let scaleAnim = CABasicAnimation(keyPath: "transform")
             scaleAnim.fromValue = layer.presentation()?.transform ?? layer.transform
             scaleAnim.toValue = targetTransform
-            scaleAnim.duration = 0.22
-            scaleAnim.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+            scaleAnim.duration = ProfileStartupAnimator.selectionDuration
+            scaleAnim.timingFunction = ProfileStartupAnimator.selectionCurve
             layer.add(scaleAnim, forKey: "avatarScale")
+
+            let opacityAnim = CABasicAnimation(keyPath: "opacity")
+            opacityAnim.fromValue = layer.presentation()?.opacity ?? layer.opacity
+            opacityAnim.toValue = targetAlpha
+            opacityAnim.duration = ProfileStartupAnimator.selectionDuration
+            opacityAnim.timingFunction = ProfileStartupAnimator.selectionCurve
+            layer.add(opacityAnim, forKey: "avatarOpacity")
 
             if isFocused {
                 let borderAnim = CABasicAnimation(keyPath: "borderColor")
                 borderAnim.fromValue = circleLayer.presentation()?.borderColor ?? circleLayer.borderColor
                 borderAnim.toValue = targetBorderColor
-                borderAnim.duration = 0.16
+                borderAnim.duration = 0.22
                 borderAnim.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 circleLayer.add(borderAnim, forKey: "avatarBorderColor")
             } else {
@@ -266,7 +284,7 @@ final class ProfileStartupAvatarView: NSView, HoverResettable {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.transform = targetTransform
-        layer.opacity = 1.0
+        layer.opacity = targetAlpha
         layer.shadowColor = NSColor.black.cgColor
         layer.shadowOpacity = 0.38
         layer.shadowRadius = round(14 * currentScale)

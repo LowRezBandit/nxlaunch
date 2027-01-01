@@ -13,6 +13,7 @@ final class AllGamesStageView: NSView {
     private var lastGridSize: CGSize = .zero
     private var lastGridCardCount: Int = -1
     private var lastGridLayout: GridLayout?
+    private var lastDisplayedPage: Int?
     private var currentScale: CGFloat = 1.0
     private var scrollTopConstraint: NSLayoutConstraint?
     private var scrollLeadingConstraint: NSLayoutConstraint?
@@ -202,6 +203,7 @@ final class AllGamesStageView: NSView {
         }
 
         updateActiveBadge(activeKey: activeKey, isPaused: isActivePaused)
+        lastDisplayedPage = nil
         updatePageIndicator()
     }
 
@@ -279,12 +281,23 @@ final class AllGamesStageView: NSView {
         }
     }
 
-    private func updatePageIndicator() {
-        if isPaginated, totalPages > 1 {
-            pageIndicator.update(currentPage: currentPage, totalPages: totalPages, axis: .vertical)
-        } else {
+    private func updatePageIndicator(page: Int? = nil) {
+        guard isPaginated, totalPages > 1 else {
+            lastDisplayedPage = nil
             pageIndicator.isHidden = true
+            return
         }
+        let targetPage = min(totalPages - 1, max(0, page ?? currentPage))
+        guard lastDisplayedPage != targetPage else { return }
+        lastDisplayedPage = targetPage
+        pageIndicator.update(currentPage: targetPage, totalPages: totalPages, axis: .vertical)
+    }
+
+    private func visiblePage(forScrollY scrollY: CGFloat, maxScrollY: CGFloat) -> Int {
+        let pages = totalPages
+        guard pages > 1, maxScrollY > 0 else { return 0 }
+        let progress = min(1, max(0, scrollY / maxScrollY))
+        return min(pages - 1, Int((progress * CGFloat(pages - 1)).rounded()))
     }
 
     private func updateSelectionVisuals(animated: Bool) {
@@ -372,5 +385,6 @@ final class AllGamesStageView: NSView {
                 flashIndicator: !isPaginated
             )
         )
+        updatePageIndicator(page: visiblePage(forScrollY: nextY, maxScrollY: maxY))
     }
 }

@@ -30,7 +30,31 @@ enum AgeRatingNormalizer {
         "RATING PENDING": ("RP", nil),
     ]
 
-    /// Normalizes a raw rating string (e.g., `"ESRB T"`, `"Everyone 10+"`, `"M"`, `"12"`).
+    private static let ceroMapping: [String: (code: String, minimumAge: Int)] = [
+        "CERO A": ("CERO A", 0),
+        "CERO B": ("CERO B", 13),
+        "CERO C": ("CERO C", 17),
+        "CERO D": ("CERO D", 17),
+        "CERO Z": ("CERO Z", 18),
+        "CERO: A": ("CERO A", 0),
+        "CERO: B": ("CERO B", 13),
+        "CERO: C": ("CERO C", 17),
+        "CERO: D": ("CERO D", 17),
+        "CERO: Z": ("CERO Z", 18),
+    ]
+
+    /// Maps a raw regional age number (e.g., PEGI/USK/CERO) to the nearest ESRB `ProfileAgeLimit` bucket.
+    static func bucketedMinimumAge(for rawAge: Int) -> Int {
+        switch rawAge {
+        case ...6: 0
+        case 7 ... 10: 10
+        case 11 ... 13: 13
+        case 14 ... 17: 17
+        default: 18
+        }
+    }
+
+    /// Normalizes a raw rating string (e.g., `"ESRB T"`, `"Everyone 10+"`, `"CERO B"`, `"PEGI 12"`, `"USK 16"`).
     static func normalize(code rawCode: String?) -> NormalizedAgeRating {
         guard let rawCode else {
             return NormalizedAgeRating(code: nil, minimumAge: nil)
@@ -51,10 +75,17 @@ enum AgeRatingNormalizer {
             return NormalizedAgeRating(code: match.code, minimumAge: match.minimumAge)
         }
 
-        // Generic numeric fallback for regional ratings (e.g., PEGI/CERO age numbers).
+        let collapsedWhitespace = normalizedKey
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+        if let match = ceroMapping[collapsedWhitespace] {
+            return NormalizedAgeRating(code: match.code, minimumAge: match.minimumAge)
+        }
+
+        // Generic numeric fallback for regional ratings (e.g., PEGI 3/7/12/16/18, USK 0/6/12/16/18).
         let digits = normalizedKey.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         if digits.count == 1, let age = digits.first, (0 ... 21).contains(age) {
-            return NormalizedAgeRating(code: trimmed, minimumAge: age)
+            return NormalizedAgeRating(code: trimmed, minimumAge: bucketedMinimumAge(for: age))
         }
 
         return NormalizedAgeRating(code: trimmed, minimumAge: nil)

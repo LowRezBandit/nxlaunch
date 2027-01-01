@@ -5,6 +5,8 @@ import QuartzCore
 @MainActor
 enum ProfileStartupAnimator {
     static let pushThroughCurve = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+    static let selectionDuration: CFTimeInterval = 0.30
+    static let selectionCurve = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
 
     static func animateEntrance(stack: NSView, scale: CGFloat) {
         guard let stackLayer = stack.layer else { return }

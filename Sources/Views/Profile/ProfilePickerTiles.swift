@@ -242,6 +242,9 @@ final class AvatarOptionTile: NSView, HoverResettable {
                 constraint.constant = imgSize
             }
         }
+        if let nameMaxW = nameLabel.constraints.first(where: { $0.firstAttribute == .width && $0.secondItem == nil }) {
+            nameMaxW.constant = round(118 * scale)
+        }
     }
 
     @available(*, unavailable)

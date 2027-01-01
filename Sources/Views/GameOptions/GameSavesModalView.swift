@@ -123,10 +123,11 @@ final class GameSavesModalView: NSView {
         let closeTrail = closeButton.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24)
         let scrollH = browser.scrollView.heightAnchor.constraint(equalToConstant: 360)
         let hintsBot = hintsStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22)
+        let noteMinH = noteLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 20)
         scaledConstraints = [
             "cardW": cardW, "cardMaxH": cardMaxH, "titleTop": titleTop,
             "closeTrail": closeTrail, "scrollH": scrollH, "hintsBot": hintsBot,
-            "iconW": iconW, "iconH": iconH,
+            "iconW": iconW, "iconH": iconH, "noteMinH": noteMinH,
         ]
 
         NSLayoutConstraint.activate([
@@ -157,7 +158,7 @@ final class GameSavesModalView: NSView {
             noteLabel.topAnchor.constraint(equalTo: noteDivider.bottomAnchor, constant: 10),
             noteLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 32),
             noteLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -32),
-            noteLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 20),
+            noteMinH,
             hintsStack.topAnchor.constraint(equalTo: noteLabel.bottomAnchor, constant: 14),
             hintsStack.centerXAnchor.constraint(equalTo: card.centerXAnchor),
             hintsBot,

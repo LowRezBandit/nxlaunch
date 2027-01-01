@@ -28,6 +28,7 @@ enum GameSavesModalLayout {
         targets.scaledConstraints["closeTrail"]?.constant = -round(24 * scale)
         targets.scaledConstraints["scrollH"]?.constant = round(360 * scale)
         targets.scaledConstraints["hintsBot"]?.constant = -round(22 * scale)
+        targets.scaledConstraints["noteMinH"]?.constant = round(20 * scale)
         targets.titleLabel.font = .systemFont(ofSize: round(28 * scale), weight: .semibold)
         targets.subtitleLabel.font = .systemFont(ofSize: round(15 * scale), weight: .regular)
         targets.statusLabel.font = .systemFont(ofSize: round(15 * scale), weight: .medium)

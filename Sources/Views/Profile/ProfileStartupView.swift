@@ -26,12 +26,14 @@ final class ProfileStartupView: NSView {
     private var currentScale: CGFloat = 1.0
     private var contentBottomConstraint: NSLayoutConstraint?
     private var hintBottomConstraint: NSLayoutConstraint?
+    private var metadataMaxWidthConstraint: NSLayoutConstraint?
     private var avatarsTrackCenterXConstraint: NSLayoutConstraint?
 
     private weak var store: ProfileStore?
     private var controllerStatus = ControllerStatus(connected: false, glyphs: ControllerGlyphs())
     private var avatarViews: [ProfileStartupAvatarView] = []
     private var focusedIndex = 0
+    private var centeredIndex = 0
     private var isOpen = false
     private let artworkTargetOpacity: Float = 1.0
     private var backdropTransitionToken = 0
@@ -89,12 +91,12 @@ final class ProfileStartupView: NSView {
         vignetteLayer.startPoint = CGPoint(x: 0.5, y: 1.0)
         vignetteLayer.endPoint = CGPoint(x: 0.5, y: 0.0)
         vignetteLayer.colors = [
-            Theme.background.withAlphaComponent(0.74).cgColor,
-            Theme.background.withAlphaComponent(0.85).cgColor,
-            Theme.background.withAlphaComponent(0.96).cgColor,
-            Theme.background.withAlphaComponent(0.99).cgColor,
+            Theme.background.withAlphaComponent(0.30).cgColor,
+            Theme.background.withAlphaComponent(0.52).cgColor,
+            Theme.background.withAlphaComponent(0.88).cgColor,
+            Theme.background.withAlphaComponent(0.98).cgColor,
         ]
-        vignetteLayer.locations = [0.0, 0.42, 0.70, 1.0]
+        vignetteLayer.locations = [0.0, 0.44, 0.72, 1.0]
         layer?.addSublayer(vignetteLayer)
 
         avatarsViewport.translatesAutoresizingMaskIntoConstraints = false
@@ -160,17 +162,19 @@ final class ProfileStartupView: NSView {
         hintBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(hintBar)
 
-        let contentBottom = contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -112)
+        let contentBottom = contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -132)
         let hintBottom = hintBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -34)
+        let metadataMaxWidth = metadataStack.widthAnchor.constraint(lessThanOrEqualToConstant: 780)
         contentBottomConstraint = contentBottom
         hintBottomConstraint = hintBottom
+        metadataMaxWidthConstraint = metadataMaxWidth
 
         NSLayoutConstraint.activate([
             contentStack.leadingAnchor.constraint(equalTo: leadingAnchor),
             contentStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             avatarsViewport.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             contentBottom,
-            metadataStack.widthAnchor.constraint(lessThanOrEqualToConstant: 780),
+            metadataMaxWidth,
             hintBottom,
             hintBar.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
@@ -187,11 +191,12 @@ final class ProfileStartupView: NSView {
             metadataStack.spacing = round(6 * scale)
             contentStack.spacing = round(32 * scale)
             hintBar.spacing = round(24 * scale)
-            contentBottomConstraint?.constant = -round(112 * scale)
+            contentBottomConstraint?.constant = -round(132 * scale)
             hintBottomConstraint?.constant = -round(34 * scale)
+            metadataMaxWidthConstraint?.constant = round(780 * scale)
             for (idx, avatarView) in avatarViews.enumerated() {
                 avatarView.updateScale(scale)
-                avatarView.setFocused(idx == focusedIndex, animated: false)
+                avatarView.setFocused(idx == focusedIndex, distance: abs(idx - focusedIndex), animated: false)
             }
             rebuildHints()
         }
@@ -410,9 +415,10 @@ final class ProfileStartupView: NSView {
             return
         }
         focusedIndex = nextIndex
+        centeredIndex = nextIndex
         SoundFX.play(.hover)
         Haptics.play(.tick)
-        updateFocusedState(animated: true)
+        updateFocusedState(animated: true, shouldScroll: true)
     }
 
     private var hasAddOption: Bool {
@@ -421,8 +427,7 @@ final class ProfileStartupView: NSView {
 
     private func profile(at index: Int) -> PlayerProfile? {
         guard let store else { return nil }
-        let profileIndex = index - (hasAddOption ? 1 : 0)
-        return store.profiles.indices.contains(profileIndex) ? store.profiles[profileIndex] : nil
+        return store.profiles.indices.contains(index) ? store.profiles[index] : nil
     }
 
     func confirmCurrent() {
@@ -436,7 +441,7 @@ final class ProfileStartupView: NSView {
             SoundFX.play(.success)
             Haptics.play(.tick)
             onSelectProfile?(selected)
-        } else if hasAddOption, focusedIndex == 0 {
+        } else if hasAddOption, let store, focusedIndex == store.profiles.count {
             SoundFX.play(.open)
             Haptics.play(.tick)
             onAddProfile?()
@@ -466,15 +471,16 @@ final class ProfileStartupView: NSView {
             }
         }
 
-        if store.canAddProfile {
-            appendAvatar { $0.configureAsAdd() }
-        }
         for profile in store.profiles {
             appendAvatar { $0.configure(profile: profile) }
         }
+        if store.canAddProfile {
+            appendAvatar { $0.configureAsAdd() }
+        }
 
-        // Always default to the first real profile (never the leading Add Profile item).
-        focusedIndex = hasAddOption && !store.profiles.isEmpty ? 1 : 0
+        // Always default to the first profile (or the Add Profile slot if none exist yet).
+        focusedIndex = 0
+        centeredIndex = 0
     }
 
     private func appendAvatar(configure: (ProfileStartupAvatarView) -> Void) {
@@ -487,7 +493,7 @@ final class ProfileStartupView: NSView {
             focusedIndex = idx
             SoundFX.play(.hover)
             Haptics.play(.tick)
-            updateFocusedState(animated: true)
+            updateFocusedState(animated: true, shouldScroll: false)
         }
         view.onClick = { [weak self] in
             guard let self else { return }
@@ -532,29 +538,31 @@ final class ProfileStartupView: NSView {
         ProfileStartupAnimator.animateEntrance(stack: contentStack, scale: currentScale)
     }
 
-    private func updateFocusedState(animated: Bool) {
+    private func updateFocusedState(animated: Bool, shouldScroll: Bool = true) {
         for (idx, avatarView) in avatarViews.enumerated() {
-            avatarView.setFocused(idx == focusedIndex, animated: animated)
+            avatarView.setFocused(idx == focusedIndex, distance: abs(idx - focusedIndex), animated: animated)
         }
-        updateAvatarsScrollPosition(animated: animated)
+        if shouldScroll {
+            updateAvatarsScrollPosition(animated: animated)
+        }
         updateMetadataAndBackdrop(animated: animated)
     }
 
     private func updateAvatarsScrollPosition(animated: Bool) {
         guard !avatarViews.isEmpty,
-              avatarViews.indices.contains(focusedIndex),
+              avatarViews.indices.contains(centeredIndex),
               let trackLayer = avatarsTrack.layer
         else { return }
         let targetOffset: CGFloat
         if avatarsRow.bounds.width > 0 {
             let rowMid = avatarsRow.bounds.midX
-            let itemMid = avatarViews[focusedIndex].frame.midX
+            let itemMid = avatarViews[centeredIndex].frame.midX
             targetOffset = round(rowMid - itemMid)
         } else {
             let count = CGFloat(avatarViews.count)
             let centerIndex = (count - 1) * 0.5
             let itemStep = round(ProfileStartupAvatarView.baseDiameter * currentScale) + avatarsRow.spacing
-            targetOffset = round((centerIndex - CGFloat(focusedIndex)) * itemStep)
+            targetOffset = round((centerIndex - CGFloat(centeredIndex)) * itemStep)
         }
         let prevConstant = avatarsTrackCenterXConstraint?.constant ?? 0
         let prevLayerTx = trackLayer.presentation()?.transform.m41 ?? trackLayer.transform.m41
@@ -562,22 +570,24 @@ final class ProfileStartupView: NSView {
         let deltaFromNewRest = prevVisualOffset - targetOffset
 
         avatarsTrackCenterXConstraint?.constant = targetOffset
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        avatarsViewport.layoutSubtreeIfNeeded()
+        trackLayer.transform = CATransform3DIdentity
+        CATransaction.commit()
 
         if animated, abs(deltaFromNewRest) > 0.5 {
-            let slide = CABasicAnimation(keyPath: "transform")
-            slide.fromValue = CATransform3DMakeTranslation(deltaFromNewRest, 0, 0)
-            slide.toValue = CATransform3DIdentity
-            slide.duration = 0.22
-            slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.90, 0.35, 1.0)
+            trackLayer.removeAnimation(forKey: "avatarsRowScroll")
+            let slide = CABasicAnimation(keyPath: "transform.translation.x")
+            slide.fromValue = deltaFromNewRest
+            slide.toValue = CGFloat(0)
+            slide.duration = ProfileStartupAnimator.selectionDuration
+            slide.timingFunction = ProfileStartupAnimator.selectionCurve
+            slide.fillMode = .backwards
             trackLayer.add(slide, forKey: "avatarsRowScroll")
         } else if !animated {
             trackLayer.removeAnimation(forKey: "avatarsRowScroll")
         }
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        trackLayer.transform = CATransform3DIdentity
-        CATransaction.commit()
     }
 
     private func updateMetadataAndBackdrop(animated: Bool) {
@@ -678,7 +688,7 @@ final class ProfileStartupView: NSView {
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = Float(0.35)
             fade.toValue = Float(1.0)
-            fade.duration = 0.10
+            fade.duration = 0.16
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
             layer.opacity = 1.0
             layer.add(fade, forKey: "metadataFade")

@@ -160,7 +160,7 @@ struct MetadataTests {
         #expect(AgeRatingNormalizer.normalize(code: "Adults Only 18+") == NormalizedAgeRating(code: "AO", minimumAge: 18))
         #expect(AgeRatingNormalizer.normalize(code: "RP") == NormalizedAgeRating(code: "RP", minimumAge: nil))
         #expect(AgeRatingNormalizer.normalize(code: "Rating Pending") == NormalizedAgeRating(code: "RP", minimumAge: nil))
-        #expect(AgeRatingNormalizer.normalize(code: "PEGI 12") == NormalizedAgeRating(code: "PEGI 12", minimumAge: 12))
+        #expect(AgeRatingNormalizer.normalize(code: "PEGI 12") == NormalizedAgeRating(code: "PEGI 12", minimumAge: 13))
         #expect(AgeRatingNormalizer.normalize(code: "  ") == NormalizedAgeRating(code: nil, minimumAge: nil))
 
         #expect(AgeRatingNormalizer.normalizeTitleDBRating(0) == NormalizedAgeRating(code: "E", minimumAge: 0))
@@ -204,6 +204,74 @@ struct MetadataTests {
             fetchedAt: Date()
         )
         #expect(meta.cleanDescription == "First line.\nSecond line.\nThird line.")
+    }
+
+    @Test("Parses Japanese store-jp.nintendo.com metadata, full description, CERO rating, and screenshots")
+    func parseJapaneseStoreHTML() throws {
+        let html = """
+        <!DOCTYPE html><html lang="ja"><head>
+        <meta property="og:title" content="バテン・カイトス I &amp; II HD Remaster"/>
+        <meta property="og:description" content="任天堂の公式オンラインストア。ダウンロード版の販売ページ。"/>
+        <meta property="og:image" content="https://store-jp.nintendo.com/on/demandware.static/-/Sites-all-master-catalog/ja_JP/dw03/products/D70010000055733/heroBanner/hero.jpg"/>
+        </head><body>
+        <div>キャンセル</div>
+        <div class="mt-8 break-words"><div class="text-base">当時のグラフィックをHDリマスター<br>バトル中の背景データ、UIの一部を描き直しHD化。<br><br>遊びやすくなりました！</div></div>
+        <div class="mt-16"><p>※メーカーによる説明です。</p></div>
+        <div data-testid="ProductDetail_ScreenShotListBlock">
+        <img src="https://store-jp.nintendo.com/on/demandware.static/-/Sites-all-master-catalog/ja_JP/dw08/products/D70010000055733/screenShot/s1.jpg"/>
+        <img src="https://store-jp.nintendo.com/on/demandware.static/-/Sites-all-master-catalog/ja_JP/dw08/products/D70010000055733/screenShot/s1.jpg"/>
+        <img src="https://store-jp.nintendo.com/on/demandware.static/-/Sites-all-master-catalog/ja_JP/dw12/products/D70010000055733/screenShot/s2.jpg"/>
+        </div>
+        <a href="/list/tag/0005?page=1">ロールプレイング</a>
+        <img src="https://store-jp.nintendo.com/on/demandware.static/-/Sites-all-master-catalog/ja_JP/dw1d/ratings/CERO/rating/2.svg" alt="CERO B"/>
+        <table>
+        <tr><th scope="row">プレイ人数</th><td>1人</td></tr>
+        <tr><th scope="row">メーカー</th><td>バンダイナムコエンターテインメント</td></tr>
+        </table>
+        <script>{"validFrom":{"default":"2023-07-12T15:00:00.000Z"}}</script>
+        </body></html>
+        """
+
+        let meta = try #require(GameMetadata.fromNintendoStoreHTML(html, titleID: "0100f28018ca4000"))
+        #expect(meta.schemaVersion == GameMetadata.currentSchemaVersion)
+        #expect(meta.titleID == "0100F28018CA4000")
+        #expect(meta.name == "バテン・カイトス I & II HD Remaster")
+        #expect(meta.publisher == "バンダイナムコエンターテインメント")
+        #expect(meta.releaseYear == "2023")
+        #expect(meta.categories == ["ロールプレイング"])
+        #expect(meta.numberOfPlayers == 1)
+        #expect(meta.ageRatingCode == "CERO B")
+        #expect(meta.minimumAge == 13)
+        #expect(meta.metadataChips == [
+            "バンダイナムコエンターテインメント",
+            "2023",
+            "ロールプレイング",
+            "1 Player",
+            "CERO B (12+)",
+        ])
+        #expect(meta.description == "当時のグラフィックをHDリマスター\nバトル中の背景データ、UIの一部を描き直しHD化。\n\n遊びやすくなりました！")
+        #expect(meta.screenshotURLs.count == 2)
+    }
+
+    @Test("Normalizes non-US regional age ratings (CERO, PEGI, USK) to ESRB age buckets")
+    func normalizesRegionalAgeRatings() {
+        #expect(AgeRatingNormalizer.normalize(code: "CERO A") == NormalizedAgeRating(code: "CERO A", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalize(code: "CERO B") == NormalizedAgeRating(code: "CERO B", minimumAge: 13))
+        #expect(AgeRatingNormalizer.normalize(code: "CERO C") == NormalizedAgeRating(code: "CERO C", minimumAge: 17))
+        #expect(AgeRatingNormalizer.normalize(code: "CERO D") == NormalizedAgeRating(code: "CERO D", minimumAge: 17))
+        #expect(AgeRatingNormalizer.normalize(code: "CERO Z") == NormalizedAgeRating(code: "CERO Z", minimumAge: 18))
+
+        #expect(AgeRatingNormalizer.normalize(code: "PEGI 3") == NormalizedAgeRating(code: "PEGI 3", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalize(code: "PEGI 7") == NormalizedAgeRating(code: "PEGI 7", minimumAge: 10))
+        #expect(AgeRatingNormalizer.normalize(code: "PEGI 12") == NormalizedAgeRating(code: "PEGI 12", minimumAge: 13))
+        #expect(AgeRatingNormalizer.normalize(code: "PEGI 16") == NormalizedAgeRating(code: "PEGI 16", minimumAge: 17))
+        #expect(AgeRatingNormalizer.normalize(code: "PEGI 18") == NormalizedAgeRating(code: "PEGI 18", minimumAge: 18))
+
+        #expect(AgeRatingNormalizer.normalize(code: "USK 0") == NormalizedAgeRating(code: "USK 0", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalize(code: "USK 6") == NormalizedAgeRating(code: "USK 6", minimumAge: 0))
+        #expect(AgeRatingNormalizer.normalize(code: "USK 12") == NormalizedAgeRating(code: "USK 12", minimumAge: 13))
+        #expect(AgeRatingNormalizer.normalize(code: "USK 16") == NormalizedAgeRating(code: "USK 16", minimumAge: 17))
+        #expect(AgeRatingNormalizer.normalize(code: "USK 18") == NormalizedAgeRating(code: "USK 18", minimumAge: 18))
     }
 
     @Test("LauncherConfig decodes online_metadata_enabled with default true")
