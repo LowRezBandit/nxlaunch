@@ -76,7 +76,7 @@ nxLaunch samples each game's artwork to shift the entire room's mood as you brow
 
 Share one Mac without mixing up saves, preferences, or age ratings. Create up to **4 local profiles** with avatars, accent colors, and optional _"Who's playing?"_ welcome screen—each synced to its own `nxnative` save slot.
 
-- **Age Gating:** Set a per-profile age rating limit to filter the library and screensavers and block restricted games from launching.
+- **Age Gating:** Set a per-profile age rating limit to filter the library and screensavers and block restricted games from launching. Works across US and regional ratings (ESRB, CERO, PEGI, and USK).
 - **Personal Appearance:** Give each profile its own background theme, hero backdrop artwork, and idle screensaver style.
 - **Separate Home Shelves:** Switching profiles returns straight to your own Home shelf, with your games, playtime, and saves.
 

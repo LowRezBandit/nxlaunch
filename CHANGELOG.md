@@ -4,6 +4,28 @@ All notable changes to **nxLaunch** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2027-01-01
+
+### Added
+
+- **Console Welcome Screen:** Added a redesigned startup profile selector featuring a living game-art backdrop with an open upper vignette, drifting fallback icon wall, smooth GPU carousel scrolling, distance-based avatar opacity falloff, stronger focused/unfocused scale contrast, and a trailing **+ Add Profile** slot.
+- **Japanese eShop Metadata Support:** Added `store-jp.nintendo.com` parsing inside the unified `NintendoStoreParser` to pull publisher, release year, genres, player count, CERO rating, full publisher descriptions, and screenshots for Japanese-region games. Bumped metadata schema to v8 so cached JP titles auto-refresh.
+- **Cross-Region Age Rating Bucketing:** Normalized CERO, PEGI, USK, and generic numeric regional age ratings to the existing ESRB `ProfileAgeLimit` buckets (`0`, `10`, `13`, `17`, `18`) so parental age limits work consistently across non-US games while keeping the regional rating label for display.
+
+### Changed
+
+- **Updated Soundscape:** Refreshed UI sound cues and soundscape design across navigation and profile actions.
+- **Welcome-to-Home Transition & Scanning:** Improved background game scanning and the push-through zoom transition from the welcome screen into **Home**.
+- **Launch Overlay Alignment:** Visually centered the player profile name and avatar on the launch overlay.
+- **Fireworks Screensaver Polish:** Refined the **Fireworks** screensaver renderer.
+- **Metadata Parser Consolidation:** Consolidated US/GB Next.js and JP eShop HTML parsing into `NintendoStoreParser.swift`, trimming `GameMetadata.swift` down to the data model and TitleDB mapping.
+
+### Fixed
+
+- **Welcome Screen Mouse Selection:** Decoupled mouse hover from carousel recentering so hovering an avatar updates focus, metadata, and backdrop without sliding the row out from under the cursor.
+- **All Games Trackpad Page Dots:** Updated vertical page indicator dots to track the currently viewed page during trackpad and mouse-wheel scrolling without changing the selected card.
+- **Remaining `UIScale` Constraints:** Scaled `AvatarOptionTile` name max-width and `GameSavesModalView` note min-height so both resize cleanly across 1080p, 1440p, and 4K.
+
 ## [1.8.7] - 2026-12-24
 
 ### Fixed
