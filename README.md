@@ -6,7 +6,7 @@
 
 ### Pick up. Press play.
 
-A pure native macOS TV launcher that turns your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** and **[nxnative](https://github.com/seedds/nxnative)** library into a living-room console.
+Turn your Mac into something it was never built to be: a gaming console for the big screen. Ready for your **[nxCompile](https://github.com/LowRezBandit/nxcompile)** and **[nxnative](https://github.com/seedds/nxnative)** library.
 
 [![Platform](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
@@ -21,19 +21,19 @@ A pure native macOS TV launcher that turns your **[nxCompile](https://github.com
 
 ---
 
-## Your Mac, now a living-room console.
+## Finder was never meant for a couch.
 
-Hook your Mac up to a TV, or sit down at your desk, and step straight into your games. **nxLaunch** replaces Finder folders and the macOS Dock with a fast, full-screen console home screen built around your controller, complete with reactive backdrops, rich game details, screenshot galleries, and instant fullscreen launch.
+Hook your Mac up to a TV, or sit at your desk, and go straight to your games. **nxLaunch** swaps Finder windows and the Dock for a full-screen game shelf built around your controller. Reactive backdrops, game details, screenshot galleries, and fullscreen launch are already sitting there waiting.
 
-### Browse effortlessly. Launch in an instant.
+### Browse, launch, play, then switch and try something else.
 
-Your 12 most recently played titles sit front and center on the **Home** shelf. Need your entire collection? Press a single button to open **All Games** and switch between layouts on the fly.
+Your 12 most recently played titles sit front and centre on the **Home** shelf. Want the full list? One button opens **All Games**, where you can swap layouts without hunting through menus.
 
 <p align="center">
   <img src="docs/screenshots/showcase-library.jpg" alt="Home Shelf and All Games Grid" width="100%" />
 </p>
 
-When you press **Play**, nxLaunch glides straight into fullscreen.
+Hit **Play**. nxLaunch gets out of the way and drops you straight into fullscreen.
 
 <p align="center">
   <img src="docs/screenshots/showcase-launch.jpg" alt="Cancellable Fullscreen Game Launch" width="100%" />
@@ -41,12 +41,12 @@ When you press **Play**, nxLaunch glides straight into fullscreen.
 
 ---
 
-## Jump out. Jump right back in.
+## Step out without losing your spot.
 
-Need to check something or switch titles mid-session? Tap Quick-Return to go back to nxLaunch without losing your place.
+Need to check something or switch games mid-session? Tap Quick-Return and you are back in nxLaunch.
 
-- **Auto-Paused in Background:** Your active game pauses so you can resume right where you left off.
-- **Switch Games in One Tap:** Pick another title and nxLaunch closes the paused game and launches the next one automatically.
+- **Paused in the background:** Your running game pauses until you come back.
+- **One-tap switching:** Pick another title. nxLaunch closes the paused game and launches the next one for you.
 
 <p align="center">
   <img src="docs/screenshots/showcase-quick-return-1.jpg" alt="In-Game Quick-Return and Fast Switching Step 1" width="100%" />  
@@ -62,9 +62,9 @@ Need to check something or switch titles mid-session? Tap Quick-Return to go bac
 
 ---
 
-## Atmosphere that adapts to every game.
+## The room follows the game.
 
-nxLaunch samples each game's artwork to shift the entire room's mood as you browse—or lock in one of **9 built-in color themes** to match your setup.
+As you browse, nxLaunch reads each game's artwork and shifts the backdrop colour to match. Prefer something more consistent? Lock in one of **9 built-in colour themes**.
 
 <p align="center">
   <img src="docs/screenshots/showcase-themes.jpg" alt="Dynamic Backdrops and 9 Built-In Themes" width="100%" />
@@ -72,13 +72,13 @@ nxLaunch samples each game's artwork to shift the entire room's mood as you brow
 
 ---
 
-## Player profiles. Built for the whole family.
+## One Mac. Up to four players.
 
-Share one Mac without mixing up saves, preferences, or age ratings. Create up to **4 local profiles** with avatars, accent colors, and optional _"Who's playing?"_ welcome screen—each synced to its own `nxnative` save slot.
+Sharing a console works until somebody overwrites your save. Create up to **4 local profiles** with avatars. Each profile gets its own `nxnative` save slot.
 
-- **Age Gating:** Set a per-profile age rating limit to filter the library and screensavers and block restricted games from launching. Works across US and regional ratings (ESRB, CERO, PEGI, and USK).
-- **Personal Appearance:** Give each profile its own background theme, hero backdrop artwork, and idle screensaver style.
-- **Separate Home Shelves:** Switching profiles returns straight to your own Home shelf, with your games, playtime, and saves.
+- **Age Gating:** Set a per-profile rating limit to hide restricted titles from the library and screensavers, and block them from launching. Supports ESRB, CERO, PEGI, and USK ratings systems.
+- **Personal Look:** Every player picks their own background theme, hero artwork, and screensaver.
+- **Separate Home Shelves:** Switch profiles and you land on your own games, playtime, and saves.
 
 <p align="center">
   <img src="docs/screenshots/showcase-profiles.jpg" alt="Player Profiles, Age Gating, and Avatar Picker" width="100%" />
@@ -86,13 +86,13 @@ Share one Mac without mixing up saves, preferences, or age ratings. Create up to
 
 ---
 
-## Tuned for your TV.
+## Built for a TV, not a spreadsheet.
 
-Manage your entire living-room setup without ever reaching for a mouse.
+You should not need to stand up and grab a mouse to fix your screen resolution.
 
-- **Native 4K Scaling:** The whole UI scales cleanly from 1080p up to native 4K, keeping everything sharp and readable from the couch.
-- **Display & Audio:** Switch TV resolution, refresh rate, HDR, and audio output right from your controller. Every display change includes a **15-second keep-or-revert** safety timer and automatically restores your desktop settings when you quit.
-- **Save Backups & Restore:** Manage backups from the dedicated **Save Data** tab or per game. Back up and restore saves to a local folder or network volume with 5 rolling backups using `nxnative`'s naming structure.
+- **Native 4K Scaling:** Scales cleanly from 1080p to native 4K, so text stays readable from the sofa.
+- **Display & Audio:** Change resolution, refresh rate, HDR, and audio output with the controller. Every display change carries a **15-second keep-or-revert** timer, and your desktop settings come back when you quit.
+- **Save Backups & Restore:** Back up and restore from the **Save Data** tab or per game, to a local folder or network volume. Keeps 5 rolling backups using `nxnative`'s naming structure, so Finder stays legible if you ever restore manually.
 
 <p align="center">
   <img src="docs/screenshots/showcase-tv-audio.jpg" alt="TV Video and Sound Settings and Per-Game Options" width="100%" />
@@ -100,12 +100,12 @@ Manage your entire living-room setup without ever reaching for a mouse.
 
 ---
 
-## Tailored to every game.
+## Settings per game, saves between players.
 
-Tweak game settings and manage save files with ease.
+Most launchers bury basic switches four dialogs deep. nxLaunch puts them right next to the game.
 
-- **Per-Game Options:** Fine-tune docked or handheld mode, language, rumble, LAN play, and advanced options for each title before you launch.
-- **Copy Saves Between Players:** Share your save files from any game with the other players. Or take one of theirs!
+- **Per-Game Options:** Set docked or handheld mode, language, rumble, LAN play, and advanced options before launch.
+- **Copy Saves Between Players:** Share your save from any game with another profile. Or quietly borrow one of theirs.
 
 <p align="center">
   <img src="docs/screenshots/showcase-game-options.jpg" alt="Per-Game Options and Save Management" width="100%" />
@@ -113,20 +113,20 @@ Tweak game settings and manage save files with ease.
 
 ---
 
-## Controllers that feel alive.
+## Bring whatever controller is on the table.
 
-Pick up an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or USB and start playing immediately.
+Pair an Xbox, PlayStation, or Nintendo Switch controller over Bluetooth or USB. They all just work.
 
-- **Adaptive Button Icons:** On-screen button prompts automatically match your connected Xbox, PlayStation, or Switch controller.
-- **Player LEDs & Lightbars:** Player assignment LEDs and lightbar colors for Switch Pro, Joy-Con pairs, DualSense, and DualShock 4.
-- **CoreHaptics & Audio:** Subtle controller feedback and sound effects give every scroll, toggle, and launch a crisp feel.
-- **Three-Way Input Parity:** Every screen works seamlessly with controller, keyboard, mouse, or trackpad.
+- **Matching Button Icons:** Prompts switch automatically between Xbox, PlayStation, and Switch button icons.
+- **Player LEDs & Lightbars:** Works on Switch Pro, Joy-Con pairs, DualSense, and DualShock 4.
+- **Haptics & Audio:** Light controller rumble feedback and UI sounds give everything weight and feel.
+- **Three-Way Input Parity:** Controller, keyboard, mouse, and trackpad all work on every screen.
 
 ---
 
 ## Ten screensavers.
 
-Step away and your TV transforms into a living gallery. Choose from **10 crafted screensavers**—including _Fireworks_, _Mosaic Wall_, _Kaleidoscope_, _Constellation_, _Waves_, _Attract Mode_, _Starfield_, _Pixel Dust_, _Color Aura_, and _Icon Bounce_—complete with a clock and one-press **Play** prompt.
+Leave the TV alone and it stops looking like a forgotten desktop. Pick from **10 screensavers**: _Fireworks_, _Mosaic Wall_, _Kaleidoscope_, _Constellation_, _Waves_, _Attract Mode_, _Starfield_, _Pixel Dust_, _Color Aura_, and _Icon Bounce_. Each one ships with a clock and a one-press **Play** prompt.
 
 <p align="center">
   <img src="docs/screenshots/showcase-screensavers.jpg" alt="Ten Idle Screensaver Styles" width="100%" />
@@ -142,17 +142,17 @@ Step away and your TV transforms into a living gallery. Choose from **10 crafted
 
 ---
 
-## Pure speed. Plug-and-play storage.
+## Small footprint. External drives welcome.
 
-Built natively in Swift and AppKit with zero background bloat. nxLaunch opens instantaneously, uses under **15 MB** of memory at idle, and drops to effectively **0% CPU** the moment your game starts—so every ounce of Apple Silicon performance goes to your frame rate.
+Written natively in Swift and AppKit, with no Electron shell chewing through your RAM. nxLaunch opens immediately, sits under **15 MB** of memory at idle, and drops to roughly **0% CPU** once a game starts. Your Apple Silicon stays busy running the game.
 
-Store your games on an external SSD? Point nxLaunch at any folder—or plug in a removable drive—and your library appears automatically, with out-of-the-box detection for **[nxCompile](https://github.com/LowRezBandit/nxcompile)** directories.
+Keep your library on an external SSD? Point nxLaunch at any folder, or plug in a drive, and your games show up automatically. **[nxCompile](https://github.com/LowRezBandit/nxcompile)** directories are detected out of the box.
 
 ---
 
 ## Better Together: nxLaunch + nxCompile
 
-Turning your Switch dumps into a polished living-room library takes just two apps. **[nxCompile](https://github.com/LowRezBandit/nxcompile)** packs your base games, updates, and DLC into native macOS apps—and **nxLaunch** detects them the moment they're built.
+Two small apps beat one bloated Swiss army knife. **[nxCompile](https://github.com/LowRezBandit/nxcompile)** turns your base games, updates, and DLC into native macOS apps. **nxLaunch** spots them as soon as they finish building.
 
 <p align="center">
   <img src="docs/screenshots/showcase-nxcompile.jpg" alt="Build with nxCompile and Play in nxLaunch" width="100%" />
@@ -242,14 +242,14 @@ Turning your Switch dumps into a polished living-room library takes just two app
 
 ### Download Pre-built Binary (Recommended)
 
-No Xcode or external dependencies are required—just **macOS 14.0+** on **Apple Silicon**:
+No Xcode needed. You need **macOS 14.0+** on **Apple Silicon**:
 
 1. Download the latest `.zip` from the **[Releases](https://github.com/LowRezBandit/nxlaunch/releases)** page, unzip it, and move **nxLaunch.app** to `/Applications`.
 2. **Allow the unsigned app in macOS Gatekeeper:** Because the app is not notarized with an Apple Developer ID, clear the quarantine attribute before opening:
    ```bash
    xattr -cr "/Applications/nxLaunch.app"
    ```
-   _(Alternatively, open **System Settings → Privacy & Security** after attempting to launch and click **Open Anyway**.)_
+   _(Alternatively, try to launch it once, then open **System Settings → Privacy & Security** and click **Open Anyway**.)_
 3. Open **nxLaunch**, press **`☰ Menu`** on your controller or **`,`** on your keyboard to open **Settings**, and select your games folder.
 
 ### Build from Source
@@ -272,9 +272,17 @@ swift test
 
 ---
 
+## How this is built
+
+I designed nxLaunch, argued with Gemini about every detail until it felt right, and directed it to help build and test it. I own the interface decisions, look and feel, sounds, architecture calls, bugs, and every commit that's pushed.
+
+Short version: my own taste and usablility preference is front and foremost, with a high focus on how it `feels`. Gemini does the heavy lifting, and no pretending a small team typed every line by hand.
+
+---
+
 ## Contributing
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and PR guidelines, and [AGENTS.md](AGENTS.md) if you use an AI coding assistant.
+Pull requests and bug reports are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and PR guidelines, and [AGENTS.md](AGENTS.md) if you run a coding agent.
 
 ---
 
